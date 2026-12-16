@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>綠鬣蜥獵人：第一人稱試玩版</title>
+<meta name="claude:search" content="綠鬣蜥獵人第一人稱試玩版，一款電腦版 3D 狩獵增量遊戲。玩家在開放的南台灣河谷中用 WASD 走動、滑鼠瞄準，揮動捕網追捕會逃跑的外來種綠鬣蜥，賺賞金僱用志工、獵蜥達人、捕蜥犬、無人機與捕蜥卡車一起行動，並透過劇情與小知識認識外來種問題。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--pan:rgba(16,40,24,.92);--pan2:#1c4128;--line:#2e5c3a;--ink:#eef6e6;--mut:#a9c49f;--lime:#9be15d;--acc:#ff8a2b;--gold:#f3c534}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd0ee;color:var(--ink);font:15px/1.5 'Noto Sans TC',system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#0d2216;z-index:20;font-size:20px;color:var(--lime);font-weight:900}
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#fx div{position:absolute;transform:translate(-50%,-50%);font-weight:900;white-space:nowrap;text-shadow:0 2px 0 rgba(10,30,15,.9),0 0 6px rgba(10,30,15,.8)}
+#top{position:fixed;left:12px;top:12px;right:396px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;pointer-events:none}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:8px 14px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#logo h1{margin:0;font:900 26px/1.1 'Noto Sans TC',sans-serif;color:var(--lime)}
+#logo div{font-size:13px;color:var(--mut)}
+#stats{display:flex;gap:6px 22px;flex-wrap:wrap}
+.st{font-size:12px;color:var(--mut)}
+.st b{display:block;font-size:19px;color:var(--ink);line-height:1.2;font-variant-numeric:tabular-nums}
+.st.big b{font-size:28px;color:var(--gold)}
+#panel{position:fixed;right:12px;top:12px;bottom:12px;width:372px;background:var(--pan);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.tabs{display:flex;background:var(--pan2);border-bottom:1px solid var(--line)}
+.tabs button{flex:1;min-height:46px;background:none;border:0;cursor:pointer;color:var(--mut);font-weight:700;position:relative;padding:0 4px}
+.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--lime)}
+.tabs button.ping::after{content:'';position:absolute;top:9px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+#list{padding:10px;display:grid;gap:8px;overflow-y:auto;flex:1;align-content:start}
+.bar{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13px}
+.bar button{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:none;cursor:pointer}
+.bar button.on{background:var(--lime);color:#13300f;border-color:var(--lime);font-weight:700}
+.item{display:flex;gap:10px;justify-content:space-between;align-items:center;text-align:left;width:100%;min-height:56px;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--pan2);cursor:pointer}
+.item:hover{border-color:var(--lime)}
+.item.no{opacity:.55;cursor:default}
+.item.no:hover{border-color:var(--line)}
+.item.lock{opacity:.45;cursor:default}
+.item.cur{border-color:var(--lime);cursor:default}
+.l,.r{display:flex;flex-direction:column}
+.r{align-items:flex-end;text-align:right;flex:none}
+.nm{font-weight:700}
+.nm em{font-style:normal;color:var(--lime);margin-left:6px}
+.ds{font-size:12.5px;color:var(--mut)}
+.cost{font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
+.box{background:var(--pan2);border-radius:12px;padding:14px;border:1px solid var(--line)}
+.box p{margin:0 0 8px}
+.box .n{font-size:28px;font-weight:900;color:var(--lime);line-height:1.1}
+.go{min-height:46px;width:100%;border-radius:12px;border:0;background:var(--acc);color:#2b1200;font-weight:900;cursor:pointer;margin-top:6px}
+.go:disabled{opacity:.4;cursor:default}
+.ghost{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--pan);color:var(--ink);cursor:pointer;padding:0 14px}
+.ach{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.ach div{padding:9px;border-radius:10px;border:1px solid var(--line);font-size:12.5px;color:var(--mut)}
+.ach div.got{border-color:var(--gold);color:var(--ink)}
+.ach b{display:block;font-size:14px}
+.ach .got b{color:var(--gold)}
+#tools{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;right:396px}
+#tools .tip{font-size:13px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);display:grid;gap:6px;z-index:9;width:min(92vw,420px);pointer-events:none}
+#toast div{background:#f6fbef;color:#12301a;border-left:5px solid var(--acc);padding:10px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#set{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;place-items:center;z-index:15}
+#set.on{display:grid}
+#set .box{width:min(92vw,360px);display:grid;gap:10px;background:#15321f}
+#set h2{margin:0;font-size:20px}
+.tog{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.tog button{min-width:72px}
+#hide{display:none}
+#prog{min-width:210px}
+.pb{height:8px;border-radius:4px;background:rgba(255,255,255,.15);margin-top:4px;overflow:hidden}
+.pb i{display:block;height:100%;background:var(--acc);width:100%;transition:width .3s}
+#tip{position:fixed;left:12px;top:110px;width:min(340px,calc(100vw - 24px));background:#f6fbef;color:#12301a;border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:none;z-index:8;border-top:5px solid var(--lime)}
+#tip.on{display:block}
+#tip .tipH{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#4a7a3a;font-weight:700}
+#tip .tipH button{background:none;border:0;font-size:22px;cursor:pointer;color:#12301a;min-width:44px;min-height:32px}
+#tip b{font-size:17px;display:block;margin:2px 0 4px}
+#tip p{margin:0;font-size:14.5px;line-height:1.6}
+#veil{position:fixed;inset:0;background:rgba(6,18,10,.9);display:none;place-items:center;z-index:30;cursor:pointer;padding:24px}
+#veil.on{display:grid}
+#veil p{max-width:640px;font-size:clamp(19px,2.6vw,26px);line-height:1.8;text-align:center;margin:0;min-height:4em}
+.hintc{font-size:13px;color:var(--mut);text-align:right;margin-top:6px}
+#veil .hintc{position:fixed;bottom:28px;left:0;right:0;text-align:center}
+#veil #vSkip,#dlg #dSkip{position:absolute;top:14px;right:14px}
+#dlg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(720px,calc(100vw - 420px));min-width:300px;background:rgba(14,34,22,.96);border:2px solid var(--lime);border-radius:16px;padding:16px 18px;display:none;gap:14px;z-index:25;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#dlg.on{display:flex}
+#dlg #dSkip{top:-48px;right:0}
+#dAva{flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:900;color:#fff;border:3px solid #fff}
+.dBody{flex:1}
+#dName{color:var(--lime);font-size:15px}
+#dText{margin:4px 0 0;font-size:17px;line-height:1.7;min-height:3.4em}
+#end{position:fixed;inset:0;background:rgba(6,18,10,.85);display:none;place-items:center;z-index:28}
+#end.on{display:grid}
+#end .box{width:min(92vw,460px);display:grid;gap:10px;background:#15321f}
+#end h2{margin:0;font-size:34px;color:var(--gold)}
+#eStats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#eStats div{background:var(--pan2);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mut)}
+#eStats b{display:block;color:var(--ink);font-size:18px}
+@media(max-width:760px){
+  #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:44vh}
+  #panel.min{height:48px}
+  #top{right:8px;left:8px;top:8px}
+  #logo{display:none}
+  .st b{font-size:16px}.st.big b{font-size:22px}
+  #tools{right:8px;left:8px;bottom:calc(44vh + 16px)}
+  #tools .tip{display:none}
+  #hide{display:inline-block}
+  #dlg{width:calc(100vw - 16px);left:8px;transform:none;bottom:8px}
+  #prog{min-width:0;flex:1}
+  #tip{top:auto;bottom:calc(44vh + 64px)}
+  body.min #tools{bottom:64px}
+}
+
+#top{right:12px}
+#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);pointer-events:none;display:none}
+#cross::before,#cross::after{content:'';position:absolute;background:rgba(255,255,255,.9);box-shadow:0 0 2px #000}
+#cross::before{left:10px;top:2px;width:2px;height:18px}#cross::after{top:10px;left:2px;height:2px;width:18px}
+#keys{position:fixed;left:12px;bottom:12px;font-size:13px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
+#keys kbd{display:inline-block;min-width:22px;padding:0 6px;border-radius:5px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.4);font:600 12px/20px system-ui;text-align:center;margin-right:3px}
+.ov{position:fixed;inset:0;display:none;place-items:center;z-index:12}
+.ov.on{display:grid}
+#title{background:linear-gradient(180deg,rgba(8,26,14,.35),rgba(8,26,14,.85));z-index:14}
+#title .in{text-align:center;max-width:620px;padding:24px}
+#title h1{font:900 clamp(44px,7vw,84px)/1 'Noto Sans TC',sans-serif;margin:0;color:var(--lime);text-shadow:0 6px 30px rgba(0,0,0,.5)}
+#title p{font-size:18px;color:#e8f3df;margin:16px 0 26px}
+#title .go{max-width:280px;font-size:20px;min-height:56px}
+#title .ds{margin-top:18px;color:#cfe3c4}
+#pause{background:rgba(8,26,14,.55);cursor:pointer}
+#pause div{font-size:26px;font-weight:900}
+#menu{background:rgba(6,18,10,.6)}
+#menu .wrap{width:min(560px,94vw);height:min(720px,90vh);background:var(--pan);border:1px solid var(--line);border-radius:18px;display:flex;flex-direction:column;overflow:hidden}
+#menu .mh{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;gap:8px}
+#menu .mh h2{margin:0;font-size:20px}
+#menu #list{flex:1}
+#dlg{width:min(720px,calc(100vw - 40px))}
+input[type=range]{width:160px;accent-color:var(--lime)}
+</style>
+</head>
+<body>
+<div id="load">載入中…</div>
+<canvas id="cv" aria-label="第一人稱 3D 河谷"></canvas>
+<div id="fx"></div>
+<div id="cross"></div>
+<div id="top">
+  <div class="card" id="logo"><h1>綠鬣蜥獵人</h1><div id="where"></div></div>
+  <div class="card" id="stats">
+    <div class="st big">賞金<b id="sM">0</b></div>
+    <div class="st">每秒收入<b id="sR">0</b></div>
+    <div class="st">每隻賞金<b id="sB">1</b></div>
+    <div class="st">已捕獲<b id="sC">0</b></div>
+  </div>
+  <div class="card" id="prog"><div class="st"><span id="pName">剩餘綠鬣蜥</span><b id="pNum">0</b></div><div class="pb"><i id="pBar"></i></div></div>
+</div>
+<div id="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動　<kbd>Shift</kbd> 衝刺　<kbd>Space</kbd> 跳　<kbd>左鍵</kbd> 揮網　<kbd>Tab</kbd> 管理選單　<kbd>Esc</kbd> 暫停</div>
+<div id="title" class="ov on"><div class="in">
+  <h1>綠鬣蜥獵人</h1>
+  <p>第一人稱試玩版。走進南台灣的河谷，揮動捕網，把外來種綠鬣蜥一隻一隻帶走。</p>
+  <button class="go" id="start">開始遊戲</button>
+  <div class="ds">建議使用電腦與滑鼠遊玩</div>
+</div></div>
+<div id="pause" class="ov"><div>點擊畫面繼續</div></div>
+<div id="menu" class="ov"><div class="wrap">
+  <div class="mh"><h2>管理選單</h2><div><button class="ghost" id="bSet">設定</button> <button class="ghost" id="mClose">回到遊戲（Tab）</button></div></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="hunt" id="t-hunt">獵人</button>
+    <button role="tab" data-t="up" id="t-up">裝備</button>
+    <button role="tab" data-t="area" id="t-area">地區</button>
+    <button role="tab" data-t="story" id="t-story">故事</button>
+    <button role="tab" data-t="ach" id="t-ach">成就</button>
+  </div>
+  <div id="list"></div>
+</div></div>
+<div id="set" class=""><div class="box">
+  <h2>設定</h2>
+  <div class="tog">音效<button class="ghost" id="oSnd"></button></div>
+  <div class="tog">畫質<button class="ghost" id="oShd"></button></div>
+  <div class="tog">滑鼠靈敏度<input type="range" id="oSens" min="0.3" max="2.5" step="0.1"></div>
+  <a class="ds" href="index.html" style="color:var(--lime)">玩俯視角版本</a>
+  <button class="ghost" id="oWipe">清除所有存檔</button>
+  <button class="go" id="oClose">關閉</button>
+</div></div>
+<div id="toast" aria-live="polite"></div>
+<div id="tip" role="status"><div class="tipH">綠鬣蜥小知識<button id="tipClose" aria-label="關閉">×</button></div><b id="tipT"></b><p id="tipX"></p></div>
+<div id="veil"><p id="vText"></p><div class="hintc">點擊繼續</div><button id="vSkip" class="ghost">跳過</button></div>
+<div id="dlg"><div id="dAva"></div><div class="dBody"><b id="dName"></b><p id="dText"></p><div class="hintc">點擊繼續 ▸</div></div><button id="dSkip" class="ghost">跳過</button></div>
+<div id="end"><div class="box">
+  <h2>全劇終</h2>
+  <p>所有地區的綠鬣蜥都移除了。河岸、公園、果園、紅樹林和離島，都恢復了原本的樣子。</p>
+  <div id="eStats"></div>
+  <button class="go" id="eGo">繼續自由遊玩</button>
+  <button class="ghost" id="eNew">開始新遊戲</button>
+</div></div>
+<script src="three.min.js"></script>
+<script src="fps.js"></script>
+</body>
+</html>

@@ -6,3 +6,4 @@
 
 - `index.html`、`game.js`：3D 版（使用 three.js r149，MIT 授權，`three.min.js`）
 - `classic.html`：2D 經典版
+- `fps.html`、`fps.js`：第一人稱試玩版（電腦版，WASD＋滑鼠）。`fps.js` 由 `python3 src/build_fps.py` 從 `game.js` 的共用部分和 `src/fps-*.js` 組合產生。
