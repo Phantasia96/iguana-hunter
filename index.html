@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>綠鬣蜥獵人</title>
+<meta name="claude:search" content="綠鬣蜥獵人是一款以外來種綠鬣蜥為主題的狩獵增量遊戲（放置遊戲、點擊遊戲）。玩家點擊河岸上爬行的綠鬣蜥來捕捉並賺取賞金，再用賞金僱用獵人自動捕捉、購買裝備、解鎖新地區，並透過生態修復轉生取得永久加成。畫面是叢林綠色調的手繪河岸場景，有幼蜥、巨蜥與稀有的金色綠鬣蜥。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d2216;--pan:#15321f;--pan2:#1c4128;--line:#2a5636;--ink:#eef6e6;--mut:#a7c29d;--lime:#9be15d;--acc:#ff8a2b;--gold:#f3c534}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Noto Sans TC',system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{max-width:1240px;margin:auto;padding:16px 16px 12px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 28px}
+h1{font:900 clamp(30px,5vw,46px)/1.05 'Noto Sans TC',sans-serif;margin:0;color:var(--lime);letter-spacing:.02em}
+.sub{margin:4px 0 0;color:var(--mut);font-size:15px}
+.stats{display:flex;flex-wrap:wrap;gap:6px 26px;margin-left:auto}
+.stat{font-size:13px;color:var(--mut)}
+.stat b{display:block;font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.2}
+.stat.big b{font-size:32px;color:var(--gold)}
+main{max-width:1240px;margin:auto;padding:0 16px 28px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:880px){main{grid-template-columns:minmax(0,1fr)}.stats{margin-left:0}}
+#stage{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:16/11;background:#3c7a34;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#cv{width:100%;height:100%;display:block;cursor:crosshair;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#where{position:absolute;left:12px;top:10px;background:rgba(10,30,18,.72);padding:6px 12px;border-radius:10px;font-size:14px;pointer-events:none}
+#where b{color:var(--lime)}
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(10,30,18,.78);padding:6px 14px;border-radius:999px;font-size:15px;pointer-events:none;white-space:nowrap}
+aside{background:var(--pan);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.tabs{display:flex;overflow-x:auto;background:var(--pan2);border-bottom:1px solid var(--line)}
+.tabs button{flex:1 0 auto;min-height:48px;padding:0 14px;background:none;border:0;cursor:pointer;color:var(--mut);font-weight:700;position:relative}
+.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--lime)}
+.tabs button.ping::after{content:'';position:absolute;top:10px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+#list{padding:12px;display:grid;gap:8px;max-height:min(72vh,620px);overflow-y:auto}
+.bar{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:14px}
+.bar button{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:none;cursor:pointer}
+.bar button.on{background:var(--lime);color:#13300f;border-color:var(--lime);font-weight:700}
+.item{display:flex;gap:10px;justify-content:space-between;align-items:center;text-align:left;width:100%;min-height:56px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--pan2);cursor:pointer}
+.item:hover{border-color:var(--lime)}
+.item.no{opacity:.55;cursor:default}
+.item.no:hover{border-color:var(--line)}
+.item.lock{opacity:.45;cursor:default}
+.item.cur{border-color:var(--lime);cursor:default}
+.l,.r{display:flex;flex-direction:column}
+.r{align-items:flex-end;text-align:right;flex:none}
+.nm{font-weight:700}
+.nm em{font-style:normal;color:var(--lime);margin-left:6px}
+.ds{font-size:13px;color:var(--mut)}
+.cost{font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
+.box{background:var(--pan2);border-radius:12px;padding:14px;border:1px solid var(--line)}
+.box p{margin:0 0 8px}
+.box .n{font-size:30px;font-weight:900;color:var(--lime);line-height:1.1}
+.go{min-height:48px;width:100%;border-radius:12px;border:0;background:var(--acc);color:#2b1200;font-weight:900;cursor:pointer;margin-top:6px}
+.go:disabled{opacity:.4;cursor:default}
+.ghost{min-height:40px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mut);cursor:pointer;padding:0 14px}
+.ach{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ach div{padding:10px;border-radius:10px;border:1px solid var(--line);font-size:13px;color:var(--mut)}
+.ach div.got{border-color:var(--gold);color:var(--ink)}
+.ach b{display:block;font-size:15px}
+.ach .got b{color:var(--gold)}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:grid;gap:6px;z-index:9;width:min(92vw,420px);pointer-events:none}
+#toast div{background:#f6fbef;color:#12301a;border-left:5px solid var(--acc);padding:10px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35);font-size:15px}
+footer{max-width:1240px;margin:auto;padding:0 16px 24px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>綠鬣蜥獵人</h1>
+    <p class="sub">點擊河岸上的綠鬣蜥把牠抓起來，用賞金僱用獵人、升級裝備、擴大狩獵區域。</p>
+  </div>
+  <div class="stats">
+    <div class="stat big">賞金<b id="sM">0</b></div>
+    <div class="stat">每秒收入<b id="sR">0</b></div>
+    <div class="stat">每隻賞金<b id="sB">1</b></div>
+    <div class="stat">已捕獲<b id="sC">0</b></div>
+  </div>
+</header>
+<main>
+  <section id="stage">
+    <canvas id="cv" aria-label="狩獵場景：點擊綠鬣蜥來捕捉"></canvas>
+    <div id="where"></div>
+    <div id="hint">點擊爬過的綠鬣蜥來捕捉！</div>
+  </section>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="hunt" id="t-hunt">獵人</button>
+      <button role="tab" data-t="up" id="t-up">裝備</button>
+      <button role="tab" data-t="area" id="t-area">地區</button>
+      <button role="tab" data-t="eco" id="t-eco">生態修復</button>
+      <button role="tab" data-t="ach" id="t-ach">成就</button>
+    </div>
+    <div id="list"></div>
+  </aside>
+</main>
+<footer>進度會自動儲存在這個瀏覽器裡。離開時獵人仍會繼續工作（最多 8 小時，效率減半）。</footer>
+<div id="toast" aria-live="polite"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const U=['','萬','億','兆','京','垓','秭','穰','溝','澗','正','載'];
+function fmt(n){
+  if(!isFinite(n))return '∞';
+  if(n<1e4)return n<100&&n%1?n.toFixed(1):Math.floor(n).toLocaleString('zh-TW');
+  const i=Math.min(Math.floor(Math.log10(n)/4),U.length-1);
+  const v=n/10**(4*i);
+  return (v<10?v.toFixed(2):v<100?v.toFixed(1):Math.floor(v))+U[i];
+}
+const hash=i=>{const x=Math.sin(i*12.9898+78.233)*43758.5453;return x-Math.floor(x)};
+
+const HUNTERS=[
+  {id:'vol',n:'社區志工',d:'拿著網子在河堤巡邏的熱心鄰居',c:15,r:.1},
+  {id:'pro',n:'獵蜥達人',d:'徒手抓蜥的在地高手',c:100,r:1},
+  {id:'dog',n:'捕蜥犬',d:'嗅覺靈敏，專找樹洞與草叢',c:1100,r:8},
+  {id:'night',n:'夜間巡邏隊',d:'趁綠鬣蜥睡在樹上時出動',c:12000,r:47},
+  {id:'drone',n:'熱感應無人機',d:'從空中鎖定曬太陽的綠鬣蜥',c:130000,r:260},
+  {id:'fence',n:'河道圍網',d:'沿河岸佈下長長的攔截網',c:1.4e6,r:1400},
+  {id:'lab',n:'生態研究站',d:'研究習性，預測出沒熱點',c:2e7,r:7800},
+  {id:'agency',n:'國家捕蜥署',d:'全國動員，一隻都別想跑',c:3.3e8,r:44000}
+];
+const UPG=[
+  {id:'net',n:'強化捕網',d:'手動捕獲賞金 ×2',c:50,e:[['clk',2]]},
+  {id:'bait',n:'香蕉誘餌',d:'綠鬣蜥出現速度 +60%',c:200,e:[['spawn',1.6]]},
+  {id:'vest',n:'志工反光背心',d:'社區志工效率 ×3',c:300,e:[['h',3,'vol']],q:()=>hn('vol')>=5},
+  {id:'noose',n:'長柄套索',d:'手動捕獲賞金 ×3',c:1500,e:[['clk',3]]},
+  {id:'glove',n:'防咬手套',d:'獵蜥達人效率 ×3',c:2000,e:[['h',3,'pro']],q:()=>hn('pro')>=5},
+  {id:'scope',n:'雙筒望遠鏡',d:'畫面上最多綠鬣蜥 +3，金色綠鬣蜥出現率 ×2',c:6000,e:[['max',3],['gold',2]]},
+  {id:'whistle',n:'訓犬哨',d:'捕蜥犬效率 ×3',c:15000,e:[['h',3,'dog']],q:()=>hn('dog')>=5},
+  {id:'camp',n:'獵人訓練營',d:'所有獵人效率 ×2',c:40000,e:[['hunt',2]]},
+  {id:'papaya',n:'木瓜陷阱',d:'綠鬣蜥出現速度 +60%',c:80000,e:[['spawn',1.6]]},
+  {id:'lamp',n:'強光頭燈',d:'夜間巡邏隊效率 ×3',c:150000,e:[['h',3,'night']],q:()=>hn('night')>=5},
+  {id:'sub',n:'政府加碼補助',d:'所有賞金 ×2',c:500000,e:[['all',2]]},
+  {id:'trap',n:'智慧陷阱',d:'每次手動捕獲額外獲得每秒收入的 5%',c:1e6,e:[['trap',1]]},
+  {id:'battery',n:'長效電池',d:'熱感應無人機效率 ×3',c:2e6,e:[['h',3,'drone']],q:()=>hn('drone')>=5},
+  {id:'thermal',n:'熱成像系統',d:'所有獵人效率 ×2',c:1e7,e:[['hunt',2]]},
+  {id:'mesh',n:'加密網目',d:'河道圍網效率 ×3',c:2e7,e:[['h',3,'fence']],q:()=>hn('fence')>=5},
+  {id:'pole',n:'碳纖維捕蜥竿',d:'手動捕獲賞金 ×5',c:5e7,e:[['clk',5]]},
+  {id:'dna',n:'環境 DNA 檢測',d:'生態研究站效率 ×3',c:3e8,e:[['h',3,'lab']],q:()=>hn('lab')>=5},
+  {id:'gov',n:'跨部會合作',d:'所有賞金 ×3',c:1e9,e:[['all',3]]},
+  {id:'law',n:'防治專法',d:'國家捕蜥署效率 ×3',c:5e9,e:[['h',3,'agency']],q:()=>hn('agency')>=5},
+  {id:'ai',n:'AI 熱點預測',d:'所有獵人效率 ×3',c:5e10,e:[['hunt',3]]},
+  {id:'radar',n:'金色雷達',d:'金色綠鬣蜥出現率 ×3',c:1e11,e:[['gold',3]]},
+  {id:'world',n:'國際防治聯盟',d:'所有賞金 ×5',c:1e12,e:[['all',5]]}
+];
+const AREAS=[
+  {n:'屏東河堤',b:1,c:0,d:'river',p:{s1:'#7cc6ea',s2:'#cdeefa',far:'#3d8a4a',w:'#3c8fb0',g1:'#78b847',g2:'#5f9c38'}},
+  {n:'高雄都會公園',b:6,c:5000,d:'park',p:{s1:'#86c9e8',s2:'#e3f4f8',far:'#2f7d45',w:'#4a9fbd',g1:'#86c552',g2:'#6aa83f'}},
+  {n:'南部果園',b:40,c:500000,d:'orchard',p:{s1:'#f2b866',s2:'#fbe3b0',far:'#3c7e36',w:'#5b9b9c',g1:'#9bbf4a',g2:'#7ea53a'}},
+  {n:'紅樹林濕地',b:300,c:5e7,d:'mangrove',p:{s1:'#9ec9c0',s2:'#e3efe6',far:'#24603a',w:'#4f8b79',g1:'#6d8f4a',g2:'#56763a'}},
+  {n:'熱帶離島',b:2500,c:8e9,d:'island',p:{s1:'#3fb6e8',s2:'#bfeeff',far:'#2b8c5a',w:'#1fa3c8',g1:'#ecd59a',g2:'#d8bd78'}}
+];
+const TYPES=[
+  {n:'幼蜥',m:1,hp:1,s:.72,c:'#7fd645',c2:'#4f9a2e',dw:'#a8e57a',w:1},
+  {n:'成蜥',m:4,hp:1,s:1,c:'#5aa83c',c2:'#2f6b28',dw:'#cfe29a',w:.45},
+  {n:'橘色雄蜥',m:12,hp:2,s:1.15,c:'#e38b33',c2:'#9c4f17',dw:'#ffc06a',w:.12},
+  {n:'巨蜥',m:25,hp:4,s:1.5,c:'#3f7d35',c2:'#244a20',dw:'#b9cf80',w:.07}
+];
+const ACH=[
+  {n:'第一隻',d:'捕獲 1 隻綠鬣蜥',t:()=>S.caught>=1},
+  {n:'河堤新手',d:'手動捕獲 100 隻',t:()=>S.clicks>=100},
+  {n:'手速驚人',d:'手動捕獲 1,000 隻',t:()=>S.clicks>=1000},
+  {n:'金光閃閃',d:'抓到金色綠鬣蜥',t:()=>S.gold>=1},
+  {n:'巨獸剋星',d:'抓到 10 隻巨蜥',t:()=>S.giant>=10},
+  {n:'團隊作戰',d:'同時擁有 50 名獵人',t:()=>HUNTERS.reduce((a,h)=>a+hn(h.id),0)>=50},
+  {n:'自動化',d:'獵人每秒捕獲 100 隻',t:()=>M.cps>=100},
+  {n:'萬元獵人',d:'累積賺得 1 萬賞金',t:()=>S.tot>=1e4},
+  {n:'億萬賞金',d:'累積賺得 1 億賞金',t:()=>S.tot>=1e8},
+  {n:'跨區作業',d:'抵達紅樹林濕地',t:()=>S.area>=3},
+  {n:'環島任務',d:'抵達熱帶離島',t:()=>S.area>=4},
+  {n:'生態守護者',d:'完成一次生態修復',t:()=>S.resets>=1},
+  {n:'十萬大軍',d:'總共捕獲 10 萬隻',t:()=>S.caught>=1e5},
+  {n:'清河大業',d:'總共捕獲 1 億隻',t:()=>S.caught>=1e8}
+];
+
+const KEY='iguanaHunter.v1';
+const fresh=()=>({m:0,tot:0,run:0,caught:0,clicks:0,gold:0,giant:0,h:{},up:{},area:0,eco:0,resets:0,ach:{},t:Date.now()});
+let S=fresh();
+try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(fresh(),JSON.parse(raw))}catch(e){}
+const save=()=>{S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const hn=id=>S.h[id]||0;
+
+let M={};
+function calc(){
+  const m={clk:1,hunt:1,all:1,spawn:1,gold:1,max:0,trap:0,h:{}};
+  for(const u of UPG)if(S.up[u.id])for(const [k,v,h] of u.e){
+    if(k==='h')m.h[h]=(m.h[h]||1)*v;else if(k==='max')m.max+=v;else if(k==='trap')m.trap=1;else m[k]*=v;
+  }
+  const achN=Object.keys(S.ach).length;
+  m.bounty=AREAS[S.area].b*m.all*(1+.1*S.eco)*(1+.02*achN);
+  let cps=0;for(const h of HUNTERS)cps+=hn(h.id)*h.r*(m.h[h.id]||1);
+  m.cps=cps*m.hunt;m.mps=m.cps*m.bounty;
+  m.click=m.bounty*m.clk+(m.trap?m.mps*.05:0);
+  M=m;
+}
+const hRate=h=>h.r*(M.h[h.id]||1)*M.hunt;
+const costN=(h,n)=>h.c*1.15**hn(h.id)*(1.15**n-1)/.15;
+const maxN=h=>Math.max(0,Math.floor(Math.log(S.m*.15/(h.c*1.15**hn(h.id))+1)/Math.log(1.15)));
+const ecoGain=()=>Math.floor(Math.sqrt(S.run/1e6));
+function earn(v){S.m+=v;S.tot+=v;S.run+=v}
+
+function toast(t){
+  const d=document.createElement('div');d.textContent=t;$('#toast').appendChild(d);
+  setTimeout(()=>d.remove(),3800);
+}
+
+/* ---------- stage ---------- */
+const cv=$('#cv'),g=cv.getContext('2d');
+let cw=600,ch=400;
+function fit(){
+  const r=cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);
+  cw=r.width||600;ch=r.height||400;
+  cv.width=Math.round(cw*dpr);cv.height=Math.round(ch*dpr);g.setTransform(dpr,0,0,dpr,0,0);
+}
+const stageRO=new ResizeObserver(fit);stageRO.observe(cv);fit();
+
+let ents=[],floats=[],rings=[],spawnT=1.2,autoT=0,clock=0;
+function spawn(){
+  const gold=Math.random()<.012*M.gold;
+  let ty=TYPES[0];
+  if(!gold){const tot=TYPES.reduce((a,t)=>a+t.w,0);let r=Math.random()*tot;for(const t of TYPES){if((r-=t.w)<0){ty=t;break}}}
+  const dir=Math.random()<.5?1:-1;
+  ents.push({x:dir>0?-.12:1.12,y:.57+Math.random()*.36,dir,sp:(gold?.13:.05+Math.random()*.05)/ty.s**.3,ty,gold,hp:gold?1:ty.hp,mhp:gold?1:ty.hp,ph:Math.random()*6,pause:0,hit:0,cap:-1});
+}
+const kOf=e=>Math.max(cw/1000,.55)*(.7+.6*(e.y-.5)/.5)*(e.gold?1.05:e.ty.s);
+
+function circ(x,y,r){g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function drawBg(){
+  const A=AREAS[S.area],p=A.p,W=cw,H=ch,isl=A.d==='island';
+  let gr=g.createLinearGradient(0,0,0,H*.4);gr.addColorStop(0,p.s1);gr.addColorStop(1,p.s2);
+  g.fillStyle=gr;g.fillRect(0,0,W,H*.4);
+  g.fillStyle='rgba(255,246,200,.9)';circ(W*.84,H*.1,H*.055);
+  g.fillStyle='rgba(255,255,255,.7)';
+  for(let i=0;i<3;i++){const cx=((hash(i)*W+clock*8*(i+1))%(W+200))-100,cy=H*(.07+i*.06);circ(cx,cy,H*.03);circ(cx+H*.035,cy-H*.012,H*.035);circ(cx+H*.07,cy,H*.028)}
+  if(!isl){
+    g.fillStyle=p.far;
+    for(let i=0;i<=16;i++)circ(i*W/16,H*(.31+hash(i)*.04),H*(.06+hash(i+9)*.05));
+    g.fillRect(0,H*.32,W,H*.07);
+    if(A.d==='orchard'){g.fillStyle='#f39a2c';for(let i=0;i<22;i++)circ(hash(i+30)*W,H*(.27+hash(i+50)*.1),H*.009)}
+  }
+  const wy=isl?.34:.38,wh=isl?.2:.12;
+  g.fillStyle=p.w;g.fillRect(0,H*wy,W,H*wh);
+  g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=2;
+  for(let i=0;i<10;i++){const x=((hash(i+3)*W+clock*20*(i%2?1:-1))%W+W)%W,y=H*(wy+.015+hash(i+40)*(wh-.03));g.beginPath();g.moveTo(x,y);g.lineTo(x+W*.04,y);g.stroke()}
+  g.fillStyle=p.g1;g.fillRect(0,H*.5,W,H*.5);
+  g.fillStyle=p.g2;
+  for(let i=0;i<=24;i++)circ(i*W/24,H*.505,H*(.012+hash(i+70)*.012));
+  if(A.d==='mangrove'){
+    g.strokeStyle='#5a4630';g.lineWidth=3;
+    for(let i=0;i<9;i++){const x=hash(i+90)*W;for(let j=-2;j<=2;j++){g.beginPath();g.moveTo(x,H*.42);g.quadraticCurveTo(x+j*12,H*.44,x+j*18,H*.5);g.stroke()}}
+  }
+  g.strokeStyle=isl?'#b89a5a':p.g2;g.lineWidth=2;
+  for(let i=0;i<40;i++){const x=hash(i+100)*W,y=H*(.55+hash(i+200)*.43);g.beginPath();g.moveTo(x-4,y);g.lineTo(x-6,y-8);g.moveTo(x,y);g.lineTo(x,y-10);g.moveTo(x+4,y);g.lineTo(x+7,y-7);g.stroke()}
+  if(A.d==='river'){g.strokeStyle='#4c7d2c';g.lineWidth=3;for(let i=0;i<12;i++){const x=W*(.02+i*.012);g.beginPath();g.moveTo(x,H*.53);g.lineTo(x+Math.sin(clock+i)*4,H*(.42+hash(i)*.04));g.stroke()}}
+  if(A.d==='park'){g.fillStyle='#7a5232';g.fillRect(W*.06,H*.47,W*.12,H*.018);g.fillRect(W*.07,H*.488,W*.01,H*.03);g.fillRect(W*.16,H*.488,W*.01,H*.03);g.fillRect(W*.06,H*.44,W*.12,H*.012);g.fillStyle='#3b3f45';g.fillRect(W*.92,H*.3,W*.008,H*.22);circ(W*.924,H*.3,H*.015)}
+  if(isl){
+    const x=W*.1;g.strokeStyle='#8a6a3a';g.lineWidth=W*.014;g.lineCap='round';
+    g.beginPath();g.moveTo(x,H*.62);g.quadraticCurveTo(x+W*.03,H*.4,x+W*.06,H*.22);g.stroke();
+    g.fillStyle='#2f8f4a';
+    for(let a=0;a<6;a++){g.save();g.translate(x+W*.06,H*.22);g.rotate(a*1.05+Math.sin(clock)*.04);g.beginPath();g.ellipse(W*.06,0,W*.065,H*.02,0,0,7);g.fill();g.restore()}
+  }
+}
+
+function drawIg(e){
+  const T=e.ty,k=kOf(e),c=e.gold?'#f3c534':T.c,c2=e.gold?'#b07f0c':T.c2,dw=e.gold?'#ffe78a':T.dw;
+  const X=e.x*cw,Y=e.y*ch;
+  g.save();
+  let lift=0,alpha=1;
+  if(e.cap>=0){lift=-e.cap*e.cap*120*k;alpha=Math.max(0,1-e.cap/.7)}
+  g.globalAlpha=alpha;
+  g.translate(X+(e.hit>0?(Math.random()-.5)*6:0),Y+lift);
+  g.scale(e.dir*k,k);
+  if(e.cap<0){g.fillStyle='rgba(0,0,0,.2)';g.beginPath();g.ellipse(-20,14,80,8,0,0,7);g.fill()}
+  const w=e.pause>0||e.cap>=0?0:Math.sin(e.ph);
+  g.lineCap='round';g.lineJoin='round';
+  let px=-28,py=2;
+  for(let i=0;i<12;i++){
+    const nx=-28-(i+1)*8,ny=2+i*.7+Math.sin(i*.6+e.ph*.5)*3*(i/12);
+    g.strokeStyle=(i>>1)%2?c2:c;g.lineWidth=11-i*.8;
+    g.beginPath();g.moveTo(px,py);g.lineTo(nx,ny);g.stroke();px=nx;py=ny;
+  }
+  const leg=(x,s,far)=>{g.strokeStyle=far?c2:c;g.lineWidth=5;g.beginPath();g.moveTo(x,4);g.lineTo(x+s*6,14);g.lineTo(x+s*6+6,15);g.stroke()};
+  leg(-18,-w,1);leg(22,w,1);
+  g.fillStyle=c;g.beginPath();g.ellipse(0,0,32,12,0,0,7);g.fill();
+  g.strokeStyle=c2;g.lineWidth=2.5;
+  for(const sx of [-18,-6,6]){g.beginPath();g.moveTo(sx,-9);g.quadraticCurveTo(sx+3,0,sx,8);g.stroke()}
+  g.fillStyle=c2;
+  for(let x=-26;x<=30;x+=6){const h=x>-10&&x<28?8:5;g.beginPath();g.moveTo(x-3,-10);g.lineTo(x+1,-10-h);g.lineTo(x+3,-10);g.fill()}
+  g.fillStyle=c;g.beginPath();g.ellipse(40,-4,17,9.5,-.12,0,7);g.fill();
+  g.beginPath();g.ellipse(53,-3,7,6,0,0,7);g.fill();
+  g.fillStyle=dw;g.beginPath();g.moveTo(30,2);g.quadraticCurveTo(36,19,50,3);g.fill();
+  g.fillStyle='rgba(255,255,255,.6)';circ(35,0,4);
+  g.fillStyle='#1b1b1b';circ(46,-7,2.8);g.fillStyle='#fff';circ(46.9,-7.9,1);
+  leg(-14,w,0);leg(26,-w,0);
+  if(e.gold){g.fillStyle='rgba(255,255,220,'+(.5+.5*Math.sin(clock*8))+')';for(let i=0;i<3;i++){const a=clock*2+i*2.1;circ(Math.cos(a)*50,Math.sin(a)*20-6,2.5)}}
+  if(e.cap>=0){
+    g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=2;
+    g.beginPath();g.ellipse(0,-2,70,24,0,0,7);g.stroke();
+    g.save();g.beginPath();g.ellipse(0,-2,70,24,0,0,7);g.clip();
+    g.lineWidth=1.2;for(let x=-90;x<=90;x+=10){g.beginPath();g.moveTo(x,-30);g.lineTo(x+30,30);g.moveTo(x+30,-30);g.lineTo(x,30);g.stroke()}
+    g.restore();
+  }
+  g.restore();
+  if(e.mhp>1&&e.cap<0&&e.hp<e.mhp){
+    const bw=60*k;g.fillStyle='rgba(0,0,0,.5)';g.fillRect(X-bw/2,Y-34*k,bw,6);
+    g.fillStyle='#ff8a2b';g.fillRect(X-bw/2,Y-34*k,bw*e.hp/e.mhp,6);
+  }
+}
+
+function hitTest(px,py){
+  const sorted=ents.filter(e=>e.cap<0).sort((a,b)=>b.y-a.y);
+  for(const e of sorted){
+    const k=kOf(e),lx=(px-e.x*cw)/(e.dir*k),ly=(py-e.y*ch)/k;
+    if(lx>-85&&lx<64&&ly>-26&&ly<22)return e;
+  }
+  return null;
+}
+function catchIg(e){
+  e.cap=0;
+  let v=M.click*(e.gold?1:e.ty.m);
+  if(e.gold){v=Math.max(M.click*77,M.mps*60+M.click*20);S.gold++;toast('金色綠鬣蜥！獲得 '+fmt(v)+' 賞金')}
+  if(e.ty===TYPES[3]&&!e.gold)S.giant++;
+  earn(v);S.caught++;S.clicks++;
+  floats.push({x:e.x*cw,y:e.y*ch-20,t:0,txt:'+'+fmt(v),c:e.gold?'#ffe066':'#ffffff',big:e.gold||e.ty.m>=12});
+  if(S.clicks===1)$('#hint').style.display='none';
+}
+cv.addEventListener('pointerdown',ev=>{
+  const r=cv.getBoundingClientRect(),px=ev.clientX-r.left,py=ev.clientY-r.top;
+  rings.push({x:px,y:py,t:0});
+  const e=hitTest(px,py);
+  if(!e)return;
+  e.hp--;e.hit=.18;
+  if(e.hp<=0)catchIg(e);
+  else{e.sp*=1.25;e.pause=0;floats.push({x:px,y:py-10,t:0,txt:'再一下！',c:'#ffd29a'})}
+});
+
+function step(dt){
+  clock+=dt;
+  spawnT-=dt*M.spawn;
+  if(spawnT<=0){spawnT=1.3;if(ents.filter(e=>e.cap<0).length<5+M.max)spawn()}
+  for(const e of ents){
+    if(e.hit>0)e.hit-=dt;
+    if(e.cap>=0){e.cap+=dt;continue}
+    if(e.pause>0){e.pause-=dt;continue}
+    e.x+=e.dir*e.sp*dt;e.ph+=dt*11;
+    if(!e.gold&&Math.random()<dt*.18)e.pause=.8+Math.random()*2.4;
+  }
+  ents=ents.filter(e=>e.cap<.7&&e.x>-.3&&e.x<1.3);
+  for(const f of floats)f.t+=dt;floats=floats.filter(f=>f.t<1.2);
+  for(const r of rings)r.t+=dt;rings=rings.filter(r=>r.t<.35);
+  autoT+=dt;
+  if(autoT>=1){autoT=0;if(M.mps>0)floats.push({x:cw*(.15+Math.random()*.7),y:ch*(.62+Math.random()*.25),t:0,txt:'+'+fmt(M.mps)+' 獵人',c:'#c9f59b',small:1})}
+}
+function draw(){
+  drawBg();
+  [...ents].sort((a,b)=>a.y-b.y).forEach(drawIg);
+  for(const r of rings){g.strokeStyle='rgba(255,255,255,'+(1-r.t/.35)+')';g.lineWidth=2;g.beginPath();g.arc(r.x,r.y,8+r.t*60,0,7);g.stroke()}
+  g.textAlign='center';g.lineJoin='round';
+  for(const f of floats){
+    const a=1-f.t/1.2,sz=f.big?26:f.small?14:19;
+    g.font='900 '+sz+'px "Noto Sans TC",sans-serif';
+    g.globalAlpha=a;g.lineWidth=4;g.strokeStyle='rgba(10,30,15,.8)';
+    g.strokeText(f.txt,f.x,f.y-f.t*50);g.fillStyle=f.c;g.fillText(f.txt,f.x,f.y-f.t*50);
+  }
+  g.globalAlpha=1;
+}
+
+/* ---------- panel ---------- */
+let tab='hunt',amt=1,sig='';
+const visH=()=>{const out=[];for(let i=0;i<HUNTERS.length;i++){const h=HUNTERS[i];const ok=i===0||hn(h.id)>0||hn(HUNTERS[i-1].id)>0||S.run>=h.c*.4;out.push(ok);if(!ok)break}return out};
+const visU=()=>UPG.filter(u=>!S.up[u.id]&&(!u.q||u.q())).slice(0,10);
+function mkSig(){return [tab,amt,visH().join(),visU().map(u=>u.id).join(),S.area,Object.keys(S.ach).length,S.eco,HUNTERS.map(h=>hn(h.id)).join()].join('|')}
+
+function build(){
+  sig=mkSig();
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+  let h='';
+  if(tab==='hunt'){
+    h='<div class="bar">購買數量'+[1,10,'max'].map(a=>`<button data-amt="${a}" class="${amt===a?'on':''}">${a==='max'?'最大':'×'+a}</button>`).join('')+'</div>';
+    h+=visH().map((ok,i)=>{
+      const x=HUNTERS[i];
+      if(!ok)return `<div class="item lock"><span class="l"><span class="nm">？？？</span><span class="ds">累積更多賞金後出現</span></span></div>`;
+      return `<button class="item" data-a="h" data-i="${i}"><span class="l"><span class="nm">${x.n}<em>${hn(x.id)}</em></span><span class="ds">${x.d}</span><span class="ds">每位每秒捕獲 ${fmt(hRate(x))} 隻</span></span><span class="r"><span class="cost" id="hc${i}"></span><span class="ds" id="ha${i}"></span></span></button>`;
+    }).join('');
+  }else if(tab==='up'){
+    const L=visU();
+    h=L.length?L.map(u=>`<button class="item" data-a="u" data-id="${u.id}" data-c="${u.c}"><span class="l"><span class="nm">${u.n}</span><span class="ds">${u.d}</span></span><span class="r"><span class="cost">${fmt(u.c)}</span></span></button>`).join(''):'<div class="box"><p>目前沒有新的裝備。多僱用一些獵人，新裝備就會出現。</p></div>';
+    const own=UPG.filter(u=>S.up[u.id]);
+    if(own.length)h+=`<div class="ds" style="padding:6px 2px">已擁有：${own.map(u=>u.n).join('、')}</div>`;
+  }else if(tab==='area'){
+    h=AREAS.map((a,i)=>{
+      if(i<S.area)return `<div class="item lock"><span class="l"><span class="nm">${a.n}</span><span class="ds">已清除，每隻賞金 ${fmt(a.b)}</span></span></div>`;
+      if(i===S.area)return `<div class="item cur"><span class="l"><span class="nm">${a.n}<em>狩獵中</em></span><span class="ds">基本賞金每隻 ${fmt(a.b)}</span></span></div>`;
+      if(i===S.area+1)return `<button class="item" data-a="a" data-c="${a.c}"><span class="l"><span class="nm">前往 ${a.n}</span><span class="ds">基本賞金每隻 ${fmt(a.b)}（目前的 ${fmt(a.b/AREAS[S.area].b)} 倍）</span></span><span class="r"><span class="cost">${fmt(a.c)}</span></span></button>`;
+      return `<div class="item lock"><span class="l"><span class="nm">？？？</span><span class="ds">更遠的狩獵區域</span></span></div>`;
+    }).join('')+'<div class="ds" style="padding:4px 2px">前往新地區後，獵人和裝備都會保留。</div>';
+  }else if(tab==='eco'){
+    h=`<div class="box"><p>河岸的綠鬣蜥族群被控制住後，可以進行生態修復：賞金、獵人、裝備和地區都會重設，但會獲得永久的<b>生態點數</b>，每點讓所有賞金 +10%。</p>
+      <p>目前生態點數</p><div class="n" id="eNow">${S.eco}</div><p class="ds">目前加成 +${S.eco*10}%</p>
+      <p style="margin-top:10px">修復後可獲得</p><div class="n" id="eGain">0</div><p class="ds" id="eNext"></p>
+      <button class="go" id="ecoBtn" data-a="eco">進行生態修復</button></div>
+      <div class="box"><p class="ds">想要整個重新開始？這會清除所有進度，包括生態點數和成就。</p><button class="ghost" data-a="wipe">清除所有存檔</button></div>`;
+  }else{
+    const n=Object.keys(S.ach).length;
+    h=`<div class="ds">已達成 ${n} / ${ACH.length}，每個成就讓所有賞金 +2%</div><div class="ach">`+ACH.map((a,i)=>`<div class="${S.ach[i]?'got':''}"><b>${a.n}</b>${a.d}</div>`).join('')+'</div>';
+  }
+  $('#list').innerHTML=h;
+  refresh(true);
+}
+function refresh(skip){
+  if(!skip&&mkSig()!==sig)return build();
+  $('#sM').textContent=fmt(S.m);
+  $('#sR').textContent=fmt(M.mps)+'/秒';
+  $('#sB').textContent=fmt(M.bounty);
+  $('#sC').textContent=fmt(S.caught);
+  $('#where').innerHTML='<b>'+AREAS[S.area].n+'</b>　每隻 '+fmt(M.bounty);
+  document.querySelectorAll('#list [data-c]').forEach(b=>b.classList.toggle('no',S.m<+b.dataset.c));
+  if(tab==='hunt')visH().forEach((ok,i)=>{
+    if(!ok)return;const x=HUNTERS[i],n=amt==='max'?Math.max(1,maxN(x)):amt,c=costN(x,n);
+    const b=document.querySelector(`[data-a="h"][data-i="${i}"]`);if(!b)return;
+    b.querySelector('.cost').textContent=fmt(c);b.querySelector('#ha'+i).textContent='買 '+n+' 位';b.classList.toggle('no',S.m<c);
+  });
+  if(tab==='eco'){
+    const gn=ecoGain();$('#eGain').textContent=gn;
+    $('#eNext').textContent=gn<1?'本輪需賺得 '+fmt(1e6)+' 賞金才能修復（目前 '+fmt(S.run)+'）':'下一點需本輪賺得 '+fmt((gn+1)**2*1e6);
+    const b=$('#ecoBtn');if(!b.dataset.arm)b.disabled=gn<1;
+  }
+  $('#t-up').classList.toggle('ping',visU().some(u=>S.m>=u.c));
+}
+
+$('.tabs').addEventListener('click',ev=>{const b=ev.target.closest('[data-t]');if(b){tab=b.dataset.t;build()}});
+function arm(b,label,fn){
+  if(b.dataset.arm){fn();return}
+  b.dataset.arm=1;const old=b.textContent;b.textContent=label;b.disabled=false;
+  setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent=old}},4000);
+}
+$('#list').addEventListener('click',ev=>{
+  const am=ev.target.closest('[data-amt]');
+  if(am){amt=am.dataset.amt==='max'?'max':+am.dataset.amt;build();return}
+  const b=ev.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a;
+  if(a==='h'){
+    const x=HUNTERS[+b.dataset.i],n=amt==='max'?maxN(x):amt;if(n<1)return;
+    const c=costN(x,n);if(S.m<c)return;
+    S.m-=c;S.h[x.id]=hn(x.id)+n;calc();build();
+  }else if(a==='u'){
+    const u=UPG.find(u=>u.id===b.dataset.id);if(!u||S.up[u.id]||S.m<u.c)return;
+    S.m-=u.c;S.up[u.id]=1;calc();toast('購得「'+u.n+'」：'+u.d);build();
+  }else if(a==='a'){
+    const nx=AREAS[S.area+1];if(!nx||S.m<nx.c)return;
+    S.m-=nx.c;S.area++;ents=[];calc();toast('抵達'+nx.n+'！每隻賞金大幅提高');build();
+  }else if(a==='eco'){
+    const gn=ecoGain();if(gn<1)return;
+    arm(b,'再按一次確認修復（獲得 '+gn+' 點）',()=>{
+      const keep={eco:S.eco+gn,resets:S.resets+1,ach:S.ach,tot:S.tot,caught:S.caught,clicks:S.clicks,gold:S.gold,giant:S.giant};
+      S=Object.assign(fresh(),keep);ents=[];calc();save();toast('生態修復完成！生態點數 +'+gn);build();
+    });
+  }else if(a==='wipe'){
+    arm(b,'再按一次，確定清除全部',()=>{S=fresh();ents=[];calc();save();$('#hint').style.display='';toast('存檔已清除');build()});
+  }
+});
+
+function checkAch(){
+  let got=false;
+  ACH.forEach((a,i)=>{if(!S.ach[i]&&a.t()){S.ach[i]=1;got=true;toast('成就達成：'+a.n)}});
+  if(got)calc();
+}
+
+/* ---------- loop ---------- */
+calc();
+if(S.clicks>0)$('#hint').style.display='none';
+{
+  const away=Math.min((Date.now()-(S.t||Date.now()))/1000,8*3600);
+  if(away>30&&M.mps>0){
+    const v=M.mps*away*.5;earn(v);S.caught+=M.cps*away*.5;
+    setTimeout(()=>toast('你離開的期間，獵人捕獲了 '+fmt(M.cps*away*.5)+' 隻，賺得 '+fmt(v)+' 賞金'),400);
+  }
+}
+for(let i=0;i<3;i++){spawn();ents[i].x=.2+i*.3}
+build();
+let last=performance.now(),uiT=0,achT=0,saveT=0;
+function loop(now){
+  const real=Math.min((now-last)/1000,3600);last=now;
+  if(M.mps>0){earn(M.mps*real);S.caught+=M.cps*real}
+  const dt=Math.min(real,.1);
+  step(dt);draw();
+  uiT+=real;achT+=real;saveT+=real;
+  if(uiT>.2){uiT=0;if(M.trap)calc();refresh()}
+  if(achT>.5){achT=0;checkAch()}
+  if(saveT>5){saveT=0;save()}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+addEventListener('pagehide',save);
+}
+</script>
+</body>
+</html>
