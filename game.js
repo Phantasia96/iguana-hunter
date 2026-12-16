@@ -51,11 +51,11 @@ const UPG=[
   {id:'world',n:'國際防治聯盟',d:'所有賞金 ×5',c:1e12,e:[['all',5]]}
 ];
 const AREAS=[
-  {n:'屏東河堤',b:1,c:0,d:'river',sky:0x8fd0ee,grass:0x7cbb48,grass2:0x5f9c38,water:0x3d93b8,leaf:0x3f8f45,dirt:0x7a5634},
-  {n:'高雄都會公園',b:6,c:5000,d:'park',sky:0x9cd6ef,grass:0x86c552,grass2:0x6aa83f,water:0x4aa2c0,leaf:0x2f7d45,dirt:0x7a5634},
-  {n:'南部果園',b:40,c:500000,d:'orchard',sky:0xf4c27a,grass:0x9fbf4c,grass2:0x7ea53a,water:0x5b9b9c,leaf:0x3c7e36,dirt:0x86603a},
-  {n:'紅樹林濕地',b:300,c:5e7,d:'mangrove',sky:0xa9d2c8,grass:0x6f924b,grass2:0x56763a,water:0x4f8b79,leaf:0x24603a,dirt:0x5e4a33},
-  {n:'熱帶離島',b:2500,c:8e9,d:'island',sky:0x56c3ef,grass:0xead39a,grass2:0xd5b977,water:0x1fa8cf,leaf:0x2b9a5a,dirt:0xc9a568}
+  {n:'屏東河堤',b:1,c:0,pop:3000,d:'river',sky:0x8fd0ee,grass:0x7cbb48,grass2:0x5f9c38,water:0x3d93b8,leaf:0x3f8f45,dirt:0x7a5634},
+  {n:'高雄都會公園',b:6,c:5000,pop:2e5,d:'park',sky:0x9cd6ef,grass:0x86c552,grass2:0x6aa83f,water:0x4aa2c0,leaf:0x2f7d45,dirt:0x7a5634},
+  {n:'南部果園',b:40,c:500000,pop:5e6,d:'orchard',sky:0xf4c27a,grass:0x9fbf4c,grass2:0x7ea53a,water:0x5b9b9c,leaf:0x3c7e36,dirt:0x86603a},
+  {n:'紅樹林濕地',b:300,c:5e7,pop:3e8,d:'mangrove',sky:0xa9d2c8,grass:0x6f924b,grass2:0x56763a,water:0x4f8b79,leaf:0x24603a,dirt:0x5e4a33},
+  {n:'熱帶離島',b:2500,c:8e9,pop:3e10,d:'island',sky:0x56c3ef,grass:0xead39a,grass2:0xd5b977,water:0x1fa8cf,leaf:0x2b9a5a,dirt:0xc9a568}
 ];
 const TYPES=[
   {n:'幼蜥',m:1,hp:1,s:.3,c:0x7fd645,c2:0x4f9a2e,dw:0xa8e57a,w:1},
@@ -76,16 +76,17 @@ const ACH=[
   {n:'億萬賞金',d:'累積賺得 1 億賞金',t:()=>S.tot>=1e8},
   {n:'跨區作業',d:'抵達紅樹林濕地',t:()=>S.area>=3},
   {n:'環島任務',d:'抵達熱帶離島',t:()=>S.area>=4},
-  {n:'生態守護者',d:'完成一次生態修復',t:()=>S.resets>=1},
+  {n:'全劇終',d:'把所有地區的綠鬣蜥都移除',t:()=>S.done>=1},
   {n:'十萬大軍',d:'總共捕獲 10 萬隻',t:()=>S.caught>=1e5},
-  {n:'清河大業',d:'總共捕獲 1 億隻',t:()=>S.caught>=1e8}
+  {n:'清河大業',d:'總共捕獲 1 億隻',t:()=>S.caught>=1e8},
+  {n:'綠鬣蜥博士',d:'收集全部的綠鬣蜥小知識',t:()=>Object.keys(S.tips||{}).length>=TIPS.length}
 ];
 
 /* ================= 存檔 ================= */
 const KEY='iguanaHunter3d.v1',OLD='iguanaHunter.v1';
-const fresh=()=>({m:0,tot:0,run:0,caught:0,clicks:0,gold:0,giant:0,h:{},up:{},area:0,eco:0,resets:0,ach:{},t:Date.now(),opt:{snd:1,shd:1}});
+const fresh=()=>({m:0,tot:0,run:0,caught:0,clicks:0,gold:0,giant:0,h:{},up:{},area:0,eco:0,resets:0,ach:{},t:Date.now(),opt:{snd:1,shd:1},pop:3000,story:{},log:[],tips:{},done:0,play:0,endless:0});
 let S=fresh();
-try{const raw=localStorage.getItem(KEY)||localStorage.getItem(OLD);if(raw){S=Object.assign(fresh(),JSON.parse(raw));S.opt=Object.assign({snd:1,shd:1},S.opt)}}catch(e){}
+try{const raw=localStorage.getItem(KEY)||localStorage.getItem(OLD);if(raw){const o=JSON.parse(raw);S=Object.assign(fresh(),o);S.opt=Object.assign({snd:1,shd:1},S.opt);if(!('pop' in o))S.pop=AREAS[S.area].pop}}catch(e){}
 const save=()=>{S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const hn=id=>S.h[id]||0;
 
@@ -105,7 +106,6 @@ function calc(){
 const hRate=h=>h.r*(M.h[h.id]||1)*M.hunt;
 const costN=(h,n)=>h.c*1.15**hn(h.id)*(1.15**n-1)/.15;
 const maxN=h=>Math.max(0,Math.floor(Math.log(S.m*.15/(h.c*1.15**hn(h.id))+1)/Math.log(1.15)));
-const ecoGain=()=>Math.floor(Math.sqrt(S.run/1e6));
 function earn(v){S.m+=v;S.tot+=v;S.run+=v}
 
 function toast(t){const d=document.createElement('div');d.textContent=t;$('#toast').appendChild(d);setTimeout(()=>d.remove(),3800)}
@@ -599,7 +599,7 @@ function click(cx,cy){
   let v=M.click*(e.gold?1:e.ty.m);
   if(e.gold){v=Math.max(M.click*77,M.mps*60+M.click*20);S.gold++;toast('金色綠鬣蜥！獲得 '+fmt(v)+' 賞金');sfx.gold()}else sfx.catch();
   if(e.ty===TYPES[3]&&!e.gold)S.giant++;
-  earn(v);S.caught++;S.clicks++;
+  earn(v);S.caught++;S.clicks++;if(!S.endless)S.pop=Math.max(0,S.pop-1);
   float('+'+fmt(v),e.g.position.clone().setY(1.4),e.gold?'#ffe066':'#ffffff',e.gold||e.ty.m>=12?28:21);
   capture(e);
 }
@@ -608,7 +608,7 @@ function click(cx,cy){
 let tab='hunt',amt=1,sig='';
 const visH=()=>{const out=[];for(let i=0;i<HUNTERS.length;i++){const h=HUNTERS[i];const ok=i===0||hn(h.id)>0||hn(HUNTERS[i-1].id)>0||S.run>=h.c*.4;out.push(ok);if(!ok)break}return out};
 const visU=()=>UPG.filter(u=>!S.up[u.id]&&(!u.q||u.q())).slice(0,10);
-const mkSig=()=>[tab,amt,visH().join(),visU().map(u=>u.id).join(),S.area,Object.keys(S.ach).length,S.eco,HUNTERS.map(h=>hn(h.id)).join()].join('|');
+const mkSig=()=>[tab,amt,visH().join(),visU().map(u=>u.id).join(),S.area,Object.keys(S.ach).length,S.log.length,S.done,Object.keys(S.tips||{}).length,HUNTERS.map(h=>hn(h.id)).join()].join('|');
 function build(){
   sig=mkSig();
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
@@ -628,16 +628,15 @@ function build(){
     if(own.length)h+=`<div class="ds" style="padding:6px 2px">已擁有：${own.map(u=>u.n).join('、')}</div>`;
   }else if(tab==='area'){
     h=AREAS.map((a,i)=>{
-      if(i<S.area)return `<div class="item lock"><span class="l"><span class="nm">${a.n}</span><span class="ds">已清除，每隻賞金 ${fmt(a.b)}</span></span></div>`;
-      if(i===S.area)return `<div class="item cur"><span class="l"><span class="nm">${a.n}<em>狩獵中</em></span><span class="ds">基本賞金每隻 ${fmt(a.b)}</span></span></div>`;
-      if(i===S.area+1)return `<button class="item" data-a="a" data-c="${a.c}"><span class="l"><span class="nm">前往 ${a.n}</span><span class="ds">基本賞金每隻 ${fmt(a.b)}（目前的 ${fmt(a.b/AREAS[S.area].b)} 倍）</span></span><span class="r"><span class="cost">${fmt(a.c)}</span></span></button>`;
-      return '<div class="item lock"><span class="l"><span class="nm">？？？</span><span class="ds">更遠的狩獵區域</span></span></div>';
-    }).join('')+'<div class="ds" style="padding:4px 2px">前往新地區後，獵人和裝備都會保留。</div>';
-  }else if(tab==='eco'){
-    h=`<div class="box"><p>綠鬣蜥族群被控制住後，可以進行生態修復：賞金、獵人、裝備和地區都會重設，但會獲得永久的<b>生態點數</b>，每點讓所有賞金 +10%。</p>
-      <p>目前生態點數</p><div class="n">${S.eco}</div><p class="ds">目前加成 +${S.eco*10}%</p>
-      <p style="margin-top:10px">修復後可獲得</p><div class="n" id="eGain">0</div><p class="ds" id="eNext"></p>
-      <button class="go" id="ecoBtn" data-a="eco">進行生態修復</button></div>`;
+      if(i<S.area||(i===S.area&&S.done))return `<div class="item lock"><span class="l"><span class="nm">${a.n}<em>已清除</em></span><span class="ds">移除了約 ${fmt(a.pop)} 隻綠鬣蜥</span></span></div>`;
+      if(i===S.area)return `<div class="item cur"><span class="l"><span class="nm">${a.n}<em>狩獵中</em></span><span class="ds">剩餘 <b id="aPop">${fmt(S.pop)}</b> / ${fmt(a.pop)} 隻，每隻基本賞金 ${fmt(a.b)}</span></span></div>`;
+      return '<div class="item lock"><span class="l"><span class="nm">？？？</span><span class="ds">清空目前的地區後解鎖</span></span></div>';
+    }).join('')+'<div class="ds" style="padding:4px 2px">把目前地區的綠鬣蜥全部移除，就會前往下一個地區。獵人和裝備都會保留。</div>';
+  }else if(tab==='story'){
+    const tk=TIPS.filter(tp=>S.tips&&S.tips[tp.id]);
+    h='<div class="ds">劇情</div>'+(S.log.length?[...S.log].reverse().map(id=>{const st=STORY.find(x=>x.id===id);return st?`<button class="item" data-a="replay" data-id="${id}"><span class="l"><span class="nm">${st.t}</span><span class="ds">${esc(CH[st.l[0][0]].n)}：${esc(st.l[0][1]).slice(0,34)}…</span></span><span class="r"><span class="ds">重看</span></span></button>`:''}).join(''):'<div class="box"><p>還沒有任何劇情。</p></div>')
+      +`<div class="ds" style="margin-top:8px">綠鬣蜥小知識 ${tk.length} / ${TIPS.length}</div>`
+      +tk.map(tp=>`<div class="box"><p class="nm">${tp.t}</p><p class="ds" style="margin:0">${tp.x}</p></div>`).join('');
   }else{
     h=`<div class="ds">已達成 ${Object.keys(S.ach).length} / ${ACH.length}，每個成就讓所有賞金 +2%</div><div class="ach">`+ACH.map((a,i)=>`<div class="${S.ach[i]?'got':''}"><b>${a.n}</b>${a.d}</div>`).join('')+'</div>';
   }
@@ -654,9 +653,9 @@ function refresh(skip){
     const b=document.querySelector(`[data-a="h"][data-i="${i}"]`);if(!b)return;
     b.querySelector('.cost').textContent=fmt(c);$('#ha'+i).textContent='買 '+n+' 位';b.classList.toggle('no',S.m<c);
   });
-  if(tab==='eco'){const gn=ecoGain();$('#eGain').textContent=gn;
-    $('#eNext').textContent=gn<1?'本輪需賺得 '+fmt(1e6)+' 賞金才能修復（目前 '+fmt(S.run)+'）':'下一點需本輪賺得 '+fmt((gn+1)**2*1e6);
-    const b=$('#ecoBtn');if(!b.dataset.arm)b.disabled=gn<1}
+  if(tab==='area'&&$('#aPop'))$('#aPop').textContent=fmt(S.pop);
+  const A=AREAS[S.area],fr=S.endless?0:S.pop/A.pop;
+  $('#pName').textContent=S.endless?'自由遊玩':A.n+' 剩餘綠鬣蜥';$('#pNum').textContent=S.endless?'∞':fmt(Math.ceil(S.pop));$('#pBar').style.width=(fr*100)+'%';
   $('#t-up').classList.toggle('ping',visU().some(u=>S.m>=u.c));
 }
 $('.tabs').addEventListener('click',ev=>{const b=ev.target.closest('[data-t]');if(b){tab=b.dataset.t;build();if(document.body.classList.contains('min'))toggleMin()}});
@@ -676,15 +675,8 @@ $('#list').addEventListener('click',ev=>{
   }else if(a==='u'){
     const u=UPG.find(u=>u.id===b.dataset.id);if(!u||S.up[u.id]||S.m<u.c)return;
     S.m-=u.c;S.up[u.id]=1;calc();sfx.buy();toast('購得「'+u.n+'」：'+u.d);build();
-  }else if(a==='a'){
-    const nx=AREAS[S.area+1];if(!nx||S.m<nx.c)return;
-    S.m-=nx.c;S.area++;calc();clearField();buildWorld();syncUnits();sfx.area();toast('抵達'+nx.n+'！每隻賞金大幅提高');build();
-  }else if(a==='eco'){
-    const gn=ecoGain();if(gn<1)return;
-    arm(b,'再按一次確認修復（獲得 '+gn+' 點）',()=>{
-      const keep={eco:S.eco+gn,resets:S.resets+1,ach:S.ach,tot:S.tot,caught:S.caught,clicks:S.clicks,gold:S.gold,giant:S.giant,opt:S.opt};
-      S=Object.assign(fresh(),keep);calc();clearField();buildWorld();save();sfx.area();toast('生態修復完成！生態點數 +'+gn);build();
-    });
+  }else if(a==='replay'){
+    const st=STORY.find(x=>x.id===b.dataset.id);if(st)say(st.l);
   }
 });
 function checkAch(){let got=false;ACH.forEach((a,i)=>{if(!S.ach[i]&&a.t()){S.ach[i]=1;got=true;toast('成就達成：'+a.n)}});if(got){calc();sfx.gold()}}
@@ -696,10 +688,197 @@ $('#oClose').onclick=()=>$('#set').classList.remove('on');
 $('#set').addEventListener('click',ev=>{if(ev.target.id==='set')$('#set').classList.remove('on')});
 $('#oSnd').onclick=()=>{S.opt.snd=S.opt.snd?0:1;setLabels();ac();sfx.buy()};
 $('#oShd').onclick=()=>{S.opt.shd=S.opt.shd?0:1;setLabels();applyQuality()};
-$('#oWipe').onclick=ev=>arm(ev.target,'再按一次，確定清除全部',()=>{const opt=S.opt;S=fresh();S.opt=opt;calc();clearField();buildWorld();save();toast('存檔已清除');build();$('#set').classList.remove('on')});
+$('#oWipe').onclick=ev=>arm(ev.target,'再按一次，確定清除全部',()=>{const opt=S.opt;S=fresh();S.opt=opt;save();location.reload()});
 $('#bCam').onclick=camReset;
 function toggleMin(){document.body.classList.toggle('min');$('#panel').classList.toggle('min');$('#hide').textContent=document.body.classList.contains('min')?'展開面板':'收合面板'}
 $('#hide').onclick=toggleMin;
+
+/* ================= 劇情 ================= */
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CH={
+  nar:{n:'旁白'},
+  lin:{n:'林科長',c:'#2f8a3f',ch:'林'},
+  de:{n:'阿德師',c:'#8a6a3a',ch:'德'},
+  mei:{n:'王阿姨',c:'#e0782a',ch:'王'},
+  jie:{n:'訓犬師阿傑',c:'#7a4a2a',ch:'傑'},
+  yun:{n:'研究員小芸',c:'#3f7fbf',ch:'芸'},
+  chen:{n:'公園管理員陳先生',c:'#4a5a6a',ch:'陳'},
+  ama:{n:'果園阿嬤',c:'#c0583a',ch:'嬤'},
+  you:{n:'你',c:'#9be15d',ch:'我'}
+};
+const LAST=AREAS.length-1;
+const STORY=[
+  {id:'intro',t:'序章：牠們從哪裡來',when:()=>true,l:[
+    ['nar','很多年前，綠鬣蜥是寵物店裡的人氣明星。巴掌大的幼蜥，綠油油的，一隻只要幾百塊。'],
+    ['nar','可是牠們會長到一百五十公分以上，還能活十幾二十年。'],
+    ['nar','養不下去的飼主，打開了籠子，把牠們放到河邊。'],
+    ['nar','南台灣溫暖潮濕，又沒有天敵。牠們就這樣住了下來，一窩接著一窩地生。'],
+    ['nar','牠們在河堤挖洞、啃光田裡的作物。終於，縣政府成立了綠鬣蜥移除小組。'],
+    ['lin','你就是新來的吧？我是移除小組的林科長。歡迎來到屏東河堤。'],
+    ['lin','這一段河岸估計有三千隻綠鬣蜥。看到在爬的就點下去，用網子把牠抓起來。'],
+    ['lin','每抓一隻，縣政府就會發賞金。存夠了，就到右邊的「獵人」分頁找幫手。'],
+    ['you','三千隻……好，開工！']]},
+  {id:'first',t:'第一隻',when:()=>S.clicks>=1,l:[
+    ['lin','漂亮！就是這樣。'],
+    ['lin','橘色的是成熟的公蜥，體型大的是巨蜥，牠們皮比較硬，要多點幾下才抓得到。']]},
+  {id:'hire',t:'找幫手',when:()=>S.m>=15&&!hn('vol'),l:[
+    ['lin','賞金夠請一位社區志工了。打開右邊的「獵人」分頁，請人來幫忙吧。']]},
+  {id:'vol',t:'熱心的王阿姨',when:()=>hn('vol')>=1,l:[
+    ['mei','哎呀，我就住在河堤旁邊啦！每天散步順便抓，運動又做公益。'],
+    ['mei','我這支網子用了好多年，你看著吧！']]},
+  {id:'pro',t:'獵蜥達人阿德師',when:()=>hn('pro')>=1,l:[
+    ['de','年輕人，我抓綠鬣蜥抓了十幾年了。教你一招。'],
+    ['de','要抓就抓尾巴根，不要抓尾巴尖。牠會自己把尾巴斷掉，然後跑走。'],
+    ['you','原來尾巴會斷……我記住了。']]},
+  {id:'giant',t:'大傢伙',when:()=>S.giant>=1,l:[
+    ['de','喔，這隻大的不簡單。綠鬣蜥可以活很久，這種體型的大概在河邊住很多年了。']]},
+  {id:'gold',t:'金色的？',when:()=>S.gold>=1,l:[
+    ['yun','等等，剛剛那隻是金色的嗎？！'],
+    ['yun','我是縣府合作的研究員小芸。這種顏色變異的個體非常少見，縣政府特別加發了賞金！']]},
+  {id:'dog',t:'阿傑和阿黑',when:()=>hn('dog')>=1,l:[
+    ['jie','我是訓犬師阿傑，這是阿黑。'],
+    ['jie','牠鼻子很靈，草叢、樹洞裡的綠鬣蜥都聞得出來。不過放心，牠只負責找，不會亂咬。']]},
+  {id:'half0',t:'過了一半',when:()=>S.area===0&&S.pop<=AREAS[0].pop/2,l:[
+    ['lin','河堤已經清掉一半了！'],
+    ['lin','但別鬆懈。母蜥一次可以下幾十顆蛋，只要漏掉幾隻，很快又會變多。']]},
+  {id:'clear0',t:'河堤清空',when:()=>S.area===0&&S.pop<1,next:1,l:[
+    ['lin','太好了，屏東河堤的綠鬣蜥清得差不多了！河堤終於不會再被挖得坑坑洞洞。'],
+    ['lin','……等一下，我接個電話。'],
+    ['lin','高雄都會公園說，步道上到處都是綠鬣蜥在曬太陽。我們的下一站就是那裡。']]},
+  {id:'park',t:'高雄都會公園',when:()=>S.area===1,l:[
+    ['chen','你們終於來了！我是這裡的管理員。'],
+    ['chen','遊客一開始還覺得牠們很可愛，拍照拍得很開心。現在連涼亭的屋頂上都是。'],
+    ['chen','這裡估計有二十萬隻，拜託你們了！']]},
+  {id:'night',t:'夜間巡邏隊',when:()=>hn('night')>=1,l:[
+    ['lin','綠鬣蜥晚上會爬到樹上睡覺，動作比較慢。'],
+    ['lin','夜間巡邏隊戴著頭燈出動，一照到就抓。這是阿德師教的方法。']]},
+  {id:'clear1',t:'公園恢復平靜',when:()=>S.area===1&&S.pop<1,next:1,l:[
+    ['chen','步道上終於看得到慢跑的人，而不是曬太陽的綠鬣蜥了。謝謝你們！'],
+    ['lin','剛接到南部果園的求救電話。走吧，有位阿嬤等著我們。']]},
+  {id:'orchard',t:'南部果園',when:()=>S.area===2,l:[
+    ['ama','少年仔，你看這棵木瓜，葉子跟花都被啃光光了！'],
+    ['ama','芭樂、香蕉也一樣。我種了一輩子的果樹，從沒看過這種事。'],
+    ['you','阿嬤放心，我們會把牠們都請走的。'],
+    ['ama','這裡少說有五百萬隻，你們要加油喔！']]},
+  {id:'drone',t:'空中之眼',when:()=>hn('drone')>=1,l:[
+    ['yun','無人機的熱感應鏡頭可以找到躲在樹冠裡曬太陽的綠鬣蜥。'],
+    ['yun','而且牠們很會游泳，躲進河裡也沒用，無人機照樣看得到。']]},
+  {id:'clear2',t:'果實纍纍',when:()=>S.area===2&&S.pop<1,next:1,l:[
+    ['ama','今年的木瓜終於可以採收了！來，帶幾顆回去吃。'],
+    ['yun','科長，紅樹林那邊的狀況很不好。牠們爬上樹啃嫩葉，那裡是很多水鳥築巢的地方。'],
+    ['lin','好，下一站：紅樹林濕地。']]},
+  {id:'mangrove',t:'紅樹林濕地',when:()=>S.area===3,l:[
+    ['yun','這裡是我的研究地點。泥灘下面有招潮蟹、彈塗魚，樹上有白鷺鷥築巢。'],
+    ['yun','綠鬣蜥把樹葉啃光，鳥就沒地方住了。這裡估計有三億隻。'],
+    ['de','三億？我這輩子大概抓不完……不過有你們在，應該可以。']]},
+  {id:'lab',t:'研究站啟用',when:()=>hn('lab')>=1,l:[
+    ['yun','研究站上線了！它會定期發出掃描，一次找出好幾隻。'],
+    ['yun','我們也在記錄牠們的分布，以後才知道哪裡要優先處理。']]},
+  {id:'clear3',t:'鳥回來了',when:()=>S.area===3&&S.pop<1,next:1,l:[
+    ['yun','你看，白鷺鷥回來築巢了！'],
+    ['lin','還剩最後一個地方。有人在離島看到綠鬣蜥抱著漂流木游過去了。'],
+    ['you','牠們連海都游得過去……好，最後一戰。']]},
+  {id:'island',t:'熱帶離島',when:()=>S.area===4,l:[
+    ['lin','這是最後的戰場。島上沒有天敵，牠們已經繁殖到三百億隻了。'],
+    ['lin','國家捕蜥署也派卡車支援了。把牠們全部移除，這件事就結束了。']]},
+  {id:'agency',t:'國家隊出動',when:()=>hn('agency')>=1,l:[
+    ['lin','捕蜥卡車到了！它們會繞著場地巡邏，路過的綠鬣蜥全部收走。']]},
+  {id:'half4',t:'最後一半',when:()=>S.area===4&&S.pop<=AREAS[4].pop/2,l:[
+    ['mei','我聽說你們打到離島了，阿姨特地坐船來幫忙！'],
+    ['de','我也來了。最後一半，一起拚。']]},
+  {id:'end',t:'終章：回到河邊',when:()=>S.area===LAST&&S.pop<1,end:1,l:[
+    ['nar','最後一隻綠鬣蜥，被小心地送上了卡車。'],
+    ['nar','河堤不再崩落，果園結滿了果子，紅樹林裡的水鳥回來築巢。'],
+    ['lin','辛苦了。這次能成功，是王阿姨、阿德師、阿傑、阿黑、小芸，還有你，大家一起努力的結果。'],
+    ['yun','不過我們要記得，這一切是從「棄養」開始的。'],
+    ['yun','綠鬣蜥沒有做錯什麼，牠們只是在努力活下去。'],
+    ['nar','養任何寵物之前，請先想清楚：你能不能照顧牠一輩子？']]}
+];
+const TIPS=[
+  {id:'t1',when:()=>S.clicks>=3,t:'綠鬣蜥的老家',x:'綠鬣蜥原本生活在中美洲和南美洲的熱帶雨林。台灣的綠鬣蜥並不是本來就有的，而是人帶進來的「外來種」。'},
+  {id:'t2',when:()=>S.caught>=30,t:'什麼是外來種？',x:'因為人類活動，被帶到原本不屬於牠的地方生活的生物，就叫外來種。如果牠在新環境大量繁殖、造成危害，就會變成「入侵種」。'},
+  {id:'t3',when:()=>S.caught>=120,t:'寵物變成麻煩',x:'綠鬣蜥曾是熱門寵物。小時候只有手掌大，長大後連尾巴可以超過一百五十公分。不少飼主養不下去而棄養，這就是牠們出現在野外的主要原因。'},
+  {id:'t4',when:()=>S.giant>=1,t:'很會長大',x:'綠鬣蜥壽命可達十幾年以上，而且一輩子都會慢慢長大。所以河邊越老的個體，體型就越驚人。'},
+  {id:'t5',when:()=>S.caught>=600,t:'繁殖力驚人',x:'一隻母綠鬣蜥一次可以產下二十到七十顆蛋，埋在土裡的洞穴中。只要漏掉少數幾隻，族群很快又會回來。'},
+  {id:'t6',when:()=>S.caught>=2000,t:'河堤上的洞',x:'綠鬣蜥會在河堤、田埂挖洞產卵和躲藏。洞多了，河堤的土會變得鬆散，下大雨時可能崩落。'},
+  {id:'t7',when:()=>S.area>=1&&S.caught>=8000,t:'為什麼在南台灣？',x:'綠鬣蜥喜歡溫暖的氣候。台灣南部冬天也不太冷，加上天敵很少，牠們在屏東、高雄、台南一帶特別多。'},
+  {id:'t8',when:()=>S.area>=1&&S.caught>=40000,t:'牠們吃什麼？',x:'成年綠鬣蜥主要吃植物：葉子、花、果實都吃。農民種的木瓜、香蕉、蔬菜嫩葉，常常一夜之間就被啃光。'},
+  {id:'t9',when:()=>S.area>=2&&S.caught>=4e5,t:'游泳高手',x:'綠鬣蜥很會游泳，可以在水裡憋氣很久。遇到危險時，牠們常常從樹上直接跳進河裡逃走。'},
+  {id:'t10',when:()=>S.area>=2&&S.caught>=2e6,t:'斷尾求生',x:'被抓住尾巴時，綠鬣蜥可以自己把尾巴斷掉逃走，之後還會再長出來，只是顏色和形狀會不太一樣。'},
+  {id:'t11',when:()=>S.area>=3&&S.caught>=3e7,t:'頭頂的第三隻眼',x:'綠鬣蜥頭頂有一個叫「顱頂眼」的小點，看不清楚東西，但能感覺光線明暗，幫助牠察覺從上方來的天敵。'},
+  {id:'t12',when:()=>S.area>=3&&S.caught>=1.5e8,t:'搶走本土動物的家',x:'入侵種會和本土動物搶食物、搶棲地。綠鬣蜥啃光紅樹林和溪邊植物的嫩葉，也會影響在那裡生活的鳥類和昆蟲。'},
+  {id:'t13',when:()=>S.area>=4&&S.caught>=3e9,t:'真實的移除行動',x:'台灣南部的縣市政府和林業保育單位，長期委託專業人員移除綠鬣蜥。屏東縣一年的捕捉量就曾超過十萬隻。'},
+  {id:'t14',when:()=>S.area>=4&&S.caught>=1.2e10,t:'預防勝於治療',x:'入侵種一旦在野外建立族群，要移除就要花非常多的人力和經費。最好的方法，是一開始就不要棄養、不要放生。'},
+  {id:'t15',when:()=>S.area>=4&&S.caught>=2.4e10,t:'你可以怎麼做？',x:'想養寵物前，先查清楚牠會長多大、活多久、要吃什麼。真的無法照顧時，請聯絡動物保護單位，千萬不要把牠放到野外。'}
+];
+let tipT=null;
+function showTip(tp){
+  $('#tipT').textContent=tp.t;$('#tipX').textContent=tp.x;$('#tip').classList.add('on');
+  tone(880,1320,.12,'triangle',.06);
+  clearTimeout(tipT);tipT=setTimeout(()=>$('#tip').classList.remove('on'),16000);
+}
+$('#tipClose').onclick=()=>$('#tip').classList.remove('on');
+function checkTips(){
+  if(dq||$('#tip').classList.contains('on'))return;
+  S.tips=S.tips||{};
+  for(const tp of TIPS)if(!S.tips[tp.id]&&tp.when()){S.tips[tp.id]=1;showTip(tp);build();return}
+}
+
+let dq=null;
+function say(lines,done){
+  dq={lines,i:0,done,typing:null,shown:''};showLine();
+}
+function showLine(){
+  const [who,txt]=dq.lines[dq.i],c=CH[who],nar=who==='nar';
+  $('#veil').classList.toggle('on',nar);$('#dlg').classList.toggle('on',!nar);
+  const el=nar?$('#vText'):$('#dText');
+  if(!nar){$('#dName').textContent=c.n;const a=$('#dAva');a.textContent=c.ch;a.style.background=c.c}
+  el.textContent='';let k=0;clearInterval(dq.typing);
+  dq.full=txt;dq.el=el;
+  dq.typing=setInterval(()=>{k++;el.textContent=txt.slice(0,k);if(k>=txt.length){clearInterval(dq.typing);dq.typing=null}},28);
+  tone(500+Math.random()*80,520,.04,'sine',.03);
+}
+function advance(){
+  if(!dq)return;
+  if(dq.typing){clearInterval(dq.typing);dq.typing=null;dq.el.textContent=dq.full;return}
+  dq.i++;
+  if(dq.i>=dq.lines.length)closeDlg();else showLine();
+}
+function closeDlg(){
+  const d=dq&&dq.done;if(dq&&dq.typing)clearInterval(dq.typing);dq=null;
+  $('#veil').classList.remove('on');$('#dlg').classList.remove('on');
+  if(d)d();
+}
+$('#veil').addEventListener('click',ev=>{if(ev.target.id!=='vSkip')advance()});
+$('#dlg').addEventListener('click',ev=>{if(ev.target.id!=='dSkip')advance()});
+$('#vSkip').onclick=$('#dSkip').onclick=()=>{if(dq){dq.i=dq.lines.length-1;if(dq.typing){clearInterval(dq.typing);dq.typing=null}closeDlg()}};
+addEventListener('keydown',ev=>{if(dq&&(ev.key===' '||ev.key==='Enter')){ev.preventDefault();advance()}});
+function nextArea(){
+  if(S.area>=LAST)return;
+  S.area++;S.pop=AREAS[S.area].pop;calc();clearField();buildWorld();syncUnits();sfx.area();toast('抵達'+AREAS[S.area].n+'！每隻賞金大幅提高');build();save();
+}
+function fmtTime(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+' 小時 ':'')+m+' 分'}
+function showEnd(){
+  $('#eStats').innerHTML=[['遊玩時間',fmtTime(S.play)],['總共捕獲',fmt(S.caught)+' 隻'],['親手捕獲',fmt(S.clicks)+' 隻'],['金色綠鬣蜥',S.gold+' 隻'],['僱用的獵人',fmt(HUNTERS.reduce((a,h)=>a+hn(h.id),0))+' 位'],['達成成就',Object.keys(S.ach).length+' / '+ACH.length]].map(([a,b])=>`<div><span>${a}</span><b>${esc(b)}</b></div>`).join('');
+  $('#end').classList.add('on');sfx.area();
+}
+$('#eGo').onclick=()=>{S.endless=1;$('#end').classList.remove('on');save();build()};
+$('#eNew').onclick=ev=>arm(ev.target,'再按一次，確定重新開始',()=>{const opt=S.opt,ach=S.ach;S=fresh();S.opt=opt;S.ach=ach;save();location.reload()});
+function checkStory(){
+  if(dq||$('#end').classList.contains('on'))return;
+  if(S.done&&!S.endless){showEnd();return}
+  if(S.endless)return;
+  for(const st of STORY){
+    if(S.story[st.id]||!st.when())continue;
+    say(st.l,()=>{
+      S.story[st.id]=1;if(!S.log.includes(st.id))S.log.push(st.id);
+      if(st.next)nextArea();
+      if(st.end){S.done=1;checkAch();save();showEnd()}
+      build();save();
+    });
+    return;
+  }
+}
 
 /* ================= 主迴圈 ================= */
 calc();applyQuality();camReset();buildWorld();syncUnits();
@@ -707,19 +886,23 @@ for(let i=0;i<4;i++){const e=spawnIg();e.x=rnd(-10,10);e.z=rnd(LAND0+2,LAND1-2)}
 {
   const away=Math.min((Date.now()-(S.t||Date.now()))/1000,8*3600);
   if(away>30&&M.mps>0){const v=M.mps*away*.5;earn(v);S.caught+=M.cps*away*.5;
+    if(!S.endless)S.pop=Math.max(0,S.pop-M.cps*away*.5);
     setTimeout(()=>toast('你離開的期間，獵人捕獲了 '+fmt(M.cps*away*.5)+' 隻，賺得 '+fmt(v)+' 賞金'),600)}
 }
 build();
 $('#load').remove();
+if(!S.story.intro)setTimeout(checkStory,300);
 let spawnAcc=0,last=performance.now(),uiT=0,achT=0,saveT=0,clock=0;
 function loop(now){
   const real=Math.min((now-last)/1000,3600);last=now;
-  if(M.mps>0){earn(M.mps*real);S.caught+=M.cps*real}
+  if(M.mps>0){earn(M.mps*real);S.caught+=M.cps*real;if(!S.endless)S.pop=Math.max(0,S.pop-M.cps*real)}
+  S.play+=real;
   const dt=Math.min(real,.05);clock+=dt;
   // 生成
   const vis=units.filter(u=>!u.static||u.type==='fence').length;
   const live=igs.filter(e=>e.cap<0&&!e.dead).length;
-  const cap=6+M.max+Math.min(Math.round(vis*1.2),24);
+  const frac=S.endless?.5:S.pop/AREAS[S.area].pop;
+  const cap=S.pop<1&&!S.endless?0:Math.max(1,Math.ceil((6+M.max+Math.min(Math.round(vis*1.2),24))*(.3+.7*Math.min(1,frac))));
   spawnAcc+=dt*(M.spawn/1.4+vis*.28);
   while(spawnAcc>=1){spawnAcc-=1;if(live<cap)spawnIg()}
   for(const e of igs)updIg(e,dt,clock);
@@ -730,7 +913,7 @@ function loop(now){
   camUpd();R.render(scene,cam);updFloats(dt);
   uiT+=real;achT+=real;saveT+=real;
   if(uiT>.2){uiT=0;if(M.trap)calc();refresh()}
-  if(achT>.5){achT=0;checkAch()}
+  if(achT>.5){achT=0;checkAch();checkStory();checkTips()}
   if(saveT>5){saveT=0;save()}
   requestAnimationFrame(loop);
 }

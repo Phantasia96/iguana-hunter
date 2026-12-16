@@ -69,6 +69,35 @@ button{font:inherit;color:inherit}
 .tog{display:flex;justify-content:space-between;align-items:center;min-height:44px}
 .tog button{min-width:72px}
 #hide{display:none}
+#prog{min-width:210px}
+.pb{height:8px;border-radius:4px;background:rgba(255,255,255,.15);margin-top:4px;overflow:hidden}
+.pb i{display:block;height:100%;background:var(--acc);width:100%;transition:width .3s}
+#tip{position:fixed;left:12px;top:110px;width:min(340px,calc(100vw - 24px));background:#f6fbef;color:#12301a;border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:none;z-index:8;border-top:5px solid var(--lime)}
+#tip.on{display:block}
+#tip .tipH{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#4a7a3a;font-weight:700}
+#tip .tipH button{background:none;border:0;font-size:22px;cursor:pointer;color:#12301a;min-width:44px;min-height:32px}
+#tip b{font-size:17px;display:block;margin:2px 0 4px}
+#tip p{margin:0;font-size:14.5px;line-height:1.6}
+#veil{position:fixed;inset:0;background:rgba(6,18,10,.9);display:none;place-items:center;z-index:30;cursor:pointer;padding:24px}
+#veil.on{display:grid}
+#veil p{max-width:640px;font-size:clamp(19px,2.6vw,26px);line-height:1.8;text-align:center;margin:0;min-height:4em}
+.hintc{font-size:13px;color:var(--mut);text-align:right;margin-top:6px}
+#veil .hintc{position:fixed;bottom:28px;left:0;right:0;text-align:center}
+#veil #vSkip,#dlg #dSkip{position:absolute;top:14px;right:14px}
+#dlg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(720px,calc(100vw - 420px));min-width:300px;background:rgba(14,34,22,.96);border:2px solid var(--lime);border-radius:16px;padding:16px 18px;display:none;gap:14px;z-index:25;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#dlg.on{display:flex}
+#dlg #dSkip{top:-48px;right:0}
+#dAva{flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:900;color:#fff;border:3px solid #fff}
+.dBody{flex:1}
+#dName{color:var(--lime);font-size:15px}
+#dText{margin:4px 0 0;font-size:17px;line-height:1.7;min-height:3.4em}
+#end{position:fixed;inset:0;background:rgba(6,18,10,.85);display:none;place-items:center;z-index:28}
+#end.on{display:grid}
+#end .box{width:min(92vw,460px);display:grid;gap:10px;background:#15321f}
+#end h2{margin:0;font-size:34px;color:var(--gold)}
+#eStats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#eStats div{background:var(--pan2);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mut)}
+#eStats b{display:block;color:var(--ink);font-size:18px}
 @media(max-width:760px){
   #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:44vh}
   #panel.min{height:48px}
@@ -78,6 +107,9 @@ button{font:inherit;color:inherit}
   #tools{right:8px;left:8px;bottom:calc(44vh + 16px)}
   #tools .tip{display:none}
   #hide{display:inline-block}
+  #dlg{width:calc(100vw - 16px);left:8px;transform:none;bottom:8px}
+  #prog{min-width:0;flex:1}
+  #tip{top:auto;bottom:calc(44vh + 64px)}
   body.min #tools{bottom:64px}
 }
 </style>
@@ -94,6 +126,7 @@ button{font:inherit;color:inherit}
     <div class="st">每隻賞金<b id="sB">1</b></div>
     <div class="st">已捕獲<b id="sC">0</b></div>
   </div>
+  <div class="card" id="prog"><div class="st"><span id="pName">剩餘綠鬣蜥</span><b id="pNum">0</b></div><div class="pb"><i id="pBar"></i></div></div>
 </div>
 <div id="tools">
   <button class="ghost" id="bSet">設定</button>
@@ -106,7 +139,7 @@ button{font:inherit;color:inherit}
     <button role="tab" data-t="hunt" id="t-hunt">獵人</button>
     <button role="tab" data-t="up" id="t-up">裝備</button>
     <button role="tab" data-t="area" id="t-area">地區</button>
-    <button role="tab" data-t="eco" id="t-eco">修復</button>
+    <button role="tab" data-t="story" id="t-story">故事</button>
     <button role="tab" data-t="ach" id="t-ach">成就</button>
   </div>
   <div id="list"></div>
@@ -121,6 +154,16 @@ button{font:inherit;color:inherit}
   <button class="go" id="oClose">關閉</button>
 </div></div>
 <div id="toast" aria-live="polite"></div>
+<div id="tip" role="status"><div class="tipH">綠鬣蜥小知識<button id="tipClose" aria-label="關閉">×</button></div><b id="tipT"></b><p id="tipX"></p></div>
+<div id="veil"><p id="vText"></p><div class="hintc">點擊繼續</div><button id="vSkip" class="ghost">跳過</button></div>
+<div id="dlg"><div id="dAva"></div><div class="dBody"><b id="dName"></b><p id="dText"></p><div class="hintc">點擊繼續 ▸</div></div><button id="dSkip" class="ghost">跳過</button></div>
+<div id="end"><div class="box">
+  <h2>全劇終</h2>
+  <p>所有地區的綠鬣蜥都移除了。河岸、公園、果園、紅樹林和離島，都恢復了原本的樣子。</p>
+  <div id="eStats"></div>
+  <button class="go" id="eGo">繼續自由遊玩</button>
+  <button class="ghost" id="eNew">開始新遊戲</button>
+</div></div>
 <script src="three.min.js"></script>
 <script src="game.js"></script>
 </body>
