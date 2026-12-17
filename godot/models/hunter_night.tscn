@@ -1,0 +1,179 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://models/net_mat.tres" id="1_uv0dn"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8qjba"]
+albedo_color = Color(0.11764706, 0.15686275, 0.2509804, 1)
+roughness = 0.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_ljieq"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4j21m"]
+albedo_color = Color(0.105882354, 0.105882354, 0.105882354, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_j7gv4"]
+albedo_color = Color(0.14901961, 0.20784314, 0.3529412, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_k6to0"]
+albedo_color = Color(0.9411765, 0.7647059, 0.6039216, 1)
+roughness = 0.7
+
+[sub_resource type="SphereMesh" id="SphereMesh_qlah3"]
+radius = 1.0
+height = 2.0
+radial_segments = 14
+rings = 8
+
+[sub_resource type="SphereMesh" id="SphereMesh_w0pn6"]
+radius = 1.0
+height = 2.0
+radial_segments = 8
+rings = 5
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8e7db"]
+albedo_color = Color(0.5411765, 0.41568628, 0.22745098, 1)
+roughness = 0.8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_k1g7n"]
+top_radius = 1.0
+bottom_radius = 1.0
+height = 1.0
+radial_segments = 10
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h2yya"]
+albedo_color = Color(0.8666667, 0.8666667, 0.8666667, 1)
+metallic = 0.6
+roughness = 0.3
+
+[sub_resource type="TorusMesh" id="TorusMesh_gy576"]
+inner_radius = 0.29
+outer_radius = 0.33
+rings = 16
+ring_segments = 6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_4mb43"]
+top_radius = 0.0
+bottom_radius = 1.0
+height = 1.0
+radial_segments = 10
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_x6rsy"]
+albedo_color = Color(1, 1, 0.8, 1)
+roughness = 0.8
+emission_enabled = true
+emission = Color(1, 1, 0.6666667, 1)
+emission_energy_multiplier = 3.0
+
+[node name="hunter_night" type="Node3D" unique_id=624978741]
+
+[node name="Leg1" type="Node3D" parent="." unique_id=710602697]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -0.14)
+
+[node name="方塊1" type="MeshInstance3D" parent="Leg1" unique_id=109992237]
+transform = Transform3D(0.22, 0, 0, 0, 0.9, 0, 0, 0, 0.22, 0, -0.45, 0)
+material_override = SubResource("StandardMaterial3D_8qjba")
+mesh = SubResource("BoxMesh_ljieq")
+
+[node name="方塊2" type="MeshInstance3D" parent="Leg1" unique_id=218871488]
+transform = Transform3D(0.3, 0, 0, 0, 0.12, 0, 0, 0, 0.24, 0.05, -0.88, 0)
+material_override = SubResource("StandardMaterial3D_4j21m")
+mesh = SubResource("BoxMesh_ljieq")
+
+[node name="Leg2" type="Node3D" parent="." unique_id=1991761869]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.14)
+
+[node name="方塊1" type="MeshInstance3D" parent="Leg2" unique_id=2069183690]
+transform = Transform3D(0.22, 0, 0, 0, 0.9, 0, 0, 0, 0.22, 0, -0.45, 0)
+material_override = SubResource("StandardMaterial3D_8qjba")
+mesh = SubResource("BoxMesh_ljieq")
+
+[node name="方塊2" type="MeshInstance3D" parent="Leg2" unique_id=761769904]
+transform = Transform3D(0.3, 0, 0, 0, 0.12, 0, 0, 0, 0.24, 0.05, -0.88, 0)
+material_override = SubResource("StandardMaterial3D_4j21m")
+mesh = SubResource("BoxMesh_ljieq")
+
+[node name="Torso" type="Node3D" parent="." unique_id=1344752956]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+
+[node name="方塊1" type="MeshInstance3D" parent="Torso" unique_id=620832468]
+transform = Transform3D(0.34, 0, 0, 0, 0.8, 0, 0, 0, 0.56, 0, 0.42, 0)
+material_override = SubResource("StandardMaterial3D_j7gv4")
+mesh = SubResource("BoxMesh_ljieq")
+
+[node name="球1" type="MeshInstance3D" parent="Torso" unique_id=73608143]
+transform = Transform3D(0.24, 0, 0, 0, 0.24, 0, 0, 0, 0.24, 0, 1.08, 0)
+material_override = SubResource("StandardMaterial3D_k6to0")
+mesh = SubResource("SphereMesh_qlah3")
+
+[node name="球2" type="MeshInstance3D" parent="Torso" unique_id=1441700215]
+transform = Transform3D(0.035, 0, 0, 0, 0.035, 0, 0, 0, 0.035, 0.21, 1.12, -0.09)
+material_override = SubResource("StandardMaterial3D_4j21m")
+mesh = SubResource("SphereMesh_w0pn6")
+
+[node name="球3" type="MeshInstance3D" parent="Torso" unique_id=856380174]
+transform = Transform3D(0.035, 0, 0, 0, 0.035, 0, 0, 0, 0.035, 0.21, 1.12, 0.09)
+material_override = SubResource("StandardMaterial3D_4j21m")
+mesh = SubResource("SphereMesh_w0pn6")
+
+[node name="球4" type="MeshInstance3D" parent="Torso" unique_id=2038022569]
+transform = Transform3D(0.28, 0, 0, 0, 0.2, 0, 0, 0, 0.28, 0, 1.2, 0)
+material_override = SubResource("StandardMaterial3D_8qjba")
+mesh = SubResource("SphereMesh_qlah3")
+
+[node name="Arm1" type="Node3D" parent="Torso" unique_id=1992687156]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.74, -0.37)
+
+[node name="方塊1" type="MeshInstance3D" parent="Torso/Arm1" unique_id=1855929746]
+transform = Transform3D(0.16, 0, 0, 0, 0.66, 0, 0, 0, 0.16, 0, -0.3, 0)
+material_override = SubResource("StandardMaterial3D_j7gv4")
+mesh = SubResource("BoxMesh_ljieq")
+
+[node name="球1" type="MeshInstance3D" parent="Torso/Arm1" unique_id=1181162086]
+transform = Transform3D(0.09, 0, 0, 0, 0.09, 0, 0, 0, 0.09, 0, -0.66, 0)
+material_override = SubResource("StandardMaterial3D_k6to0")
+mesh = SubResource("SphereMesh_w0pn6")
+
+[node name="Arm2" type="Node3D" parent="Torso" unique_id=153905269]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.74, 0.37)
+
+[node name="方塊1" type="MeshInstance3D" parent="Torso/Arm2" unique_id=757891645]
+transform = Transform3D(0.16, 0, 0, 0, 0.66, 0, 0, 0, 0.16, 0, -0.3, 0)
+material_override = SubResource("StandardMaterial3D_j7gv4")
+mesh = SubResource("BoxMesh_ljieq")
+
+[node name="球1" type="MeshInstance3D" parent="Torso/Arm2" unique_id=1693553401]
+transform = Transform3D(0.09, 0, 0, 0, 0.09, 0, 0, 0, 0.09, 0, -0.66, 0)
+material_override = SubResource("StandardMaterial3D_k6to0")
+mesh = SubResource("SphereMesh_w0pn6")
+
+[node name="NetPole" type="MeshInstance3D" parent="Torso/Arm2" unique_id=2044519397]
+transform = Transform3D(0.035, 0, 0, 0, 1.5, 0, 0, 0, 0.035, 0, -1.35, 0)
+material_override = SubResource("StandardMaterial3D_8e7db")
+mesh = SubResource("CylinderMesh_k1g7n")
+
+[node name="圓環1" type="MeshInstance3D" parent="Torso/Arm2" unique_id=565205510]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.12, 0)
+material_override = SubResource("StandardMaterial3D_h2yya")
+mesh = SubResource("TorusMesh_gy576")
+
+[node name="圓錐1" type="MeshInstance3D" parent="Torso/Arm2" unique_id=368814081]
+transform = Transform3D(0.32, 0, 0, 0, -2.1855694e-08, 0.32, 0, -0.5, -1.3987644e-08, 0, -2.12, -0.25)
+material_override = ExtResource("1_uv0dn")
+cast_shadow = 0
+mesh = SubResource("CylinderMesh_4mb43")
+
+[node name="球5" type="MeshInstance3D" parent="Torso" unique_id=1459335877]
+transform = Transform3D(0.07, 0, 0, 0, 0.07, 0, 0, 0, 0.07, 0.24, 1.2, 0)
+material_override = SubResource("StandardMaterial3D_x6rsy")
+mesh = SubResource("SphereMesh_w0pn6")
+
+[node name="頭燈1" type="SpotLight3D" parent="Torso" unique_id=1101964748]
+transform = Transform3D(-4.371139e-08, 0.43496552, -0.90044713, 0, 0.90044713, 0.43496552, 1, 1.9012948e-08, -3.9359794e-08, 0.26, 1.2, 0)
+light_color = Color(1, 0.9490196, 0.7529412, 1)
+light_energy = 2.5
+spot_range = 9.0
+spot_angle = 22.0

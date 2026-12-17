@@ -56,6 +56,9 @@ static func mat(c: Color, o := {}) -> StandardMaterial3D:
 static func net_mat() -> StandardMaterial3D:
 	if _mats.has("net"):
 		return _mats.net
+	if ResourceLoader.exists(SCENE_DIR + "net_mat.tres"):
+		_mats.net = load(SCENE_DIR + "net_mat.tres")
+		return _mats.net
 	var m = StandardMaterial3D.new()
 	m.albedo_texture = net_tex
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -101,6 +104,7 @@ static func iguana(P: Dictionary, gold: bool) -> Dictionary:
 	var MD = mat(P.dw, {rough=0.7})
 	var g = Node3D.new()
 	var body = pivot(g, Vector3.ZERO)
+	body.name = "Body"
 	body.add_child(sph(1, M1, Vector3(0, 0.5, 0)))
 	body.get_child(-1).scale = Vector3(1.3, 0.48, 0.55)
 	# 背上的棘刺
@@ -110,6 +114,7 @@ static func iguana(P: Dictionary, gold: bool) -> Dictionary:
 		var sp = mi(CONE, M2, Vector3(0.07, h, 0.04), Vector3(x, 0.92 + h * 0.5, 0))
 		body.add_child(sp)
 	var head = pivot(body, Vector3(1.35, 0.66, 0))
+	head.name = "Head"
 	head.add_child(sph(1, M1)); head.get_child(-1).scale = Vector3(0.55, 0.36, 0.38)
 	head.add_child(sph(1, M1, Vector3(0.42, -0.05, 0))); head.get_child(-1).scale = Vector3(0.32, 0.24, 0.27)
 	for sgn in [-1, 1]:
@@ -122,6 +127,7 @@ static func iguana(P: Dictionary, gold: bool) -> Dictionary:
 	for lp in [[0.68, 0.44], [0.68, -0.44], [-0.6, 0.44], [-0.6, -0.44]]:
 		var p = pivot(body, Vector3(lp[0], 0.42, lp[1]))
 		p.rotation.x = -0.5 if lp[1] > 0 else 0.5
+		p.name = "Leg%d" % (legs.size() + 1)
 		p.add_child(box(0.13, 0.5, 0.13, M1, Vector3(0, -0.22, 0)))
 		p.add_child(box(0.24, 0.06, 0.16, M2, Vector3(0.06, -0.46, 0)))
 		legs.append(p)
@@ -130,6 +136,7 @@ static func iguana(P: Dictionary, gold: bool) -> Dictionary:
 	for i in TAILN:
 		var sgp = pivot(par, Vector3(-TAILL, 0, 0) if i > 0 else Vector3(-1.18, 0.5, 0))
 		sgp.rotation.z = -0.03 if i > 0 else 0.22
+		sgp.name = "Tail%d" % (i + 1)
 		var r0 = 0.24 * (1.0 - float(i) / TAILN) + 0.03
 		var seg = CylinderMesh.new()
 		seg.top_radius = 0.24 * (1.0 - float(i + 1) / TAILN) + 0.03
@@ -146,6 +153,7 @@ static func iguana(P: Dictionary, gold: bool) -> Dictionary:
 	if gold:
 		spark = sph(0.3, mat(Color(1, 0.95, 0.6, 0.9), {glow=true}), Vector3(0.3, 2.2, 0), true)
 		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spark.name = "Spark"
 		g.add_child(spark)
 	return {node=g, body=body, head=head, legs=legs, tail=tail, spark=spark}
 
@@ -165,10 +173,12 @@ static func person(o: Dictionary) -> Dictionary:
 	P.legs = []
 	for sgn in [-1, 1]:
 		var p = pivot(g, Vector3(0, 0.9, sgn * 0.14))
+		p.name = "Leg%d" % (P.legs.size() + 1)
 		p.add_child(box(0.22, 0.9, 0.22, pants, Vector3(0, -0.45, 0)))
 		p.add_child(box(0.3, 0.12, 0.24, black, Vector3(0.05, -0.88, 0)))
 		P.legs.append(p)
 	var torso = pivot(g, Vector3(0, 0.9, 0))
+	torso.name = "Torso"
 	P.torso = torso
 	torso.add_child(box(0.34, 0.8, 0.56, shirt, Vector3(0, 0.42, 0)))
 	if o.has("vest"):
@@ -191,13 +201,16 @@ static func person(o: Dictionary) -> Dictionary:
 	P.arms = []
 	for sgn in [-1, 1]:
 		var p = pivot(torso, Vector3(0, 0.74, sgn * 0.37))
+		p.name = "Arm%d" % (P.arms.size() + 1)
 		p.add_child(box(0.16, 0.66, 0.16, shirt, Vector3(0, -0.3, 0)))
 		p.add_child(sph(0.09, skin, Vector3(0, -0.66, 0), true))
 		P.arms.append(p)
 	P.net_arm = null
 	if o.get("net", false):
 		var a: Node3D = P.arms[1]
-		a.add_child(cyl(0.035, 1.5, mat(Color("8a6a3a")), Vector3(0, -1.35, 0)))
+		var np = cyl(0.035, 1.5, mat(Color("8a6a3a")), Vector3(0, -1.35, 0))
+		np.name = "NetPole"
+		a.add_child(np)
 		var tor = TorusMesh.new(); tor.inner_radius = 0.29; tor.outer_radius = 0.33; tor.rings = 16; tor.ring_segments = 6
 		var ring = mi(tor, mat(Color("dddddd"), {metal=0.6, rough=0.3}), Vector3.ONE, Vector3(0, -2.12, 0))
 		a.add_child(ring)
@@ -224,6 +237,7 @@ static func dog() -> Dictionary:
 	var dark = mat(Color("5a3a1e"))
 	var black = mat(Color("1b1b1b"))
 	var torso = pivot(g, Vector3.ZERO)
+	torso.name = "Torso"
 	P.torso = torso
 	torso.add_child(box(1, 0.42, 0.38, fur, Vector3(0, 0.62, 0)))
 	torso.add_child(box(0.38, 0.34, 0.32, fur, Vector3(0.62, 0.88, 0)))
@@ -232,6 +246,7 @@ static func dog() -> Dictionary:
 		torso.add_child(box(0.08, 0.2, 0.1, dark, Vector3(0.55, 1.08, sgn * 0.12)))
 		torso.add_child(sph(0.035, black, Vector3(0.81, 0.94, sgn * 0.09), true))
 	var tl = pivot(torso, Vector3(-0.5, 0.78, 0))
+	tl.name = "TailWag"
 	var tb = box(0.08, 0.08, 0.45, fur, Vector3(-0.1, 0.12, 0))
 	tb.rotation = Vector3(0.0, PI / 2, 0.6)
 	tl.add_child(tb)
@@ -240,6 +255,7 @@ static func dog() -> Dictionary:
 	P.legs = []
 	for lp in [[0.36, 0.13], [0.36, -0.13], [-0.36, 0.13], [-0.36, -0.13]]:
 		var p = pivot(g, Vector3(lp[0], 0.48, lp[1]))
+		p.name = "Leg%d" % (P.legs.size() + 1)
 		p.add_child(box(0.12, 0.46, 0.12, fur, Vector3(0, -0.23, 0)))
 		P.legs.append(p)
 	return P
@@ -257,12 +273,14 @@ static func drone() -> Dictionary:
 		a.rotation.y = -atan2(xz[1], xz[0])
 		g.add_child(a)
 		var r = box(0.75, 0.02, 0.08, mat(Color("99a0a8")), Vector3(xz[0] * 0.72, 0.1, xz[1] * 0.72))
+		r.name = "Rotor%d" % (P.rot.size() + 1)
 		g.add_child(r)
 		P.rot.append(r)
 		g.add_child(sph(0.05, mat(Color("55ff77") if xz[0] > 0 else Color("ff4444"), {emit=Color("55ff77") if xz[0] > 0 else Color("ff4444"), emit_e=3.0}), Vector3(xz[0] * 0.72, -0.05, xz[1] * 0.72), true))
 	var cone = CylinderMesh.new(); cone.top_radius = 0.02; cone.bottom_radius = 0.8; cone.height = 3; cone.cap_top = false; cone.cap_bottom = false
 	var beam = mi(cone, mat(Color(1, 0.42, 0.29, 0.25), {glow=true}), Vector3.ONE, Vector3(0, -1.5, 0), false)
 	beam.visible = false
+	beam.name = "Beam"
 	g.add_child(beam)
 	P.beam = beam
 	return P
@@ -274,6 +292,7 @@ static func fence() -> Dictionary:
 		g.add_child(cyl(0.07, 1.4, post, Vector3(x, 0.7, 0)))
 	var pm = PlaneMesh.new(); pm.size = Vector2(3, 1.2); pm.orientation = PlaneMesh.FACE_Z
 	var netm = mi(pm, net_mat(), Vector3.ONE, Vector3(0, 0.7, 0), false)
+	netm.name = "Net"
 	g.add_child(netm)
 	return {node=g, net=netm}
 
@@ -286,6 +305,7 @@ static func lab() -> Dictionary:
 	g.add_child(cyl(0.05, 1.4, mat(Color("999999"), {metal=0.6}), Vector3(-0.8, 2.7, 0.5)))
 	g.add_child(box(0.05, 0.45, 1.4, mat(Color("2f6b28")), Vector3(1.53, 1.65, 0)))
 	var dish = pivot(g, Vector3(-0.8, 3.4, 0.5))
+	dish.name = "Dish"
 	var sm = SphereMesh.new(); sm.radius = 0.5; sm.height = 0.5; sm.is_hemisphere = true
 	var d = mi(sm, mat(Color("dddddd"), {double=true, metal=0.5}))
 	d.rotation.z = PI / 2 + 0.5
@@ -306,12 +326,14 @@ static func truck() -> Dictionary:
 	var lights = []
 	for c in [Color("ff3030"), Color("3060ff")]:
 		var l = sph(0.12, mat(c, {emit=c, emit_e=4.0}), Vector3(1.1, 1.6, 0.35 if lights.is_empty() else -0.35), true)
+		l.name = "Light%d" % (lights.size() + 1)
 		g.add_child(l)
 		lights.append(l)
 	var wheels = []
 	for xz in [[1.1, 0.8], [1.1, -0.8], [-1, 0.8], [-1, -0.8]]:
 		var w = mi(CYL, dk, Vector3(0.38, 0.25, 0.38), Vector3(xz[0], 0.38, xz[1]))
 		w.rotation.x = PI / 2
+		w.name = "Wheel%d" % (wheels.size() + 1)
 		g.add_child(w)
 		wheels.append(w)
 	return {node=g, lights=lights, wheels=wheels}
@@ -355,3 +377,88 @@ static func viewmodel() -> Node3D:
 	for c in vm.get_children():
 		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return vm
+
+# ---------- 場景檔（res://models/*.tscn）----------
+# 每個模型都可以存成 .tscn，在 Godot 編輯器裡直接打開修改。
+# 遊戲會優先讀取 .tscn；檔案不存在時才用上面的程式碼產生。
+# 會動的零件靠「節點名稱」找到（Body、Head、Leg1、Tail1、Arm1、Torso…），改名會讓動畫失效。
+const SCENE_DIR := "res://models/"
+const IGUANA_IDS := ["iguana_baby", "iguana_adult", "iguana_orange", "iguana_giant"]
+const NAMES := {
+	"iguana_baby": "幼蜥", "iguana_adult": "成蜥", "iguana_orange": "橘色雄蜥", "iguana_giant": "巨蜥", "iguana_gold": "金色綠鬣蜥",
+	"hunter_vol": "社區志工", "hunter_pro": "獵蜥達人", "hunter_dog": "捕蜥犬", "hunter_night": "夜間巡邏隊",
+	"hunter_drone": "熱感應無人機", "hunter_fence": "河道圍網", "hunter_lab": "生態研究站", "hunter_agency": "國家捕蜥署卡車",
+	"net_viewmodel": "第一人稱捕網",
+}
+
+static func build(id: String) -> Node3D:
+	match id:
+		"iguana_gold": return iguana(D.GOLD, true).node
+		"hunter_vol": return person({shirt=Color("3f7fbf"), pants=Color("3a3f55"), vest=Color("ff8a2b"), hat="cap", hatC=Color("2f8a3f"), net=true}).node
+		"hunter_pro": return person({shirt=Color("c9b27a"), pants=Color("6a5a3a"), hat="brim", hatC=Color("8a6a3a")}).node
+		"hunter_dog": return dog().node
+		"hunter_night": return person({shirt=Color("26355a"), pants=Color("1e2840"), hat="helmet", hatC=Color("1e2840"), lamp=true, net=true}).node
+		"hunter_drone": return drone().node
+		"hunter_fence": return fence().node
+		"hunter_lab": return lab().node
+		"hunter_agency": return truck().node
+		"net_viewmodel": return viewmodel()
+	var i = IGUANA_IDS.find(id)
+	return iguana(D.TYPES[maxi(i, 0)], false).node
+
+static func make(id: String) -> Node3D:
+	var path = SCENE_DIR + id + ".tscn"
+	if ResourceLoader.exists(path):
+		var ps = load(path) as PackedScene
+		if ps:
+			return ps.instantiate()
+	return build(id)
+
+static func _f(g: Node, n: String) -> Node3D:
+	return g.find_child(n, true, false) as Node3D
+
+static func _list(g: Node, base: String) -> Array:
+	var out = []
+	var i = 1
+	while true:
+		var n = _f(g, base + str(i))
+		if n == null:
+			break
+		out.append(n)
+		i += 1
+	return out
+
+# 綠鬣蜥：依種類取得模型與會動的零件
+static func iguana_rig(ty: Dictionary, gold: bool) -> Dictionary:
+	var id = "iguana_gold" if gold else IGUANA_IDS[maxi(D.TYPES.find(ty), 0)]
+	var g = make(id)
+	return {node=g, body=_f(g, "Body"), head=_f(g, "Head"), legs=_list(g, "Leg"), tail=_list(g, "Tail"), spark=_f(g, "Spark")}
+
+# 獵人：依編號取得模型與會動的零件
+static func unit_rig(hid: String) -> Dictionary:
+	var g = make("hunter_" + hid)
+	var P = {node=g}
+	var legs = _list(g, "Leg")
+	P.legs = legs if legs.size() > 0 else null
+	var arms = _list(g, "Arm")
+	P.arms = arms if arms.size() > 0 else null
+	P.torso = _f(g, "Torso")
+	P.net_arm = arms[1] if arms.size() > 1 and _f(arms[1], "NetPole") else null
+	P.tl = _f(g, "TailWag")
+	P.beam = _f(g, "Beam")
+	var rot = _list(g, "Rotor")
+	if rot.size() > 0:
+		P.rot = rot
+	var wh = _list(g, "Wheel")
+	if wh.size() > 0:
+		P.wheels = wh
+		P.lights = _list(g, "Light")
+	if hid == "fence":
+		P.net = _f(g, "Net")
+	if hid == "lab":
+		P.dish = _f(g, "Dish")
+		var rm = TorusMesh.new(); rm.inner_radius = 0.95; rm.outer_radius = 1.0; rm.rings = 48; rm.ring_segments = 4
+		var ring = mi(rm, mat(Color(0.5, 1, 0.82, 0.7), {glow=true}), Vector3.ONE, Vector3.ZERO, false)
+		ring.visible = false
+		P.ring = ring
+	return P

@@ -41,7 +41,7 @@ func _ready() -> void:
 	cam.near = 0.05
 	cam.far = 700
 	add_child(cam)
-	vm = Models.viewmodel()
+	vm = Models.make("net_viewmodel")
 	vm.position = Vector3(0.5, -0.5, -0.25)
 	vm.rotation = Vector3(0, -0.25, 0)
 	cam.add_child(vm)
@@ -297,7 +297,7 @@ func spawn_ig(near: bool) -> void:
 		z = pl.z + sin(a) * rr
 		if absf(x) < 88 and absf(z) < 88:
 			break
-	var P = Models.iguana(D.GOLD if gold else ty, gold)
+	var P = Models.iguana_rig(ty, gold)
 	var e = {
 		node=P.node, body=P.body, head=P.head, legs=P.legs, tail=P.tail, spark=P.spark,
 		ty=ty, gold=gold, x=x, z=z, hd=randf() * TAU, sp=(4.5 if gold else randf_range(1.4, 2.2)),
@@ -417,15 +417,7 @@ func capture(e: Dictionary) -> void:
 
 # ---------- 獵人 ----------
 func make_unit(id: String) -> Dictionary:
-	match id:
-		"vol": return Models.person({shirt=Color("3f7fbf"), pants=Color("3a3f55"), vest=Color("ff8a2b"), hat="cap", hatC=Color("2f8a3f"), net=true})
-		"pro": return Models.person({shirt=Color("c9b27a"), pants=Color("6a5a3a"), hat="brim", hatC=Color("8a6a3a")})
-		"dog": return Models.dog()
-		"night": return Models.person({shirt=Color("26355a"), pants=Color("1e2840"), hat="helmet", hatC=Color("1e2840"), lamp=true, net=true})
-		"drone": return Models.drone()
-		"fence": return Models.fence()
-		"lab": return Models.lab()
-	return Models.truck()
+	return Models.unit_rig(id)
 
 func sync_units() -> void:
 	for h in D.HUNTERS:

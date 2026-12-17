@@ -1,0 +1,213 @@
+# 模型展示間：在 Godot 打開 showcase.tscn，按 F6（執行目前場景）
+# ←/→ 或 A/D 切換模型；滑鼠左鍵拖曳旋轉；滾輪縮放；空白鍵暫停自動旋轉；Esc 離開
+extends Node3D
+
+var items := []   # [{id, name, node, file}]
+var idx := 0
+var yaw := 0.6
+var pitch := -0.25
+var dist := 6.0
+var auto := true
+var dragging := false
+var cam: Camera3D
+var stand: Node3D
+var title: Label
+var info: Label
+
+func _ready() -> void:
+	Models.init()
+	_env()
+	stand = Node3D.new()
+	add_child(stand)
+	cam = Camera3D.new()
+	cam.fov = 45
+	add_child(cam)
+	for id in Models.NAMES.keys():
+		var path = Models.SCENE_DIR + id + ".tscn"
+		items.append({id=id, name=Models.NAMES[id], file=path if ResourceLoader.exists(path) else "（程式產生：scripts/models.gd）"})
+	for p in _plants():
+		items.append(p)
+	_ui()
+	_show(0)
+
+func _env() -> void:
+	var we = WorldEnvironment.new()
+	var env = Environment.new()
+	var sky = Sky.new()
+	var sm = ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("6fa8dc"); sm.sky_horizon_color = Color("d8ecf5")
+	sm.ground_horizon_color = Color("d8ecf5"); sm.ground_bottom_color = Color("9ac27a")
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.9
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ssao_enabled = true
+	we.environment = env
+	add_child(we)
+	var sun = DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.9, 0.7, 0)
+	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 40
+	add_child(sun)
+	var disc = CylinderMesh.new()
+	disc.top_radius = 4; disc.bottom_radius = 4.2; disc.height = 0.3; disc.radial_segments = 48
+	var dm = MeshInstance3D.new()
+	dm.mesh = disc
+	dm.position.y = -0.15
+	var gm = StandardMaterial3D.new()
+	gm.albedo_color = Color("6fae45")
+	gm.roughness = 1.0
+	dm.material_override = gm
+	add_child(dm)
+
+# 樹、灌木、花是在 scripts/cute.gd 用程式產生的，這裡只供觀看
+func _plants() -> Array:
+	var out = []
+	var trunk = Cute.trunk(Color("7a5034"))
+	trunk.surface_set_material(0, Cute.foliage_mat(0.0, 1.2, 0.0, Color.WHITE))
+	for kind in ["round", "cone"]:
+		var g = Node3D.new()
+		var t = MeshInstance3D.new(); t.mesh = trunk; t.scale = Vector3(1, 2.2, 1)
+		g.add_child(t)
+		var c = MeshInstance3D.new()
+		if kind == "round":
+			c.mesh = Cute.round_canopy()
+			c.mesh.surface_set_material(0, Cute.foliage_mat(-1.0, 1.6, 0.06, Color("5cb84a")))
+			c.position.y = 3.0
+		else:
+			c.mesh = Cute.cone_canopy()
+			c.mesh.surface_set_material(0, Cute.foliage_mat(-0.6, 2.2, 0.04, Color("3f8f4a")))
+			c.position.y = 2.2
+		g.add_child(c)
+		out.append({id="", name="圓樹" if kind == "round" else "圓錐樹", node=g, file="（程式產生：scripts/cute.gd）"})
+	var b = MeshInstance3D.new()
+	b.mesh = Cute.bush()
+	b.mesh.surface_set_material(0, Cute.foliage_mat(0.0, 1.0, 0.03, Color("4fa64a")))
+	out.append({id="", name="灌木叢", node=b, file="（程式產生：scripts/cute.gd）"})
+	var f = Node3D.new()
+	var pm = Cute.flower_petals(); pm.surface_set_material(0, Cute.foliage_mat(-0.1, 0.1, 0.0, Color("ffd84a")))
+	var cm = Cute.flower_center(); cm.surface_set_material(0, Cute.foliage_mat(-0.3, 0.05, 0.0))
+	var p1 = MeshInstance3D.new(); p1.mesh = pm
+	var c1 = MeshInstance3D.new(); c1.mesh = cm
+	f.add_child(p1); f.add_child(c1)
+	f.scale = Vector3.ONE * 3
+	out.append({id="", name="小花", node=f, file="（程式產生：scripts/cute.gd）"})
+	return out
+
+func _ui() -> void:
+	var cl = CanvasLayer.new()
+	add_child(cl)
+	var panel = PanelContainer.new()
+	panel.position = Vector2(24, 24)
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.14, 0.1, 0.85)
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = 18; sb.content_margin_right = 18; sb.content_margin_top = 12; sb.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel", sb)
+	cl.add_child(panel)
+	var vb = VBoxContainer.new()
+	panel.add_child(vb)
+	title = Label.new()
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color("9be36a"))
+	vb.add_child(title)
+	info = Label.new()
+	info.add_theme_font_size_override("font_size", 17)
+	vb.add_child(info)
+	var help = Label.new()
+	help.text = "←/→ 或 A/D 切換　｜　左鍵拖曳旋轉　｜　滾輪縮放　｜　空白鍵 暫停旋轉　｜　Esc 離開"
+	help.add_theme_font_size_override("font_size", 18)
+	help.add_theme_color_override("font_outline_color", Color.BLACK)
+	help.add_theme_constant_override("outline_size", 6)
+	help.anchor_top = 1; help.anchor_bottom = 1
+	help.position = Vector2(24, -48)
+	cl.add_child(help)
+
+func _show(i: int) -> void:
+	idx = wrapi(i, 0, items.size())
+	for c in stand.get_children():
+		stand.remove_child(c)
+		if not _is_plant(c):
+			c.queue_free()
+	var it = items[idx]
+	var n: Node3D = it.node if it.has("node") else Models.make(it.id)
+	stand.add_child(n)
+	if n.has_node("Beam"):
+		n.get_node("Beam").visible = false
+	stand.scale = Vector3.ONE
+	n.position = Vector3.ZERO
+	var ab = _aabb(stand)
+	var size = maxf(ab.size.x, maxf(ab.size.y, ab.size.z))
+	n.position = Vector3(-ab.get_center().x, -ab.position.y, -ab.get_center().z)
+	stand.scale = Vector3.ONE * (3.0 / maxf(size, 0.01))
+	dist = 7.5
+	title.text = "%s　(%d / %d)" % [it.name, idx + 1, items.size()]
+	info.text = ("檔案：%s\n在左下「檔案系統」雙擊這個檔案就能編輯" % it.file) if it.id != "" else it.file + "\n只能觀看，要改形狀請跟 Claude 說"
+
+func _is_plant(n: Node) -> bool:
+	for it in items:
+		if it.has("node") and it.node == n:
+			return true
+	return false
+
+func _aabb(root: Node3D) -> AABB:
+	var out = AABB()
+	var first = true
+	var inv = root.global_transform.affine_inverse()
+	for v in root.find_children("*", "MeshInstance3D", true, false):
+		if not (v as Node3D).is_visible_in_tree():
+			continue
+		var b = (inv * (v as MeshInstance3D).global_transform) * (v as MeshInstance3D).get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		match ev.keycode:
+			KEY_RIGHT, KEY_D: _show(idx + 1)
+			KEY_LEFT, KEY_A: _show(idx - 1)
+			KEY_SPACE: auto = not auto
+			KEY_ESCAPE: get_tree().quit()
+	elif ev is InputEventMouseButton:
+		if ev.button_index == MOUSE_BUTTON_LEFT:
+			dragging = ev.pressed
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			dist = maxf(3.0, dist * 0.9)
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			dist = minf(20.0, dist * 1.1)
+	elif ev is InputEventMouseMotion and dragging:
+		yaw -= ev.relative.x * 0.008
+		pitch = clampf(pitch - ev.relative.y * 0.006, -1.3, 0.3)
+
+func _process(dt: float) -> void:
+	if auto and not dragging:
+		yaw += dt * 0.5
+	var target = Vector3(0, 1.4, 0)
+	cam.position = target + Vector3(cos(pitch) * sin(yaw), -sin(pitch), cos(pitch) * cos(yaw)) * dist
+	cam.look_at(target)
+
+func _exit_tree() -> void:
+	for it in items:
+		if it.has("node") and is_instance_valid(it.node) and not it.node.is_inside_tree():
+			it.node.free()
+
+# 測試用：godot --path . res://showcase.tscn -- --shots /tmp/dir
+func _enter_tree() -> void:
+	var a = OS.get_cmdline_user_args()
+	var k = a.find("--shots")
+	if k >= 0 and k + 1 < a.size():
+		_shots.call_deferred(a[k + 1])
+
+func _shots(dir: String) -> void:
+	auto = false
+	DirAccess.make_dir_recursive_absolute(dir)
+	for i in items.size():
+		_show(i)
+		for f in 6:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("%s/m%02d.png" % [dir, i])
+	get_tree().quit()
