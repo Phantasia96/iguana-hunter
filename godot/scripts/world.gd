@@ -51,6 +51,7 @@ func build() -> void:
 	_build_mountains()
 	_build_trees()
 	_build_rocks()
+	_build_props()
 	_build_grass()
 	_build_flowers_reeds()
 	_build_clouds()
@@ -314,6 +315,61 @@ func _build_rocks() -> void:
 		var s := 0.2 + pow(rng(), 2) * 1.2
 		var b := Basis.from_euler(Vector3(rng() * 0.3, rng() * 6, rng() * 0.3)).scaled(Vector3.ONE * s)
 		ri.multimesh.set_instance_transform(i, Transform3D(b, Vector3(x, h_at(x, z) + s * 0.1, z)))
+
+# Kenney Nature Kit（CC0）的點綴物件：石頭、樹樁、圓木、蘑菇
+const KN := "res://assets/kenney_nature/"
+const PROPS := [
+	["rock_largeB", 2.2, 1.1, 10], ["rock_largeC", 2.2, 1.1, 10], ["rock_largeD", 2.2, 1.1, 8],
+	["rock_tallB", 2.0, 0.8, 6], ["rock_tallE", 2.0, 0.8, 6],
+	["stone_largeA", 2.0, 0.9, 6], ["stone_largeC", 2.0, 0.9, 6],
+	["stump_round", 2.4, 0.6, 12], ["stump_old", 2.4, 0.6, 10], ["stump_oldTall", 2.4, 0.6, 6],
+	["log", 2.4, 0.0, 10], ["log_large", 2.4, 0.0, 6], ["log_stack", 2.4, 0.9, 4],
+	["mushroom_red", 4.0, 0.0, 26], ["mushroom_redGroup", 4.0, 0.0, 20], ["mushroom_redTall", 4.0, 0.0, 12],
+	["mushroom_tan", 4.0, 0.0, 18], ["mushroom_tanTall", 4.0, 0.0, 10],
+]
+var props_root: Node3D
+
+func _place_prop(name: String, pos: Vector3, scl: float, rot: float) -> Node3D:
+	var ps = load(KN + name + ".glb") as PackedScene
+	if ps == null:
+		return null
+	var n = ps.instantiate() as Node3D
+	n.position = pos
+	n.rotation.y = rot
+	n.scale = Vector3.ONE * scl
+	props_root.add_child(n)
+	return n
+
+func _build_props() -> void:
+	props_root = Node3D.new()
+	add_child(props_root)
+	if not DirAccess.dir_exists_absolute(KN):
+		return
+	for P in PROPS:
+		for i in P[3]:
+			for k in 12:
+				var x := rng() * 176 - 88
+				var z := rng() * 176 - 88
+				if h_at(x, z) < WATER + 0.4 or absf(z - riv_z(x)) < 9:
+					continue
+				if Vector2(x - 6, z - (riv_z(6) + 17)).length() < 12:
+					continue
+				var sc: float = P[1] * (0.8 + rng() * 0.5)
+				_place_prop(P[0], Vector3(x, h_at(x, z) - 0.05, z), sc, rng() * TAU)
+				if P[2] > 0:
+					trees.append({x=x, z=z, r=P[2] * sc / P[1]})
+				break
+	# 貨車旁邊的小營地
+	var tx := 6.0
+	var tz := riv_z(6) + 17.0
+	var camp = [["tent_detailedOpen", 3.0, Vector2(-6.5, 4.5), 2.6, 1.6], ["campfire_stones", 2.2, Vector2(-3.2, 6.5), 0.0, 0.0],
+		["log", 2.2, Vector2(-1.4, 7.4), 1.2, 0.0], ["log", 2.2, Vector2(-4.6, 8.2), 0.2, 0.0], ["sign", 2.4, Vector2(4.2, -3.2), 0.8, 0.0]]
+	for c in camp:
+		var x: float = tx + c[2].x
+		var z: float = tz + c[2].y
+		_place_prop(c[0], Vector3(x, h_at(x, z) - 0.05, z), c[1], c[3])
+		if c[4] > 0:
+			trees.append({x=x, z=z, r=c[4]})
 
 func _build_grass() -> void:
 	var clump := Cute.grass_clump(5)

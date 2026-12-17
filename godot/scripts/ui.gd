@@ -2,7 +2,8 @@
 class_name UI
 extends CanvasLayer
 
-signal bought                      # 買了獵人或裝備
+signal bought                      # 買了升級
+signal sell_pressed
 signal started
 signal menu_changed
 signal end_continue
@@ -31,8 +32,8 @@ var pause_ov: Control
 var menu_ov: Control
 var menu_list: VBoxContainer
 var menu_tabs: Array = []
-var tab := "hunt"
-var amt := 1          # 1、10，或 -1 代表最大
+var tab := "player"
+var prompt_lbl: Label
 var dlg: PanelContainer
 var dlg_name: Label
 var dlg_text: Label
@@ -185,16 +186,16 @@ func _build_hud() -> void:
 	var p2 = panel()
 	var h2 = HBoxContainer.new()
 	h2.add_theme_constant_override("separation", 26)
-	_stat(h2, "m", "賞金", true)
-	_stat(h2, "r", "每秒收入")
-	_stat(h2, "b", "每隻賞金")
-	_stat(h2, "c", "已捕獲")
+	_stat(h2, "m", "金錢", true)
+	_stat(h2, "h", "手上")
+	_stat(h2, "t", "貨車")
+	_stat(h2, "p", "收購價")
 	p2.add_child(h2)
 	top.add_child(p2)
 	var p3 = panel()
 	var v3 = VBoxContainer.new()
 	v3.custom_minimum_size = Vector2(230, 0)
-	lbl.pname = label("剩餘綠鬣蜥", 13, MUT)
+	lbl.pname = label("目標：移除 100 萬隻", 13, MUT)
 	v3.add_child(lbl.pname)
 	lbl.pnum = label("0", 21, INK, true)
 	v3.add_child(lbl.pnum)
@@ -208,12 +209,22 @@ func _build_hud() -> void:
 	top.add_child(p3)
 	for p in [p1, p2, p3]:
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var keys = label("[W][A][S][D] 移動　[Shift] 衝刺　[Space] 跳　[左鍵] 揮網　[Tab] 管理選單　[Esc] 暫停", 14, Color(1, 1, 1, 0.9))
+	var keys = label("[W][A][S][D] 移動　[Shift] 衝刺　[Space] 跳　[左鍵] 揮網　[F] 出售貨車　[Tab] 選單　[Esc] 暫停", 14, Color(1, 1, 1, 0.9))
 	keys.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	keys.add_theme_constant_override("outline_size", 5)
 	keys.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	keys.position = Vector2(14, -36)
 	root.add_child(keys)
+	prompt_lbl = label("", 22, Color.WHITE, true)
+	prompt_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	prompt_lbl.add_theme_constant_override("outline_size", 8)
+	prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	prompt_lbl.anchor_left = 0.0; prompt_lbl.anchor_right = 1.0
+	prompt_lbl.offset_left = 0; prompt_lbl.offset_right = 0
+	prompt_lbl.offset_top = -130; prompt_lbl.offset_bottom = -90
+	prompt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(prompt_lbl)
 	cross = Control.new()
 	cross.set_anchors_preset(Control.PRESET_CENTER)
 	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -238,7 +249,7 @@ func _build_title() -> void:
 	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	t.add_theme_constant_override("shadow_offset_y", 6)
 	v.add_child(t)
-	var d = label("走進南台灣的河谷，揮動捕網，把外來種綠鬣蜥一隻一隻帶走。", 20, Color("e8f3df"))
+	var d = label("走進南台灣的河谷，揮網抓綠鬣蜥、裝上貨車、賣掉換裝備。目標：移除 100 萬隻。", 20, Color("e8f3df"))
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(d)
 	var bx = CenterContainer.new()
@@ -273,7 +284,7 @@ func _build_menu() -> void:
 	v.add_child(hd)
 	var tabs = HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
-	for t in [["hunt", "獵人"], ["up", "裝備"], ["area", "地區"], ["story", "故事"], ["ach", "成就"]]:
+	for t in [["player", "玩家"], ["dog", "狗狗"], ["breed", "綠鬣蜥"], ["area", "地區"], ["story", "故事"], ["ach", "成就"]]:
 		var b = button(t[1], func(): tab = t[0]; build_menu())
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.set_meta("t", t[0])
@@ -335,37 +346,44 @@ func _item(title: String, desc: Array, right: String, enabled: bool, cb = null, 
 	b.custom_minimum_size.y = 40 + 20 * desc.size()
 	return b
 
-func _vis_h() -> Array:
-	var out = []
-	for i in D.HUNTERS.size():
-		var h = D.HUNTERS[i]
-		var ok: bool = i == 0 or G.hn(h.id) > 0 or G.hn(D.HUNTERS[i - 1].id) > 0 or G.s.run >= h.c * 0.4
-		out.append(ok)
-		if not ok:
-			break
-	return out
-
-func _vis_u() -> Array:
-	var out = []
-	for u in D.UPG:
-		if G.s.up.has(u.id):
-			continue
-		if u.req != "" and G.hn(u.req) < 5:
-			continue
-		out.append(u)
-		if out.size() >= 10:
-			break
-	return out
-
 func _sig() -> String:
-	var parts = [tab, amt, G.s.area, G.s.ach.size(), G.s.log.size(), G.s.tips.size(), G.s.done, G.s.up.size(), _vis_h().size()]
-	for h in D.HUNTERS:
-		parts.append(G.hn(h.id))
-		if amt == -1 and tab == "hunt":
-			parts.append(G.max_n(h))
+	var parts = [tab, G.s.area, G.s.ach.size(), G.s.log.size(), G.s.tips.size(), G.s.done, str(G.s.lv)]
 	if tab == "area":
-		parts.append(int(G.s.pop))
+		parts.append(int(G.s.removed / 100))
 	return str(parts)
+
+# 升級說明：目前 → 下一級
+func _udesc(u: Dictionary) -> String:
+	var l = G.lv(u.id)
+	match u.id:
+		"hand": return "手上可以拿 %d 隻 → %d 隻（一群算一隻）" % [3 + 2 * l, 3 + 2 * (l + 1)]
+		"spd": return "移動速度 +%d%% → +%d%%" % [10 * l, 10 * (l + 1)]
+		"net": return "一次揮網最多抓 %d 隻 → %d 隻，範圍變大" % [1 + l, 2 + l]
+		"truck": return "貨車可以裝 %s 隻 → %s 隻" % [G.fmt(floorf(20.0 * pow(1.8, l))), G.fmt(floorf(20.0 * pow(1.8, l + 1)))]
+		"price": return "收購價 ×%.2f → ×%.2f" % [pow(1.25, l), pow(1.25, l + 1)]
+		"bait": return "綠鬣蜥出現得更快、場上更多（目前 %d 隻上限）" % (22 + 4 * l + 2 * G.lv("dogs"))
+		"auto": return "貨車裝滿時自動出售，不用跑回來；離線時也會自動賣"
+		"dogs": return "目前有 %d 隻狗狗，會自動抓綠鬣蜥送回貨車" % l
+		"dspd": return "狗狗速度 +%d%% → +%d%%" % [12 * l, 12 * (l + 1)]
+		"carry": return "狗狗一趟叼 %d 隻 → %d 隻再回貨車" % [1 + l, 2 + l]
+		"nose": return "搜尋範圍 %d 公尺 → %d 公尺，找得更快" % [22 + 8 * l, 30 + 8 * l]
+		"b1": return "開始出現成蜥，每隻 4 元"
+		"b2": return "開始出現橘色雄蜥，每隻 15 元，要揮 2 下"
+		"b3": return "開始出現巨蜥，每隻 60 元，要揮 3 下"
+		"group": return "綠鬣蜥成群出現：一群最多 %d 隻 → %d 隻" % [D.GROUP[mini(l, 8)], D.GROUP[mini(l + 1, 8)]]
+	return ""
+
+func _upg_list(L: Array) -> void:
+	for u in L:
+		if u.has("need") and G.lv(u.need) <= 0:
+			continue
+		var l = G.lv(u.id)
+		var title = u.n + ("" if u.max == 1 else "　Lv %d / %d" % [l, u.max])
+		if G.maxed(u):
+			menu_list.add_child(_item(title, [_udesc(u).split(" → ")[0] if u.max > 1 else _udesc(u)], "已完成", false))
+			continue
+		var c = G.cost(u)
+		menu_list.add_child(_item(title, [_udesc(u)], G.fmt(c) + " 元", G.s.m >= c, func(): _buy(u), "", c))
 
 func build_menu() -> void:
 	sig = _sig()
@@ -376,53 +394,39 @@ func build_menu() -> void:
 	for c in menu_list.get_children():
 		c.queue_free()
 	match tab:
-		"hunt":
-			var bar = HBoxContainer.new()
-			bar.add_child(label("購買數量", 14, MUT))
-			for a in [1, 10, -1]:
-				var b = button("最大" if a == -1 else "×%d" % a, func(): amt = a; build_menu())
-				if amt == a:
-					b.add_theme_stylebox_override("normal", sbox(LIME, 10, LINE, 1, 10))
-					b.add_theme_color_override("font_color", Color("13300f"))
-				bar.add_child(b)
-			menu_list.add_child(bar)
-			var vis = _vis_h()
-			for i in vis.size():
-				var h = D.HUNTERS[i]
-				if not vis[i]:
-					menu_list.add_child(_item("？？？", ["累積更多賞金後出現"], "", false))
+		"player":
+			menu_list.add_child(label("阿德師的裝備店：讓你抓得更多、跑得更快、賣得更好", 14, MUT))
+			_upg_list(D.PUP)
+		"dog":
+			menu_list.add_child(label("阿傑的訓犬場：狗狗會自己抓綠鬣蜥，送回貨車", 14, MUT))
+			var L = [D.DUP[0]]
+			if G.lv("dogs") > 0:
+				L = D.DUP
+			_upg_list(L)
+		"breed":
+			menu_list.add_child(label("小芸的研究室：解鎖更值錢的綠鬣蜥，讓牠們成群出現", 14, MUT))
+			for t in D.TYPES:
+				var ok = G.unlocked(t)
+				if ok:
+					menu_list.add_child(_item(t.n + "　已出現", ["每隻 %s 元（含目前收購價倍率 %s 元）" % [G.fmt(t.v), G.fmt(t.v * G.m.price)]], "", false))
+			for u in D.BUP:
+				if u.id.begins_with("b") and G.lv(u.id) > 0:
 					continue
-				var n: int = maxi(1, G.max_n(h)) if amt == -1 else amt
-				var c = G.cost_n(h, n)
-				var own = G.hn(h.id)
-				var extra = "（場上顯示 %d 位）" % h.cap if own > h.cap else ""
-				menu_list.add_child(_item("%s　%d" % [h.n, own], [h.d, "每位每秒捕獲 %s 隻%s" % [G.fmt(G.h_rate(h)), extra]], G.fmt(c), G.s.m >= c, func(): _buy_h(i), "買 %d 位" % n, c))
-		"up":
-			var L = _vis_u()
-			if L.is_empty():
-				menu_list.add_child(label("目前沒有新的裝備。多僱用一些獵人，新裝備就會出現。", 15, MUT))
-			for u in L:
-				menu_list.add_child(_item(u.n, [u.d], G.fmt(u.c), G.s.m >= u.c, func(): _buy_u(u), "", u.c))
-			var own = []
-			for u in D.UPG:
-				if G.s.up.has(u.id):
-					own.append(u.n)
-			if own.size():
-				var ol = label("已擁有：" + "、".join(own), 13, MUT)
-				ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				menu_list.add_child(ol)
+				if u.id == "b2" and G.lv("b1") == 0:
+					continue
+				if u.id == "b3" and G.lv("b2") == 0:
+					continue
+				_upg_list([u])
 		"area":
 			for i in D.AREAS.size():
 				var a = D.AREAS[i]
-				if i < G.s.area or (i == G.s.area and G.s.done):
-					menu_list.add_child(_item(a.n + "　已清除", ["移除了約 %s 隻綠鬣蜥" % G.fmt(a.pop)], "", false))
+				if i < G.s.area:
+					menu_list.add_child(_item(a.n + "　已完成", ["收購價 ×%s" % G.fmt(a.b)], "", false))
 				elif i == G.s.area:
-					menu_list.add_child(_item(a.n + "　狩獵中", ["剩餘 %s / %s 隻，每隻基本賞金 %s" % [G.fmt(ceilf(G.s.pop)), G.fmt(a.pop), G.fmt(a.b)]], "", true))
+					var nx = D.AREAS[i + 1].at if i + 1 < D.AREAS.size() else D.GOAL
+					menu_list.add_child(_item(a.n + "　進行中", ["收購價 ×%s" % G.fmt(a.b), "累計移除 %s / %s 隻後前往下一站" % [G.fmt(G.s.removed), G.fmt(nx)]], "", true))
 				else:
-					menu_list.add_child(_item("？？？", ["清空目前的地區後解鎖"], "", false))
-			var tl = label("把目前地區的綠鬣蜥全部移除，就會前往下一個地區。獵人和裝備都會保留。", 13, MUT)
-			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			menu_list.add_child(tl)
+					menu_list.add_child(_item("？？？", ["累計移除 %s 隻後解鎖" % G.fmt(a.at)], "", false))
 		"story":
 			menu_list.add_child(label("劇情", 14, MUT))
 			if G.s.log.is_empty():
@@ -449,7 +453,7 @@ func build_menu() -> void:
 				p.add_child(v)
 				menu_list.add_child(p)
 		"ach":
-			menu_list.add_child(label("已達成 %d / %d，每個成就讓所有賞金 +2%%" % [G.s.ach.size(), D.ACH.size()], 14, MUT))
+			menu_list.add_child(label("已達成 %d / %d，每個成就讓收購價 +2%%" % [G.s.ach.size(), D.ACH.size()], 14, MUT))
 			var gr = GridContainer.new()
 			gr.columns = 2
 			gr.add_theme_constant_override("h_separation", 8)
@@ -466,29 +470,16 @@ func build_menu() -> void:
 				gr.add_child(p)
 			menu_list.add_child(gr)
 
-func _buy_h(i: int) -> void:
-	var h = D.HUNTERS[i]
-	var n: int = G.max_n(h) if amt == -1 else amt
-	if n < 1:
+func _buy(u: Dictionary) -> void:
+	if not G.buy(u):
 		return
-	var c = G.cost_n(h, n)
-	if G.s.m < c:
-		return
-	G.s.m -= c
-	G.s.h[h.id] = G.hn(h.id) + n
-	G.calc()
 	bought.emit()
+	toast("購得「%s」" % u.n + ("" if u.max == 1 else " Lv %d" % G.lv(u.id)))
 	build_menu()
 
-func _buy_u(u: Dictionary) -> void:
-	if G.s.up.has(u.id) or G.s.m < u.c:
-		return
-	G.s.m -= u.c
-	G.s.up[u.id] = 1
-	G.calc()
-	bought.emit()
-	toast("購得「%s」：%s" % [u.n, u.d])
-	build_menu()
+func prompt(t: String) -> void:
+	if prompt_lbl.text != t:
+		prompt_lbl.text = t
 
 # ---------- 對話 ----------
 func _build_dialog() -> void:
@@ -661,7 +652,7 @@ func _build_end() -> void:
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	v.add_child(label("全劇終", 40, GOLDC, true))
-	var d = label("所有地區的綠鬣蜥都移除了。河岸、公園、果園、紅樹林和離島，都恢復了原本的樣子。", 16, INK)
+	var d = label("一百萬隻綠鬣蜥都移除了。河岸、公園、果園、紅樹林和離島，都恢復了原本的樣子。", 16, INK)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(480, 0)
 	v.add_child(d)
@@ -678,7 +669,7 @@ func _build_end() -> void:
 func show_end() -> void:
 	for c in end_grid.get_children():
 		c.queue_free()
-	var rows = [["遊玩時間", G.fmt_time(G.s.play)], ["總共捕獲", G.fmt(G.s.caught) + " 隻"], ["親手捕獲", G.fmt(G.s.clicks) + " 隻"], ["金色綠鬣蜥", "%d 隻" % G.s.gold], ["僱用的獵人", "%d 位" % G.total_hunters()], ["達成成就", "%d / %d" % [G.s.ach.size(), D.ACH.size()]]]
+	var rows = [["遊玩時間", G.fmt_time(G.s.play)], ["總共移除", G.fmt(G.s.removed) + " 隻"], ["親手揮網抓到", G.fmt(G.s.clicks) + " 次"], ["出售貨車", "%d 車" % G.s.sells], ["金色綠鬣蜥", "%d 隻" % G.s.gold], ["狗狗", "%d 隻" % G.lv("dogs")]]
 	for r in rows:
 		var p = panel(PAN2)
 		p.custom_minimum_size = Vector2(236, 0)
@@ -786,19 +777,16 @@ func close_settings() -> void:
 # ---------- 每幀更新 ----------
 func refresh(force := false) -> void:
 	lbl.m.text = G.fmt(G.s.m)
-	lbl.r.text = G.fmt(G.m.mps) + "/秒"
-	lbl.b.text = G.fmt(G.m.bounty)
-	lbl.c.text = G.fmt(G.s.caught)
+	lbl.h.text = "%d / %d" % [G.s.hand.size(), G.m.hand]
+	lbl.h.add_theme_color_override("font_color", ACC if G.s.hand.size() >= G.m.hand else INK)
+	lbl.t.text = "%s / %s" % [G.fmt(float(G.s.truck.n)), G.fmt(G.m.truck)]
+	lbl.t.add_theme_color_override("font_color", ACC if G.truck_full() else INK)
+	lbl.p.text = "×" + G.fmt(G.m.price)
 	var A = G.area()
 	lbl.where.text = A.n
-	if G.s.endless:
-		lbl.pname.text = "自由遊玩"
-		lbl.pnum.text = "∞"
-		prog_bar.value = 0
-	else:
-		lbl.pname.text = A.n + " 剩餘綠鬣蜥"
-		lbl.pnum.text = G.fmt(ceilf(G.s.pop))
-		prog_bar.value = G.s.pop / A.pop
+	lbl.pname.text = "目標：移除 100 萬隻" if not G.s.endless else "自由遊玩"
+	lbl.pnum.text = "%s / 100萬" % G.fmt(G.s.removed)
+	prog_bar.value = G.goal_frac()
 	if menu_open:
 		if force or _sig() != sig:
 			build_menu()

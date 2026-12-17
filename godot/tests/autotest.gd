@@ -47,11 +47,10 @@ func _ready() -> void:
 		await shot("t2c_high")
 		get_tree().quit()
 		return
-	# 走到綠鬣蜥旁邊揮網
-	var caught0 = G.s.clicks
-	for i in 6:
+	# 走到綠鬣蜥旁邊揮網，直到手上滿了
+	for i in 8:
 		var live = main.igs.filter(func(e): return e.cap < 0 and not e.dead)
-		if live.is_empty():
+		if live.is_empty() or G.s.hand.size() >= G.m.hand:
 			break
 		var e = live[0]
 		e.flee = 0.0; e.pause = 5.0
@@ -60,7 +59,7 @@ func _ready() -> void:
 		main.swing()
 		await wait(0.6)
 		await skip_dialogs()
-	print("CLICKS ", G.s.clicks - caught0)
+	print("HAND ", G.s.hand.size(), "/", G.m.hand, " clicks=", G.s.clicks)
 	var e2 = main.igs.filter(func(e): return e.cap < 0 and not e.dead)[0]
 	e2.pause = 30.0; e2.flee = 0.0
 	main.pl.x = e2.x + 2.6; main.pl.z = e2.z + 0.4; main.pl.yaw = PI / 2 - 0.15; main.pl.pitch = -0.35
@@ -68,30 +67,61 @@ func _ready() -> void:
 	await wait(0.5)
 	await shot("t3_iguana")
 	main.started = true
-	G.s.m = 5e9
-	for i in D.HUNTERS.size():
-		for j in 6:
-			main.ui.amt = 1
-			main.ui._buy_h(i)
+	# 回貨車卸貨、出售
+	main.pl.x = main.TX - 3.0; main.pl.z = main.TZ - 3.5; main.pl.yaw = atan2(-(main.TX - main.pl.x), -(main.TZ - main.pl.z)); main.pl.pitch = -0.15
+	await wait(0.6)
+	print("TRUCK ", G.s.truck, " hand=", G.s.hand.size())
+	await shot("t3b_truck")
+	main.try_sell()
+	await wait(0.6)
+	await skip_dialogs()
+	print("SOLD money=", G.s.m, " removed=", G.s.removed)
+	# 買升級
+	G.s.m = 1e9
+	for id in ["dogs", "dogs", "dogs", "dogs", "dogs", "dogs", "carry", "carry", "b1", "b2", "b3", "group", "group", "group", "hand", "net", "net", "truck", "truck"]:
+		G.buy(D.upg(id))
+	main.sync_dogs()
 	await wait(0.5)
 	await skip_dialogs()
+	main.ui.tab = "player"
 	main.ui.set_menu(true)
 	await wait(0.3)
 	await shot("t4_menu")
+	main.ui.tab = "dog"
+	main.ui.build_menu()
+	await wait(0.3)
+	await shot("t4b_menu_dog")
+	main.ui.tab = "breed"
+	main.ui.build_menu()
+	await wait(0.3)
+	await shot("t4c_menu_breed")
 	main.ui.set_menu(false)
-	await wait(5.0)
-	await skip_dialogs()
-	main.pl.yaw = PI * 0.15; main.pl.pitch = -0.12
+	for k in 12:
+		await wait(1.0)
+		await skip_dialogs()
+	var dg = main.dogs[0]
+	main.started = false
+	main.pl.x = dg.x - 5; main.pl.z = dg.z - 4; main.pl.yaw = atan2(-(dg.x - main.pl.x), -(dg.z - main.pl.z)); main.pl.pitch = -0.3
 	await wait(1.0)
 	var st = []
-	for u in main.units:
-		st.append(u.type + ":" + u.state)
-	print("UNITS ", " ".join(st))
-	print("MPS ", G.fmt(G.m.mps))
-	await shot("t5_hunters")
+	for u in main.dogs:
+		st.append(u.state + ":" + str(u.load.size()))
+	print("DOGS ", " ".join(st), " truck=", G.s.truck.n)
+	await shot("t5_dogs")
+	main.started = true
+	print("DOG0 ", dg.x, ",", dg.z, " truck ", main.TX, ",", main.TZ)
+	var gs = main.igs.filter(func(e): return e.cap < 0 and not e.dead and e.n > 1)
+	if gs.size() > 0:
+		var g = gs[0]
+		g.pause = 30.0; g.flee = 0.0
+		main.started = false
+		main.pl.x = g.x - 4; main.pl.z = g.z - 3; main.pl.yaw = atan2(-(g.x - main.pl.x), -(g.z - main.pl.z)); main.pl.pitch = -0.3
+	await wait(1.0)
+	await shot("t5b_groups")
+	main.started = true
 	# 跑完所有地區
 	for a in 5:
-		G.s.pop = 0.0
+		G.s.removed = (D.AREAS[a + 1].at if a + 1 < D.AREAS.size() else D.GOAL) + 1
 		for k in 6:
 			await wait(0.6)
 			await skip_dialogs()
