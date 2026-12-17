@@ -319,15 +319,34 @@ static func truck() -> Dictionary:
 # ---------- 第一人稱的捕網 ----------
 static func viewmodel() -> Node3D:
 	var vm = Node3D.new()
-	var pole = cyl(0.018, 1.5, mat(Color("8a6a3a"), {rough=0.6}), Vector3(0, 0.1, -0.55))
-	pole.rotation.x = PI / 2.3
+	# pole runs from the hand to the tip; hoop and bag are placed from the tip so they stay joined
+	var p0 = Vector3(0, -0.24, -0.16)
+	var tip = Vector3(0, 0.3, -1.3)
+	var d = (tip - p0).normalized()
+	var ln = p0.distance_to(tip)
+	var pole = cyl(0.02, ln, mat(Color("8a6a3a"), {rough=0.6}), (p0 + tip) * 0.5)
+	pole.rotation.x = atan2(d.z, d.y)
 	vm.add_child(pole)
-	var tor = TorusMesh.new(); tor.inner_radius = 0.16; tor.outer_radius = 0.18; tor.rings = 24; tor.ring_segments = 6
-	var ring = mi(tor, mat(Color("d8d8d8"), {metal=0.7, rough=0.3}), Vector3.ONE, Vector3(0, 0.42, -1.25))
-	ring.rotation.x = PI / 2 - 0.35
+	var metal = mat(Color("d8d8d8"), {metal=0.7, rough=0.3})
+	# hoop: axis tilted toward the camera, bottom edge sitting on the pole tip
+	var ra = -0.35
+	var axis = Vector3(0, cos(PI / 2 + ra), sin(PI / 2 + ra))
+	var up_in = Vector3(0, sin(PI / 2 + ra), -cos(PI / 2 + ra))
+	var R = 0.17
+	var rc = tip + up_in * R
+	var tor = TorusMesh.new(); tor.inner_radius = R - 0.012; tor.outer_radius = R + 0.012; tor.rings = 32; tor.ring_segments = 8
+	var ring = mi(tor, metal, Vector3.ONE, rc)
+	ring.rotation.x = PI / 2 + ra
 	vm.add_child(ring)
-	var bag = mi(CONE, net_mat(), Vector3(0.17, 0.38, 0.17), Vector3(0, 0.25, -1.32), false)
-	bag.rotation.x = PI + 0.3 - PI / 2
+	# metal collar joining pole and hoop
+	var col = cyl(0.03, 0.12, metal, tip - d * 0.04)
+	col.rotation.x = pole.rotation.x
+	vm.add_child(col)
+	# net bag hangs away from the camera, its rim on the hoop
+	var bd = -axis
+	var bh = 0.36
+	var bag = mi(CONE, net_mat(), Vector3(R, bh, R), rc + bd * bh * 0.5, false)
+	bag.rotation.x = atan2(bd.z, bd.y)
 	vm.add_child(bag)
 	vm.add_child(sph(0.07, mat(Color("f0c39a")), Vector3(0, -0.2, -0.25)))
 	var sl = cyl(0.085, 0.4, mat(Color("2f8a3f")), Vector3(0, -0.25, -0.02))
