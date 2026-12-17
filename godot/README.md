@@ -51,4 +51,9 @@
 `hunter_vol` 社區志工、`hunter_pro` 獵蜥達人、`hunter_dog` 捕蜥犬、`hunter_night` 夜間巡邏隊、`hunter_drone` 熱感應無人機、
 `hunter_fence` 河道圍網、`hunter_lab` 生態研究站、`hunter_agency` 國家捕蜥署卡車、`net_viewmodel` 第一人稱捕網。
 
+## 免費素材
+
+- `assets/kenney_nature/`：Kenney Nature Kit（329 個樹、花、草、石頭、河岸等模型），CC0 授權，可免費商用，不強制標註（建議在製作名單寫上 Kenney）。授權見 `assets/kenney_nature/License.txt`。
+- 在展示間按 **Tab** 切換到「Kenney 素材」就能逐一預覽。
+
 字型：Noto Sans TC，SIL Open Font License（見 `fonts/OFL.txt`）。

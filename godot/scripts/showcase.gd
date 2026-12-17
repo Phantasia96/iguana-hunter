@@ -2,7 +2,11 @@
 # ←/→ 或 A/D 切換模型；滑鼠左鍵拖曳旋轉；滾輪縮放；空白鍵暫停自動旋轉；Esc 離開
 extends Node3D
 
-var items := []   # [{id, name, node, file}]
+var items := []   # 目前清單 [{id, name, node, file}]
+var game_items := []
+var asset_items := []
+var on_assets := false
+const ASSET_DIR := "res://assets/kenney_nature/"
 var idx := 0
 var yaw := 0.6
 var pitch := -0.25
@@ -27,6 +31,8 @@ func _ready() -> void:
 		items.append({id=id, name=Models.NAMES[id], file=path if ResourceLoader.exists(path) else "（程式產生：scripts/models.gd）"})
 	for p in _plants():
 		items.append(p)
+	game_items = items
+	asset_items = _assets()
 	_ui()
 	_show(0)
 
@@ -97,6 +103,21 @@ func _plants() -> Array:
 	out.append({id="", name="小花", node=f, file="（程式產生：scripts/cute.gd）"})
 	return out
 
+# 下載的免費素材（Kenney Nature Kit，CC0）
+func _assets() -> Array:
+	var out = []
+	var d = DirAccess.open(ASSET_DIR)
+	if d == null:
+		return out
+	var names = []
+	for f in d.get_files():
+		if f.ends_with(".glb"):
+			names.append(f)
+	names.sort()
+	for f in names:
+		out.append({id="", asset=ASSET_DIR + f, name=f.get_basename(), file=ASSET_DIR + f})
+	return out
+
 func _ui() -> void:
 	var cl = CanvasLayer.new()
 	add_child(cl)
@@ -118,7 +139,7 @@ func _ui() -> void:
 	info.add_theme_font_size_override("font_size", 17)
 	vb.add_child(info)
 	var help = Label.new()
-	help.text = "←/→ 或 A/D 切換　｜　左鍵拖曳旋轉　｜　滾輪縮放　｜　空白鍵 暫停旋轉　｜　Esc 離開"
+	help.text = "Tab 切換 遊戲模型／Kenney 素材　｜　←/→ 或 A/D 切換　｜　左鍵拖曳旋轉　｜　滾輪縮放　｜　空白鍵 暫停旋轉　｜　Esc 離開"
 	help.add_theme_font_size_override("font_size", 18)
 	help.add_theme_color_override("font_outline_color", Color.BLACK)
 	help.add_theme_constant_override("outline_size", 6)
@@ -133,7 +154,13 @@ func _show(i: int) -> void:
 		if not _is_plant(c):
 			c.queue_free()
 	var it = items[idx]
-	var n: Node3D = it.node if it.has("node") else Models.make(it.id)
+	var n: Node3D
+	if it.has("node"):
+		n = it.node
+	elif it.has("asset"):
+		n = (load(it.asset) as PackedScene).instantiate()
+	else:
+		n = Models.make(it.id)
 	stand.add_child(n)
 	if n.has_node("Beam"):
 		n.get_node("Beam").visible = false
@@ -144,11 +171,16 @@ func _show(i: int) -> void:
 	n.position = Vector3(-ab.get_center().x, -ab.position.y, -ab.get_center().z)
 	stand.scale = Vector3.ONE * (3.0 / maxf(size, 0.01))
 	dist = 7.5
-	title.text = "%s　(%d / %d)" % [it.name, idx + 1, items.size()]
-	info.text = ("檔案：%s\n在左下「檔案系統」雙擊這個檔案就能編輯" % it.file) if it.id != "" else it.file + "\n只能觀看，要改形狀請跟 Claude 說"
+	title.text = "%s%s　(%d / %d)" % ["Kenney 素材：" if on_assets else "", it.name, idx + 1, items.size()]
+	if it.has("asset"):
+		info.text = "檔案：%s\nKenney Nature Kit（CC0，可免費商用）" % it.file
+	elif it.id != "":
+		info.text = "檔案：%s\n在左下「檔案系統」雙擊這個檔案就能編輯" % it.file
+	else:
+		info.text = it.file + "\n只能觀看，要改形狀請跟 Claude 說"
 
 func _is_plant(n: Node) -> bool:
-	for it in items:
+	for it in game_items:
 		if it.has("node") and it.node == n:
 			return true
 	return false
@@ -171,6 +203,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_RIGHT, KEY_D: _show(idx + 1)
 			KEY_LEFT, KEY_A: _show(idx - 1)
 			KEY_SPACE: auto = not auto
+			KEY_TAB:
+				if asset_items.size() > 0:
+					on_assets = not on_assets
+					items = asset_items if on_assets else game_items
+					_show(0)
 			KEY_ESCAPE: get_tree().quit()
 	elif ev is InputEventMouseButton:
 		if ev.button_index == MOUSE_BUTTON_LEFT:
@@ -191,7 +228,7 @@ func _process(dt: float) -> void:
 	cam.look_at(target)
 
 func _exit_tree() -> void:
-	for it in items:
+	for it in game_items:
 		if it.has("node") and is_instance_valid(it.node) and not it.node.is_inside_tree():
 			it.node.free()
 
@@ -204,6 +241,9 @@ func _enter_tree() -> void:
 
 func _shots(dir: String) -> void:
 	auto = false
+	if "--assets" in OS.get_cmdline_user_args():
+		on_assets = true
+		items = asset_items.filter(func(it): return it.name.begins_with("tree_") or it.name.begins_with("flower_") or it.name.begins_with("plant_")).slice(0, 16)
 	DirAccess.make_dir_recursive_absolute(dir)
 	for i in items.size():
 		_show(i)
