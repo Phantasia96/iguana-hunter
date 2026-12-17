@@ -10,7 +10,6 @@ const WATER := -0.8
 var trees: Array = []          # [{x, z, r}]
 var terrain: MeshInstance3D
 var water: MeshInstance3D
-var leaf_mm: MultiMesh
 var grass_mat: ShaderMaterial
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
@@ -164,10 +163,7 @@ func _terrain_mesh(A: Dictionary) -> ArrayMesh:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var mesh = ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var m = StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.95
-	mesh.surface_set_material(0, m)
+	mesh.surface_set_material(0, Cute.ground_mat())
 	return mesh
 
 func _build_water() -> void:
@@ -231,131 +227,160 @@ func _mm(mesh: Mesh, count: int, colors := false) -> MultiMeshInstance3D:
 	add_child(inst)
 	return inst
 
-func _build_trees() -> void:
-	var trunk = CylinderMesh.new()
-	trunk.top_radius = 0.22; trunk.bottom_radius = 0.38; trunk.height = 1.0; trunk.radial_segments = 7; trunk.rings = 1
-	trunk.material = Models.mat(Color("6e4a2c"), {rough=0.9})
-	var leaf = SphereMesh.new()
-	leaf.radius = 1; leaf.height = 2; leaf.radial_segments = 7; leaf.rings = 4
-	var lm = StandardMaterial3D.new()
-	lm.vertex_color_use_as_albedo = true
-	lm.roughness = 0.85
-	leaf.material = lm
-	var N = 170
-	var tx: Array = []
-	var k = 0
-	while tx.size() < N and k < 5000:
-		k += 1
-		var x = rng() * 180 - 90
-		var z = rng() * 180 - 90
-		if river_d(x, z) < 9 or Vector2(x, z - riv_z(0) - 14).length() < 10:
-			continue
-		tx.append([x, z, 0.8 + rng() * 0.7])
-	var ti = _mm(trunk, tx.size())
-	var li = _mm(leaf, tx.size() * 3, true)
-	leaf_mm = li.multimesh
-	for i in tx.size():
-		var x: float = tx[i][0]
-		var z: float = tx[i][1]
-		var s: float = tx[i][2]
-		var y = h_at(x, z)
-		trees.append({x=x, z=z, r=0.55 * s})
-		var tb = Basis(Vector3.UP, rng() * 6).scaled(Vector3(s, 3.2 * s, s))
-		ti.multimesh.set_instance_transform(i, Transform3D(tb, Vector3(x, y - 0.2 + 1.6 * s, z)))
-		for j in 3:
-			var a = rng() * 6
-			var off = 0.9 * s if j > 0 else 0.0
-			var ls = (1.9 - j * 0.35) * s * (0.85 + rng() * 0.3)
-			var lb = Basis.from_euler(Vector3(rng() * 3, rng() * 3, 0)).scaled(Vector3(ls, ls * 0.85, ls))
-			leaf_mm.set_instance_transform(i * 3 + j, Transform3D(lb, Vector3(x + cos(a) * off, y + 3.4 * s + j * 0.8 * s, z + sin(a) * off)))
-			leaf_mm.set_instance_color(i * 3 + j, Color.WHITE)
-
-func _build_rocks() -> void:
-	var sm = SphereMesh.new()
-	sm.radius = 1; sm.height = 2; sm.radial_segments = 6; sm.rings = 3
-	sm.material = Models.mat(Color("9c9a90"), {rough=0.9})
-	var ri = _mm(sm, 140)
-	for i in 140:
-		var x = rng() * 180 - 90
-		var z = rng() * 180 - 90
-		var s = 0.25 + pow(rng(), 2) * 1.4
-		var b = Basis.from_euler(Vector3(rng(), rng() * 6, rng())).scaled(Vector3(s, s * 0.6, s * 0.85))
-		ri.multimesh.set_instance_transform(i, Transform3D(b, Vector3(x, h_at(x, z) + s * 0.15, z)))
-
+var leaf_mms: Array = []       # [[MultiMesh, 種類]]
+var bush_mm: MultiMesh
+var petal_mm: MultiMesh
 var grass_mm_inst: MultiMeshInstance3D
 
+func _place_ok(x: float, z: float) -> bool:
+	return river_d(x, z) >= 9 and Vector2(x, z - riv_z(0) - 14).length() >= 10
+
+func _build_trees() -> void:
+	var trunk_mesh := Cute.trunk(Color("7a5034"))
+	trunk_mesh.surface_set_material(0, Cute.foliage_mat(0.0, 1.2, 0.0, Color(1, 1, 1)))
+	var round_mesh := Cute.round_canopy()
+	round_mesh.surface_set_material(0, Cute.foliage_mat(-1.0, 1.6, 0.06))
+	var cone_mesh := Cute.cone_canopy()
+	cone_mesh.surface_set_material(0, Cute.foliage_mat(-0.6, 2.2, 0.04))
+	var spots: Array = []
+	var k := 0
+	while spots.size() < 160 and k < 6000:
+		k += 1
+		var x := rng() * 180 - 90
+		var z := rng() * 180 - 90
+		if not _place_ok(x, z):
+			continue
+		var close := false
+		for sp in spots:
+			if Vector2(sp[0] - x, sp[1] - z).length() < 4.0:
+				close = true
+				break
+		if close:
+			continue
+		spots.append([x, z, 0.85 + rng() * 0.6, 1 if rng() < 0.28 else 0])
+	var rounds := spots.filter(func(t): return t[3] == 0)
+	var cones := spots.filter(func(t): return t[3] == 1)
+	var ti := _mm(trunk_mesh, spots.size())
+	var ri := _mm(round_mesh, rounds.size(), true)
+	var ci := _mm(cone_mesh, cones.size(), true)
+	leaf_mms = [[ri.multimesh, 0], [ci.multimesh, 1]]
+	var ir := 0
+	var ic := 0
+	for i in spots.size():
+		var x: float = spots[i][0]
+		var z: float = spots[i][1]
+		var s: float = spots[i][2]
+		var kind: int = spots[i][3]
+		var y := h_at(x, z) - 0.1
+		trees.append({x=x, z=z, r=0.42 * s})
+		var th := 2.3 * s if kind == 0 else 1.2 * s
+		var tb := Basis(Vector3.UP, rng() * 6).scaled(Vector3(s, th, s))
+		ti.multimesh.set_instance_transform(i, Transform3D(tb, Vector3(x, y, z)))
+		var lb := Basis(Vector3.UP, rng() * 6).scaled(Vector3.ONE * s * (1.25 if kind == 0 else 1.15))
+		if kind == 0:
+			ri.multimesh.set_instance_transform(ir, Transform3D(lb, Vector3(x, y + th + 1.0 * s, z)))
+			ri.multimesh.set_instance_color(ir, Color.WHITE)
+			ir += 1
+		else:
+			ci.multimesh.set_instance_transform(ic, Transform3D(lb, Vector3(x, y + th + 0.55 * s, z)))
+			ci.multimesh.set_instance_color(ic, Color.WHITE)
+			ic += 1
+	# 灌木叢
+	var bm := Cute.bush()
+	bm.surface_set_material(0, Cute.foliage_mat(0.0, 1.0, 0.03))
+	var bpos: Array = []
+	k = 0
+	while bpos.size() < 260 and k < 4000:
+		k += 1
+		var x := rng() * 180 - 90
+		var z := rng() * 180 - 90
+		if river_d(x, z) < 6.5 or Vector2(x, z - riv_z(0) - 14).length() < 6:
+			continue
+		bpos.append(Vector3(x, h_at(x, z) - 0.05, z))
+	var bi := _mm(bm, bpos.size(), true)
+	bush_mm = bi.multimesh
+	for i in bpos.size():
+		var s := 0.7 + rng() * 0.7
+		bush_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng() * 6).scaled(Vector3.ONE * s), bpos[i]))
+		bush_mm.set_instance_color(i, Color.WHITE)
+
+func _build_rocks() -> void:
+	var pm := Cute.pebble()
+	pm.surface_set_material(0, Cute.foliage_mat(-0.6, 0.6, 0.0, Color("a9a79c")))
+	var ri := _mm(pm, 150)
+	for i in 150:
+		var x := rng() * 180 - 90
+		var z := rng() * 180 - 90
+		var s := 0.2 + pow(rng(), 2) * 1.2
+		var b := Basis.from_euler(Vector3(rng() * 0.3, rng() * 6, rng() * 0.3)).scaled(Vector3.ONE * s)
+		ri.multimesh.set_instance_transform(i, Transform3D(b, Vector3(x, h_at(x, z) + s * 0.1, z)))
+
 func _build_grass() -> void:
-	var blade = CylinderMesh.new()
-	blade.top_radius = 0.0; blade.bottom_radius = 0.035; blade.height = 0.5; blade.radial_segments = 3; blade.rings = 2
-	var sh = Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode cull_disabled;
-uniform vec3 base_col : source_color = vec3(0.3, 0.5, 0.2);
-uniform vec3 tip_col : source_color = vec3(0.6, 0.85, 0.35);
-varying float k;
-void vertex() {
-	vec3 wp = MODEL_MATRIX[3].xyz;
-	k = clamp(VERTEX.y * 2.0 + 0.5, 0.0, 1.0);
-	VERTEX.x += sin(TIME * 1.8 + wp.x * 0.35 + wp.z * 0.2) * 0.09 * k;
-	VERTEX.z += cos(TIME * 1.3 + wp.z * 0.3) * 0.05 * k;
-}
-void fragment() {
-	ALBEDO = mix(base_col, tip_col, k);
-	ROUGHNESS = 0.9;
-	BACKLIGHT = vec3(0.25, 0.35, 0.1);
-}
-"""
-	grass_mat = ShaderMaterial.new()
-	grass_mat.shader = sh
-	blade.material = grass_mat
-	var GN = 60000
+	var clump := Cute.grass_clump(5)
+	grass_mat = Cute.grass_mat()
+	clump.surface_set_material(0, grass_mat)
+	var GN := 36000
 	var xs: Array = []
-	var i = 0
+	var i := 0
 	while xs.size() < GN and i < GN * 2:
 		i += 1
-		var x = rng() * 200 - 100
-		var z = rng() * 200 - 100
-		var h = h_at(x, z)
+		var x := rng() * 200 - 100
+		var z := rng() * 200 - 100
+		var h := h_at(x, z)
 		if h < WATER + 0.15 or river_d(x, z) < 5:
 			continue
-		xs.append(Vector3(x, h, z))
-	grass_mm_inst = _mm(blade, xs.size())
+		xs.append(Vector3(x, h - 0.02, z))
+	grass_mm_inst = _mm(clump, xs.size())
 	grass_mm_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for j in xs.size():
-		var p: Vector3 = xs[j]
-		var s = 0.5 + rng() * 0.6
-		var sy = s * (0.6 + rng() * 0.7)
-		var b = Basis.from_euler(Vector3(rng() * 0.3 - 0.15, rng() * 6, rng() * 0.3 - 0.15)).scaled(Vector3(s, sy, s))
-		grass_mm_inst.multimesh.set_instance_transform(j, Transform3D(b, p + Vector3(0, 0.25 * sy - 0.03, 0)))
+		var s := 0.8 + rng() * 0.7
+		var b := Basis(Vector3.UP, rng() * TAU).scaled(Vector3(s, s * (0.75 + rng() * 0.6), s))
+		grass_mm_inst.multimesh.set_instance_transform(j, Transform3D(b, xs[j]))
 
 func _build_flowers_reeds() -> void:
-	var fm = SphereMesh.new()
-	fm.radius = 0.07; fm.height = 0.14; fm.radial_segments = 5; fm.rings = 3
-	var m = StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.6
-	fm.material = m
-	var FC = [Color("fff36b"), Color.WHITE, Color("ff8fb0"), Color("c59bff"), Color("ff9a3c")]
-	var fi = _mm(fm, 1600, true)
-	for i in 1600:
-		var x = rng() * 190 - 95
-		var z = rng() * 190 - 95
-		var h = h_at(x, z)
-		var p = Vector3(0, -50, 0) if (h < WATER + 0.2 or river_d(x, z) < 6) else Vector3(x, h + 0.28, z)
-		fi.multimesh.set_instance_transform(i, Transform3D(Basis(), p))
-		fi.multimesh.set_instance_color(i, FC[i % 5])
-	var rm = CylinderMesh.new()
-	rm.top_radius = 0.018; rm.bottom_radius = 0.03; rm.height = 1.0; rm.radial_segments = 4; rm.rings = 1
-	rm.material = Models.mat(Color("7a9a42"))
-	var ri = _mm(rm, 1800)
-	for i in 1800:
-		var x = rng() * 200 - 100
-		var side = -1.0 if rng() < 0.5 else 1.0
-		var z = riv_z(x) + side * (4.5 + rng() * 3.5)
-		var sy = 1.2 + rng() * 1.3
-		var b = Basis.from_euler(Vector3(rng() * 0.3 - 0.15, 0, rng() * 0.3 - 0.15)).scaled(Vector3(1, sy, 1))
-		ri.multimesh.set_instance_transform(i, Transform3D(b, Vector3(x, h_at(x, z) - 0.1 + sy * 0.5, z)))
+	var pm := Cute.flower_petals()
+	pm.surface_set_material(0, Cute.foliage_mat(-0.1, 0.1, 0.0))
+	var cm := Cute.flower_center()
+	cm.surface_set_material(0, Cute.foliage_mat(-0.3, 0.05, 0.0))
+	var FC := [Color("fff36b"), Color.WHITE, Color("ff9cc0"), Color("c9a6ff"), Color("ffb066"), Color("8fd3ff")]
+	var NF := 2600
+	var pi := _mm(pm, NF, true)
+	var ci := _mm(cm, NF)
+	petal_mm = pi.multimesh
+	for i in NF:
+		var x := rng() * 190 - 95
+		var z := rng() * 190 - 95
+		var h := h_at(x, z)
+		# 花會一叢一叢地長
+		if i % 4 != 0 and i > 0:
+			var p0: Vector3 = ci.multimesh.get_instance_transform(i - 1).origin
+			if p0.y > -40:
+				x = p0.x + rng() * 1.6 - 0.8
+				z = p0.z + rng() * 1.6 - 0.8
+				h = h_at(x, z)
+		var ok := not (h < WATER + 0.2 or river_d(x, z) < 6)
+		var s := 0.9 + rng() * 0.6
+		var xf := Transform3D(Basis(Vector3.UP, rng() * 6).scaled(Vector3.ONE * s), Vector3(x, h + 0.3 * s, z) if ok else Vector3(0, -50, 0))
+		pi.multimesh.set_instance_transform(i, xf)
+		ci.multimesh.set_instance_transform(i, xf)
+		pi.multimesh.set_instance_color(i, FC[(i / 4) % FC.size()])
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.02; rm.bottom_radius = 0.035; rm.height = 1.0; rm.radial_segments = 5; rm.rings = 1
+	rm.material = Cute.foliage_mat(-0.5, 0.5, 0.05, Color("7fa548"), false)
+	var tip := CylinderMesh.new()
+	tip.top_radius = 0.05; tip.bottom_radius = 0.05; tip.height = 0.25; tip.radial_segments = 6; tip.rings = 1
+	tip.material = Cute.foliage_mat(-0.2, 0.2, 0.0, Color("8a5a32"), false)
+	var ri := _mm(rm, 1500)
+	var tpi := _mm(tip, 1500)
+	for i in 1500:
+		var x := rng() * 200 - 100
+		var side := -1.0 if rng() < 0.5 else 1.0
+		var z := riv_z(x) + side * (4.5 + rng() * 3.5)
+		var sy := 1.1 + rng() * 1.1
+		var b := Basis.from_euler(Vector3(rng() * 0.2 - 0.1, 0, rng() * 0.2 - 0.1))
+		var base := Vector3(x, h_at(x, z) - 0.1, z)
+		ri.multimesh.set_instance_transform(i, Transform3D(b.scaled(Vector3(1, sy, 1)), base + b * Vector3(0, sy * 0.5, 0)))
+		tpi.multimesh.set_instance_transform(i, Transform3D(b, base + b * Vector3(0, sy + 0.05, 0)) if i % 3 == 0 else Transform3D(Basis(), Vector3(0, -50, 0)))
 
 func _build_clouds() -> void:
 	var cm = Models.mat(Color(1, 1, 1), {rough=1.0, emit=Color(0.55, 0.55, 0.58)})
@@ -387,15 +412,28 @@ func apply_area(A: Dictionary) -> void:
 	(water.material_override as ShaderMaterial).set_shader_parameter("col", A.water)
 	var rs = _seed
 	_seed = 777 + D.AREAS.find(A) * 31
-	for i in leaf_mm.instance_count:
-		var lc: Color = Color("3a9a55") if isl else A.leaf
-		lc.h += (rng() - 0.5) * 0.03
-		lc.v = clampf(lc.v + (rng() - 0.5) * 0.12, 0, 1)
-		leaf_mm.set_instance_color(i, lc)
+	var leaf: Color = Color("4fae5c") if isl else A.leaf
+	leaf = leaf.lightened(0.12)
+	for pair in leaf_mms:
+		var mm: MultiMesh = pair[0]
+		for i in mm.instance_count:
+			var lc := leaf
+			if pair[1] == 1:
+				lc = lc.darkened(0.12)
+				lc.h += 0.02
+			lc.h = fposmod(lc.h + (rng() - 0.5) * 0.05, 1.0)
+			lc.v = clampf(lc.v + (rng() - 0.5) * 0.14, 0, 1)
+			if pair[1] == 0 and rng() < 0.08 and not isl:
+				lc = Color("f2c94c") if rng() < 0.5 else Color("e98a5a")
+			mm.set_instance_color(i, lc)
+	for i in bush_mm.instance_count:
+		var bc: Color = (A.grass2 as Color).lerp(leaf, 0.5)
+		bc.v = clampf(bc.v + (rng() - 0.5) * 0.12, 0, 1)
+		bush_mm.set_instance_color(i, bc)
 	_seed = rs
 	var g: Color = A.grass
-	grass_mat.set_shader_parameter("tip_col", g.lightened(0.12))
-	grass_mat.set_shader_parameter("base_col", (A.grass2 as Color).darkened(0.25))
+	grass_mat.set_shader_parameter("tip_col", g.lightened(0.18))
+	grass_mat.set_shader_parameter("base_col", (A.grass2 as Color).darkened(0.18))
 	_area_props(A)
 
 func _area_props(A: Dictionary) -> void:

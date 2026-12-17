@@ -23,9 +23,10 @@ func _ready() -> void:
 	if args.size() > 1:
 		out = args[1]
 	main = get_parent()
-	G.s.opt.hq = 0
-	main.world.set_quality(false)
-	main.world.grass_mm_inst.multimesh.visible_instance_count = 3000
+	if not ("--quick" in args):
+		G.s.opt.hq = 0
+		main.world.set_quality(false)
+		main.world.grass_mm_inst.multimesh.visible_instance_count = 3000
 	await wait(1.5)
 	await shot("t0_title")
 	main._on_start()
@@ -36,6 +37,16 @@ func _ready() -> void:
 	main.pl.pitch = 0.0
 	await wait(1.0)
 	await shot("t2_world")
+	if "--quick" in args:
+		main.pl.yaw = PI * 1.1; main.pl.pitch = -0.15
+		await wait(0.8)
+		await shot("t2b_world")
+		main.pl.y += 8; main.pl.pitch = -0.4; main.pl.yaw = PI * 0.3
+		main.pl.vy = 0
+		await wait(0.05)
+		await shot("t2c_high")
+		get_tree().quit()
+		return
 	# 走到綠鬣蜥旁邊揮網
 	var caught0 = G.s.clicks
 	for i in 6:
