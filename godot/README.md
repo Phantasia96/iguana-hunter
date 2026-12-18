@@ -56,5 +56,6 @@
 
 - `assets/kenney_nature/`：Kenney Nature Kit（329 個樹、花、草、石頭、河岸等模型），CC0 授權，可免費商用，不強制標註（建議在製作名單寫上 Kenney）。授權見 `assets/kenney_nature/License.txt`。
 - 在展示間按 **Tab** 切換到「Kenney 素材」就能逐一預覽。
+- `assets/farm/`：新農場遊戲的Q版動物（雞、豬、羊、小狗），有待機和走路動畫。在展示間按 **Tab** 會先看到它們，按 **Q** 切換動畫。產生它們的 Blender 程式在 `blender/farm/`。
 
 字型：Noto Sans TC，SIL Open Font License（見 `fonts/OFL.txt`）。

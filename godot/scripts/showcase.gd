@@ -1,5 +1,5 @@
 # 模型展示間：在 Godot 打開 showcase.tscn，按 F6（執行目前場景）
-# ←/→ 或 A/D 切換模型；滑鼠左鍵拖曳旋轉；滾輪縮放；空白鍵暫停自動旋轉；Esc 離開
+# ←/→ 或 A/D 切換模型；Q 切換動畫（待機／走路）；滑鼠左鍵拖曳旋轉；滾輪縮放；空白鍵暫停自動旋轉；Esc 離開
 extends Node3D
 
 var items := []   # 目前清單 [{id, name, node, file}]
@@ -8,6 +8,10 @@ var asset_items := []
 var on_assets := false
 const ASSET_DIR := "res://assets/kenney_nature/"
 const CUSTOM_DIR := "res://assets/custom/"
+const FARM_DIR := "res://assets/farm/"
+const FARM_NAMES := {farm_chicken="小雞", farm_pig="小豬", farm_sheep="小羊", farm_dog="小狗"}
+var anim_name := "idle"
+var player: AnimationPlayer
 var idx := 0
 var yaw := 0.6
 var pitch := -0.25
@@ -107,7 +111,7 @@ func _plants() -> Array:
 # 下載的免費素材（Kenney Nature Kit，CC0）
 func _assets() -> Array:
 	var out = []
-	for dir in [CUSTOM_DIR, ASSET_DIR]:
+	for dir in [FARM_DIR, CUSTOM_DIR, ASSET_DIR]:
 		var d = DirAccess.open(dir)
 		if d == null:
 			continue
@@ -117,7 +121,7 @@ func _assets() -> Array:
 				names.append(f)
 		names.sort()
 		for f in names:
-			out.append({id="", asset=dir + f, name=f.get_basename(), file=dir + f})
+			out.append({id="", asset=dir + f, name=FARM_NAMES.get(f.get_basename(), f.get_basename()), file=dir + f})
 	return out
 
 func _ui() -> void:
@@ -141,7 +145,7 @@ func _ui() -> void:
 	info.add_theme_font_size_override("font_size", 17)
 	vb.add_child(info)
 	var help = Label.new()
-	help.text = "Tab 切換 遊戲模型／素材庫　｜　←/→ 或 A/D 切換　｜　左鍵拖曳旋轉　｜　滾輪縮放　｜　空白鍵 暫停旋轉　｜　Esc 離開"
+	help.text = "Tab 切換 遊戲模型／素材庫　｜　←/→ 或 A/D 切換　｜　Q 切換動畫　｜　左鍵拖曳旋轉　｜　滾輪縮放　｜　空白鍵 暫停旋轉　｜　Esc 離開"
 	help.add_theme_font_size_override("font_size", 18)
 	help.add_theme_color_override("font_outline_color", Color.BLACK)
 	help.add_theme_constant_override("outline_size", 6)
@@ -164,6 +168,11 @@ func _show(i: int) -> void:
 	else:
 		n = Models.make(it.id)
 	stand.add_child(n)
+	player = null
+	var aps = n.find_children("*", "AnimationPlayer", true, false)
+	if aps.size() > 0:
+		player = aps[0]
+		_play()
 	if n.has_node("Beam"):
 		n.get_node("Beam").visible = false
 	stand.scale = Vector3.ONE
@@ -175,11 +184,28 @@ func _show(i: int) -> void:
 	dist = 7.5
 	title.text = "%s%s　(%d / %d)" % ["素材：" if on_assets else "", it.name, idx + 1, items.size()]
 	if it.has("asset"):
-		info.text = "檔案：%s\n%s" % [it.file, "Kenney Nature Kit（CC0，可免費商用）" if it.file.begins_with(ASSET_DIR) else "自訂模型"]
+		var src = "自訂模型"
+		if it.file.begins_with(ASSET_DIR):
+			src = "Kenney Nature Kit（CC0，可免費商用）"
+		elif it.file.begins_with(FARM_DIR):
+			src = "農場Q版模型（Blender 程式產生：blender/farm/）"
+		info.text = "檔案：%s\n%s" % [it.file, src]
+		if player:
+			info.text += "\n動畫：%s（按 Q 切換）" % ", ".join(player.get_animation_list())
 	elif it.id != "":
 		info.text = "檔案：%s\n在左下「檔案系統」雙擊這個檔案就能編輯" % it.file
 	else:
 		info.text = it.file + "\n只能觀看，要改形狀請跟 Claude 說"
+
+# 播放目前選的動畫（沒有就播第一個），並設成循環
+func _play() -> void:
+	var names = player.get_animation_list()
+	if names.is_empty():
+		return
+	if not anim_name in names:
+		anim_name = names[0]
+	player.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
+	player.play(anim_name)
 
 func _is_plant(n: Node) -> bool:
 	for it in game_items:
@@ -205,6 +231,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_RIGHT, KEY_D: _show(idx + 1)
 			KEY_LEFT, KEY_A: _show(idx - 1)
 			KEY_SPACE: auto = not auto
+			KEY_Q:
+				if player:
+					var names = player.get_animation_list()
+					anim_name = names[(names.find(anim_name) + 1) % names.size()]
+					_play()
 			KEY_TAB:
 				if asset_items.size() > 0:
 					on_assets = not on_assets
@@ -245,7 +276,7 @@ func _shots(dir: String) -> void:
 	auto = false
 	if "--assets" in OS.get_cmdline_user_args():
 		on_assets = true
-		items = asset_items.filter(func(it): return it.file.begins_with(CUSTOM_DIR))
+		items = asset_items.filter(func(it): return it.file.begins_with(CUSTOM_DIR) or it.file.begins_with(FARM_DIR))
 	DirAccess.make_dir_recursive_absolute(dir)
 	for i in items.size():
 		_show(i)
