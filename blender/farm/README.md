@@ -39,6 +39,8 @@ CORR=3 blender -b -P blender/farm/pig.py -- godot/assets/farm/farm_pig_c3.glb
 
 `boss.py` 是最終 Boss「母體」，也就是被自己的改良配方吞掉的外婆：頭頂長出戴著紅色鏡片眼鏡的外婆頭，兩側伸出穿著洋裝袖子的手臂，身上融合了所有動物的特徵（牛斑、羊毛、雞冠、豬耳、牛角），有 `idle`（呼吸、眼睛亂轉、觸根蠕動）和 `attack`（往前撲、嘴巴張大）兩段動畫。
 
+`boss_dark.py` 是黑暗版母體：下垂不對稱、有肉褶和血管的濕亮肉團，外婆的臉保持原本的溫柔笑容但眼鏡發紅光、流黑淚，六隻長手臂扒著地，整體是動物的 5–6 倍大。`cellar_scene.py` 會把它放進地窖用底光算一張預覽。
+
 ## 重新產生
 
 需要 Blender 4.4 以上（或 `pip install bpy`）：
