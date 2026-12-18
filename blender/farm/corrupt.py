@@ -52,13 +52,11 @@ def strip_cute():
 
 
 def _eye3(name, head, loc, r, red):
-    """A wrong-looking eye: pale sclera with a small dark pupil, facing -Y."""
-    scl = mat('變異眼白', '#e9e1dc', 0.4)
-    pup = mat('變異紅瞳', '#ff3b30', 0.3) if red else mat('眼黑', '#2a1f1c', 0.25)
+    """An extra eye drawn exactly like the animal's own: a glossy black dot (no highlight once corrupted),
+    with the same glowing red pupil the real eyes get at level 3. Faces -Y."""
+    blob(name, mat('眼黑', '#2a1f1c', 0.25), loc, (r, r * 0.5, r * 1.15), head, seg=20)
     if red:
-        emissive('變異紅瞳', '#ff3b30', 2.5)
-    blob(name, scl, loc, (r, r * 0.55, r * 1.1), head, seg=18)
-    blob(name + '瞳', pup, (loc[0], loc[1] - r * 0.45, loc[2]), (r * 0.32, r * 0.2, r * 0.42), head, seg=12)
+        blob(name + '紅瞳', emissive('變異紅瞳', '#ff3b30', 2.5), (loc[0], loc[1] - r * 0.5, loc[2]), (r * 0.38, r * 0.2, r * 0.45), head, seg=12)
 
 
 def _side_eye(name, parent, c, rad, az, el, r):
