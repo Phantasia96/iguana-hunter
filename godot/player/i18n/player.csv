@@ -1,0 +1,14 @@
+keys,en,zh_TW
+PLAYER_PROMPT,[E] %s,[E] %s
+PLAYER_CLICK_TO_PLAY,Click to control the camera,點一下畫面開始操作
+TOOL_HAND,Hands,空手
+TOOL_HOE,Hoe,鋤頭
+TOOL_WATERING_CAN,Watering Can,澆水壺
+TOOL_SEEDS_CARROT,Carrot Seeds,紅蘿蔔種子
+TOOL_SEEDS_TURNIP,Turnip Seeds,蕪菁種子
+TOOL_FEED_HAY,Hay,乾草
+DEMO_PET,Pet,摸摸
+DEMO_PICK_UP,Pick up,撿起來
+DEMO_OPEN,Open,打開
+DEMO_CLOSE,Close,關上
+DEMO_HELP,WASD move · Shift run · Space jump · Mouse look · E interact · Left click use tool · 1–5 tools · Esc free mouse · F1 language,WASD 移動 · Shift 跑 · 空白鍵 跳 · 滑鼠 轉鏡頭 · E 互動 · 左鍵 用工具 · 1–5 換工具 · Esc 放開滑鼠 · F1 切換語言

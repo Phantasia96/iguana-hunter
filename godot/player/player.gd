@@ -1,0 +1,219 @@
+# Third-person farm player: movement, interact (E), tool use (left click), tool slots (1–5).
+#
+# How other systems hook in (see player/README.md):
+#   - Interactables: put the node in group "farm_interactable" and give it
+#       get_interact_prompt(player) -> String   (translated text; "" = not now)
+#       interact(player)                         (E key)
+#       use_tool(tool_id: String, player) -> bool (left click, optional)
+#   - Signals below for anything else (ground hoeing, combat, menus, sounds).
+class_name FarmPlayer
+extends CharacterBody3D
+
+signal interacted(target: Node3D)
+## target may be null (clicked on nothing). ground_point is just in front of the feet.
+signal tool_used(tool_id: String, target: Node3D, ground_point: Vector3)
+signal held_tool_changed(tool_id: String)
+signal target_changed(target: Node3D, prompt: String)
+signal menu_requested
+
+const GROUP_INTERACTABLE := "farm_interactable"
+
+@export var walk_speed := 3.2
+@export var run_speed := 6.0
+@export var acceleration := 14.0
+@export var turn_speed := 12.0
+@export var jump_velocity := 4.6
+@export var interact_range := 2.6
+## Tool ids for slots 1–5. Farm systems can replace these with set_tools().
+@export var tools: Array[String] = ["hand", "hoe", "watering_can", "seeds:carrot", "feed:hay"]
+
+var held_tool: String = "hand"
+var slot := 0
+var input_enabled := true
+var target: Node3D = null
+var target_prompt := ""
+
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var _anim: AnimationPlayer
+var _oneshot := 0.0  # seconds left of interact/use_tool animation
+
+@onready var model: Node3D = $Model
+@onready var camera_rig: PlayerCameraRig = $CameraRig
+@onready var tool_socket: Node3D = $Model.find_child("ToolSocket", true, false)
+
+
+func _ready() -> void:
+	add_to_group("player")
+	PlayerInput.ensure_actions()
+	PlayerI18n.load_translations()
+	_anim = model.find_child("AnimationPlayer", true, false)
+	if _anim:
+		for n in ["idle", "walk", "run"]:
+			if _anim.has_animation(n):
+				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+		_anim.play("idle")
+	select_slot(0)
+
+
+# ---------- public API ----------
+
+func set_tools(ids: Array[String]) -> void:
+	tools = ids
+	select_slot(clampi(slot, 0, maxi(tools.size() - 1, 0)))
+
+
+func select_slot(i: int) -> void:
+	if i < 0 or i >= tools.size():
+		return
+	slot = i
+	if held_tool != tools[i]:
+		held_tool = tools[i]
+	held_tool_changed.emit(held_tool)
+
+
+## Turn off movement and buttons (menus, dialogue, cutscenes). The camera keeps working.
+func set_input_enabled(on: bool) -> void:
+	input_enabled = on
+	camera_rig.input_enabled = on
+
+
+func play_oneshot(anim_name: String) -> void:
+	if _anim and _anim.has_animation(anim_name):
+		_anim.stop()
+		_anim.play(anim_name, 0.08)
+		_oneshot = _anim.get_animation(anim_name).length
+
+
+## Point in front of the player's feet, e.g. the soil tile a hoe would hit.
+func ground_point() -> Vector3:
+	return global_position + facing() * 1.2
+
+
+func facing() -> Vector3:
+	return model.global_transform.basis.z.normalized()
+
+
+# ---------- input ----------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not input_enabled:
+		return
+	if event.is_action_pressed("open_menu"):
+		menu_requested.emit()
+		return
+	for i in 5:
+		if event.is_action_pressed("tool_%d" % (i + 1)):
+			select_slot(i)
+			return
+	if event.is_action_pressed("interact"):
+		do_interact()
+	elif event.is_action_pressed("use_tool") and camera_rig.is_mouse_captured():
+		do_use_tool()
+
+
+func do_interact() -> void:
+	if target == null or target_prompt == "":
+		return
+	_face_towards(target.global_position)
+	play_oneshot("interact")
+	target.interact(self)
+	interacted.emit(target)
+
+
+func do_use_tool() -> void:
+	if _oneshot > 0.0:
+		return
+	var t := target if (target and target.has_method("use_tool")) else null
+	if t:
+		_face_towards(t.global_position)
+	play_oneshot("interact" if held_tool == "hand" else "use_tool")
+	if t:
+		t.use_tool(held_tool, self)
+	tool_used.emit(held_tool, t, ground_point())
+
+
+# ---------- per frame ----------
+
+func _physics_process(delta: float) -> void:
+	var dir := Vector3.ZERO
+	var running := false
+	if input_enabled:
+		var v := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		var yaw := camera_rig.yaw
+		dir = Vector3(v.x, 0, v.y).rotated(Vector3.UP, yaw)
+		running = Input.is_action_pressed("run")
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			velocity.y = jump_velocity
+
+	var busy := _oneshot > 0.0
+	var speed := (run_speed if running else walk_speed) * (0.35 if busy else 1.0)
+	var want := dir * speed
+	var h := Vector3(velocity.x, 0, velocity.z).move_toward(want, acceleration * delta)
+	velocity.x = h.x
+	velocity.z = h.z
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+	move_and_slide()
+
+	if dir.length() > 0.05:
+		var ang := atan2(dir.x, dir.z)
+		model.rotation.y = lerp_angle(model.rotation.y, ang, 1.0 - exp(-turn_speed * delta))
+
+	_oneshot = maxf(_oneshot - delta, 0.0)
+	_update_anim(h.length(), running)
+	_update_target()
+
+
+func _update_anim(spd: float, running: bool) -> void:
+	if _anim == null or _oneshot > 0.0:
+		return
+	var want := "idle"
+	if spd > 0.3:
+		want = "run" if running and spd > walk_speed + 0.3 else "walk"
+	if _anim.current_animation != want:
+		_anim.play(want, 0.15)
+	if want == "walk":
+		_anim.speed_scale = clampf(spd / walk_speed, 0.6, 1.3)
+	elif want == "run":
+		_anim.speed_scale = clampf(spd / run_speed, 0.7, 1.2)
+	else:
+		_anim.speed_scale = 1.0
+
+
+func _update_target() -> void:
+	var best: Node3D = null
+	var best_score := INF
+	var best_prompt := ""
+	var me := global_position
+	var fwd := facing()
+	for n in get_tree().get_nodes_in_group(GROUP_INTERACTABLE):
+		var node := n as Node3D
+		if node == null or not node.is_visible_in_tree() or not node.has_method("interact"):
+			continue
+		var d := node.global_position - me
+		d.y = 0
+		var dist := d.length()
+		if dist > interact_range:
+			continue
+		var dot := fwd.dot(d / dist) if dist > 0.01 else 1.0
+		if dot < 0.0 and dist > 1.2:
+			continue  # behind us and not right next to us
+		var score := dist - dot  # prefer close and in front
+		if score >= best_score:
+			continue
+		var p: String = node.get_interact_prompt(self) if node.has_method("get_interact_prompt") else ""
+		if p == "":
+			continue
+		best = node
+		best_score = score
+		best_prompt = p
+	if best != target or best_prompt != target_prompt:
+		target = best
+		target_prompt = best_prompt
+		target_changed.emit(target, target_prompt)
+
+
+func _face_towards(p: Vector3) -> void:
+	var d := p - global_position
+	if Vector2(d.x, d.z).length() > 0.05:
+		model.rotation.y = atan2(d.x, d.z)

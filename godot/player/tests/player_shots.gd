@@ -1,0 +1,79 @@
+# Screenshot smoke test for the player module.
+#   godot --path . res://player/tests/player_shots.tscn -- <output folder>
+extends Node
+
+var out := "/tmp"
+var demo: Node3D
+var pl: FarmPlayer
+
+
+func shot(n: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out + "/" + n + ".png")
+	print("SHOT ", n)
+
+
+func wait(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+
+func hold(action: String, s: float) -> void:
+	Input.action_press(action)
+	await wait(s)
+	Input.action_release(action)
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		out = args[0]
+	TranslationServer.set_locale("zh_TW")
+	demo = load("res://player/demo/player_demo.tscn").instantiate()
+	add_child(demo)
+	pl = demo.get_node("Player")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await wait(1.0)
+	pl.camera_rig.yaw = 0.0
+	await wait(0.5)
+	await shot("p1_start")
+	# walk toward the animals
+	Input.action_press("move_forward")
+	await wait(0.45)
+	await shot("p2_walk")
+	Input.action_press("run")
+	await wait(0.5)
+	await shot("p3_run")
+	Input.action_release("run")
+	Input.action_release("move_forward")
+	await wait(0.6)
+	print("pos ", pl.global_position, " target ", pl.target, " prompt ", pl.target_prompt)
+	await shot("p4_prompt")
+	Input.action_press("interact"); await wait(0.05); Input.action_release("interact")
+	pl.do_interact()
+	await wait(0.35)
+	await shot("p5_interact")
+	pl.select_slot(1)
+	await wait(0.5)
+	pl.do_use_tool()
+	await wait(0.3)
+	await shot("p6_tool")
+	# camera from the front to see the face, and hair styles
+	await wait(0.6)
+	pl.camera_rig.yaw = PI + 0.4
+	pl.camera_rig.pitch = -0.15
+	pl.camera_rig.distance = 2.4
+	var look: PlayerLook = pl.get_node("Look")
+	var styles := [["Short", "7a5440", "8fb1d9"], ["Bob", "3b2c2a", "e89a9a"], ["Ponytail", "d9a45b", "9fcf9a"], ["Buns", "8a7fc4", "f2cf7a"]]
+	for i in styles.size():
+		look.hair_style = styles[i][0]
+		look.hair_color = Color(styles[i][1])
+		look.overalls_color = Color(styles[i][2])
+		await wait(0.7)
+		await shot("p7_look_%d" % i)
+	TranslationServer.set_locale("en")
+	pl.camera_rig.yaw = 0.6
+	pl.camera_rig.pitch = -0.35
+	pl.camera_rig.distance = 4.5
+	await wait(0.8)
+	await shot("p8_english")
+	get_tree().quit()

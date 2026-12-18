@@ -1,0 +1,40 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://player/player.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/farm/farm_player.glb" id="2"]
+[ext_resource type="Script" path="res://player/camera_rig.gd" id="3"]
+[ext_resource type="Script" path="res://player/player_look.gd" id="4"]
+[ext_resource type="Script" path="res://player/player_hud.gd" id="5"]
+
+[sub_resource type="CapsuleShape3D" id="cap"]
+radius = 0.4
+height = 1.9
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("1")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("cap")
+
+[node name="Model" parent="." instance=ExtResource("2")]
+transform = Transform3D(1.25, 0, 0, 0, 1.25, 0, 0, 0, 1.25, 0, 0, 0)
+
+[node name="Look" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("3")
+
+[node name="Pitch" type="Node3D" parent="CameraRig"]
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig/Pitch"]
+spring_length = 4.2
+margin = 0.2
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/Pitch/SpringArm3D"]
+fov = 60.0
+current = true
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("5")
