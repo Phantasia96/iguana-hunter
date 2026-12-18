@@ -9,7 +9,10 @@ var on_assets := false
 const ASSET_DIR := "res://assets/kenney_nature/"
 const CUSTOM_DIR := "res://assets/custom/"
 const FARM_DIR := "res://assets/farm/"
-const FARM_NAMES := {farm_cow="小牛", farm_chicken="小雞", farm_pig="小豬", farm_sheep="小羊", farm_dog="小狗"}
+const FARM_NAMES := {farm_cow="小牛", farm_chicken="小雞", farm_pig="小豬", farm_sheep="小羊", farm_dog="小狗",
+	farm_barn="穀倉", farm_silo="筒倉", farm_windmill="風車", farm_fence="圍欄（一段 2 公尺）", farm_fence_post="圍欄收尾柱",
+	farm_fence_gate="柵門", farm_haybale="乾草捆", farm_haystack="乾草堆", farm_sign="木牌", farm_barrel="木桶",
+	farm_crate="木箱", farm_planter="花箱", farm_daisy="雛菊", farm_grass="草叢", farm_tree="圓樹", farm_bush="灌木"}
 var anim_name := "idle"
 var player: AnimationPlayer
 var idx := 0

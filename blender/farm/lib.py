@@ -165,3 +165,74 @@ def export(path):
 
 def sin(t, k=1, ph=0.0):
     return math.sin(2 * math.pi * (k * t + ph))
+
+
+# ---------- props helpers ----------
+
+def rbox(name, m, loc, size, parent=None, rot=(0, 0, 0), bevel=0.05, segs=3):
+    """Rounded box centred at loc with full size=(sx, sy, sz)."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    b = min(bevel, min(size) * 0.49)
+    if b > 0:
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=b, segments=segs, affect='EDGES', profile=0.5)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish(_new_obj(name, bm), name, m, parent, loc, rot)
+
+
+def beam(name, m, a, b, w, t, parent=None, bevel=0.03, roll_y=False):
+    """Rounded bar from point a to point b in the XZ plane (y taken from a). w along Y, t thickness."""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    L = d.length
+    ang = math.atan2(d.z, d.x)
+    return rbox(name, m, (a + b) / 2, (L, w, t), parent, rot=(0, -ang, 0), bevel=bevel)
+
+
+def lathe(name, m, prof, parent=None, loc=(0, 0, 0), rot=(0, 0, 0), seg=32, cap=True):
+    """Surface of revolution around Z. prof = [(r, z), ...] from bottom to top."""
+    bm = bmesh.new()
+    rings = []
+    for r, z in prof:
+        rings.append([bm.verts.new((r * math.cos(2 * math.pi * i / seg), r * math.sin(2 * math.pi * i / seg), z)) for i in range(seg)])
+    for k in range(len(rings) - 1):
+        for i in range(seg):
+            j = (i + 1) % seg
+            bm.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
+    if cap:
+        if prof[0][0] > 1e-4:
+            bm.faces.new(list(reversed(rings[0])))
+        if prof[-1][0] > 1e-4:
+            bm.faces.new(rings[-1])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish(_new_obj(name, bm), name, m, parent, loc, rot)
+
+
+def prism(name, m, pts, depth, parent=None, loc=(0, 0, 0), smooth=False):
+    """Extrude a convex-or-not XZ polygon pts along Y (centred)."""
+    bm = bmesh.new()
+    f = [bm.verts.new((x, -depth / 2, z)) for x, z in pts]
+    b = [bm.verts.new((x, depth / 2, z)) for x, z in pts]
+    bm.faces.new(f)
+    bm.faces.new(list(reversed(b)))
+    n = len(pts)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((f[i], f[j], b[j], b[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = _finish(_new_obj(name, bm), name, m, parent, loc, (0, 0, 0))
+    if not smooth:
+        for p in o.data.polygons:
+            p.use_smooth = False
+    return o
+
+
+def emissive(name, hexcol, strength=2.0):
+    m = mat(name, hexcol, 0.4)
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Emission Color'].default_value = b.inputs['Base Color'].default_value
+    b.inputs['Emission Strength'].default_value = strength
+    return m
