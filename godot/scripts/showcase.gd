@@ -7,6 +7,7 @@ var game_items := []
 var asset_items := []
 var on_assets := false
 const ASSET_DIR := "res://assets/kenney_nature/"
+const CUSTOM_DIR := "res://assets/custom/"
 var idx := 0
 var yaw := 0.6
 var pitch := -0.25
@@ -106,16 +107,17 @@ func _plants() -> Array:
 # 下載的免費素材（Kenney Nature Kit，CC0）
 func _assets() -> Array:
 	var out = []
-	var d = DirAccess.open(ASSET_DIR)
-	if d == null:
-		return out
-	var names = []
-	for f in d.get_files():
-		if f.ends_with(".glb"):
-			names.append(f)
-	names.sort()
-	for f in names:
-		out.append({id="", asset=ASSET_DIR + f, name=f.get_basename(), file=ASSET_DIR + f})
+	for dir in [CUSTOM_DIR, ASSET_DIR]:
+		var d = DirAccess.open(dir)
+		if d == null:
+			continue
+		var names = []
+		for f in d.get_files():
+			if f.ends_with(".glb"):
+				names.append(f)
+		names.sort()
+		for f in names:
+			out.append({id="", asset=dir + f, name=f.get_basename(), file=dir + f})
 	return out
 
 func _ui() -> void:
@@ -139,7 +141,7 @@ func _ui() -> void:
 	info.add_theme_font_size_override("font_size", 17)
 	vb.add_child(info)
 	var help = Label.new()
-	help.text = "Tab 切換 遊戲模型／Kenney 素材　｜　←/→ 或 A/D 切換　｜　左鍵拖曳旋轉　｜　滾輪縮放　｜　空白鍵 暫停旋轉　｜　Esc 離開"
+	help.text = "Tab 切換 遊戲模型／素材庫　｜　←/→ 或 A/D 切換　｜　左鍵拖曳旋轉　｜　滾輪縮放　｜　空白鍵 暫停旋轉　｜　Esc 離開"
 	help.add_theme_font_size_override("font_size", 18)
 	help.add_theme_color_override("font_outline_color", Color.BLACK)
 	help.add_theme_constant_override("outline_size", 6)
@@ -171,9 +173,9 @@ func _show(i: int) -> void:
 	n.position = Vector3(-ab.get_center().x, -ab.position.y, -ab.get_center().z)
 	stand.scale = Vector3.ONE * (3.0 / maxf(size, 0.01))
 	dist = 7.5
-	title.text = "%s%s　(%d / %d)" % ["Kenney 素材：" if on_assets else "", it.name, idx + 1, items.size()]
+	title.text = "%s%s　(%d / %d)" % ["素材：" if on_assets else "", it.name, idx + 1, items.size()]
 	if it.has("asset"):
-		info.text = "檔案：%s\nKenney Nature Kit（CC0，可免費商用）" % it.file
+		info.text = "檔案：%s\n%s" % [it.file, "Kenney Nature Kit（CC0，可免費商用）" if it.file.begins_with(ASSET_DIR) else "自訂模型"]
 	elif it.id != "":
 		info.text = "檔案：%s\n在左下「檔案系統」雙擊這個檔案就能編輯" % it.file
 	else:
@@ -243,7 +245,7 @@ func _shots(dir: String) -> void:
 	auto = false
 	if "--assets" in OS.get_cmdline_user_args():
 		on_assets = true
-		items = asset_items.filter(func(it): return it.name.begins_with("tree_") or it.name.begins_with("flower_") or it.name.begins_with("plant_")).slice(0, 16)
+		items = asset_items.filter(func(it): return it.file.begins_with(CUSTOM_DIR))
 	DirAccess.make_dir_recursive_absolute(dir)
 	for i in items.size():
 		_show(i)
