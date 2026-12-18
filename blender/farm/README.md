@@ -14,6 +14,7 @@
 
 ```
 blender -b -P blender/farm/pig.py -- godot/assets/farm/farm_pig.glb
+blender -b -P blender/farm/cow.py -- godot/assets/custom/chibi_cow.glb godot/assets/farm/farm_cow.glb
 ```
 
 會動的節點名字（`Body`、`Head`、`Tail`、`Leg1~4`、`LegL/LegR`、`WingL/WingR`、`EarL/EarR`）不要改，動畫靠它們。

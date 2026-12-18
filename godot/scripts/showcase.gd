@@ -9,7 +9,7 @@ var on_assets := false
 const ASSET_DIR := "res://assets/kenney_nature/"
 const CUSTOM_DIR := "res://assets/custom/"
 const FARM_DIR := "res://assets/farm/"
-const FARM_NAMES := {farm_chicken="小雞", farm_pig="小豬", farm_sheep="小羊", farm_dog="小狗"}
+const FARM_NAMES := {farm_cow="小牛", farm_chicken="小雞", farm_pig="小豬", farm_sheep="小羊", farm_dog="小狗"}
 var anim_name := "idle"
 var player: AnimationPlayer
 var idx := 0
