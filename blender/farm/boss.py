@@ -1,4 +1,4 @@
-# 母體 (final boss): a huge soft chibi mass fused from every farm animal, living in the cellar.
+# 母體 (final boss): grandma, swallowed by her own improvement recipe and fused with every farm animal.
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(__file__))
 from lib import *
@@ -53,20 +53,42 @@ horn = pivot('牛角', on_body(1.15, 1.05, 0.97)[0], body)
 horn.rotation_euler = (0, 0.6, 0.3)
 cone('角', HORN, (0, 0, 0), 0.16, 0.03, 0.55, horn, seg=14)
 
-# the innocent face: big glossy eyes, blush and a huge toothy smile
-face = pivot('Face', (0, -R * 0.93, R * 0.95), body)
-for s in (1, -1):
-    side = '左' if s > 0 else '右'
-    eye('大眼', side, (s * 0.62, -0.05, 0.25), 0.26, face, BK, HL)
-    blob('腮紅' + side, BLUSH, (s * 1.05, 0.12, -0.1), (0.25, 0.05, 0.14), face, rot=(0, 0, -s * 0.5))
+# the swallowed grandma: her head grows out of the top, still wearing her glasses
+from grandma import grandma_head
+gh = grandma_head(body, (0, -1.2, 2.75), 1.9, evil=True)
+blob('外婆的嘴', MOUTH, (0, -0.43, 0.2), (0.2, 0.05, 0.07), gh, seg=20)
+for i in range(7):
+    x = -0.16 + 0.32 * i / 6
+    cone(f'外婆的牙{i}', TOOTH, (x, -0.46, 0.25), 0.018, 0.0, 0.05, gh, rot=(math.pi, 0, 0), seg=8)
+_eye_s = mat('眼白', '#efe6e2', 0.4)
+blob('額頭眼', _eye_s, (0, -0.42, 0.68), (0.09, 0.05, 0.1), gh, seg=16)
+blob('額頭眼瞳', RED, (0, -0.465, 0.68), (0.035, 0.02, 0.045), gh, seg=10)
+
+# the mass's own mouth across the belly
+face = pivot('Face', (0, -R * 0.93, R * 0.75), body)
 mouth = pivot('Mouth', (0, 0.0, -0.45), face)
-blob('嘴', MOUTH, (0, 0, 0), (0.95, 0.12, 0.32), mouth, seg=32, squash=lambda v: Vector((v.x, v.y, v.z + 0.25 * (v.x / 0.95) ** 2 * 0.32 / 0.32 * 0.6)))
+blob('嘴', MOUTH, (0, 0, 0), (0.95, 0.12, 0.32), mouth, seg=32, squash=lambda v: Vector((v.x, v.y, v.z + 0.15 * (v.x / 0.95) ** 2)))
 for i in range(11):
     x = -0.82 + 1.64 * i / 10
     zt = 0.16 + 0.15 * (x / 0.95) ** 2
     cone(f'上牙{i}', TOOTH, (x, -0.1, zt + 0.02), 0.06, 0.0, 0.16, mouth, rot=(math.pi, 0, 0), seg=8)
     if i % 2 == 0 and 0 < i < 10:
         cone(f'下牙{i}', TOOTH, (x, -0.1, -0.28 + 0.1 * (x / 0.95) ** 2), 0.055, 0.0, 0.14, mouth, seg=8)
+
+# grandma's arms reaching out of the sides, sleeves and all
+SLEEVE = mat('洋裝', '#7f7098')
+ARMSKIN = mat('外婆皮膚', '#b99aa6', 0.8)
+garms = []
+for i, (az, el) in enumerate([(1.25, 0.15), (-1.25, 0.15), (1.9, -0.25), (-1.9, -0.25)]):
+    p, n = on_body(az, el, 0.9)
+    a = pivot(f'GArm{i}', p, body)
+    a.rotation_euler = (-el + math.pi / 2 + 0.5, 0, az)
+    capsule('袖子', SLEEVE, (0, 0, 0), 0.22, 0.8, a, seg=16)
+    capsule('手臂', ARMSKIN, (0, 0, 1.0), 0.15, 0.5, a, seg=14)
+    blob('手', ARMSKIN, (0, 0, 1.85), (0.22, 0.12, 0.22), a, seg=16)
+    for f in range(4):
+        capsule(f'手指{f}', ARMSKIN, (-0.15 + 0.1 * f, 0, 1.92), 0.04, 0.16, a, seg=8)
+    garms.append(a)
 
 # many little wrong eyes all over
 eyes = []
@@ -99,7 +121,8 @@ blink_eyes = eyes
 anims = {
     'idle': (90, {
         body: lambda t: dict(scale=(1 + 0.035 * sin(t), 1 + 0.035 * sin(t), 1 - 0.03 * sin(t))),
-        face: lambda t: dict(rot=(0, 0.06 * sin(t, 1, 0.2), 0)),
+        gh: lambda t: dict(rot=(0.06 * sin(t, 1), 0.3 + 0.05 * sin(t, 3), 0.15 * sin(t, 1, 0.4))),
+        **{a: (lambda ph: lambda t: dict(rot=(0.15 * sin(t, 1, ph), 0.1 * sin(t, 2, ph), 0)))(i * 0.25) for i, a in enumerate(garms)},
         mouth: lambda t: dict(scale=(1, 1, 1 + 0.25 * max(0, sin(t, 2)))),
         **{e: (lambda ph: lambda t: dict(rot=(0.15 * sin(t, 2, ph), 0, 0.25 * sin(t, 1, ph))))(i * 0.17) for i, e in enumerate(eyes)},
         **{r: (lambda ph: lambda t: dict(rot=(0.04 * sin(t, 1, ph), 0, 0.12 * sin(t, 1, ph))))(i * 0.13) for i, r in enumerate(roots)},
@@ -108,6 +131,8 @@ anims = {
         body: lambda t: dict(loc=(0, -0.9 * max(0, sin(t * 0.5)) ** 3, 0.25 * max(0, sin(t * 0.5))),
                              scale=(1 + 0.12 * max(0, sin(t * 0.5)), 1, 1 + 0.1 * max(0, sin(t * 0.5)))),
         mouth: lambda t: dict(scale=(1.1, 1, 1 + 1.6 * max(0, sin(t * 0.5)) ** 2)),
+        gh: lambda t: dict(rot=(-0.25 * max(0, sin(t * 0.5)), 0, 0)),
+        **{a: (lambda t: dict(rot=(-0.6 * max(0, sin(t * 0.5)), 0, 0))) for a in garms},
         **{r: (lambda ph: lambda t: dict(rot=(-0.35 * max(0, sin(t * 0.5)), 0, 0.1 * sin(t, 2, ph))))(i * 0.13) for i, r in enumerate(roots)},
     }),
 }
