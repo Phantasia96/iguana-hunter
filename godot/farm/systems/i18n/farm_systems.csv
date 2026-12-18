@@ -1,0 +1,58 @@
+keys,en,zh_TW
+ITEM_EGG,Egg,雞蛋
+ITEM_EGG_LARGE,Large Egg,大雞蛋
+ITEM_MILK,Milk,牛奶
+ITEM_MILK_LARGE,Rich Milk,濃醇牛奶
+ITEM_WOOL,Wool,羊毛
+ITEM_WOOL_FINE,Fine Wool,細羊毛
+ITEM_TRUFFLE,Truffle,松露
+ITEM_CARROT,Carrot,紅蘿蔔
+ITEM_TURNIP,Turnip,蕪菁
+ITEM_WHEAT,Wheat,小麥
+ITEM_PUMPKIN,Pumpkin,南瓜
+ITEM_SEEDS_CARROT,Carrot Seeds,紅蘿蔔種子
+ITEM_SEEDS_TURNIP,Turnip Seeds,蕪菁種子
+ITEM_SEEDS_WHEAT,Wheat Seeds,小麥種子
+ITEM_SEEDS_PUMPKIN,Pumpkin Seeds,南瓜種子
+ITEM_HAY,Hay,乾草
+ITEM_FEED_IMPROVED,Grandma's Special Feed,外婆的改良飼料
+ANIMAL_CHICKEN,Chicken,雞
+ANIMAL_PIG,Pig,豬
+ANIMAL_SHEEP,Sheep,羊
+ANIMAL_DOG,Dog,狗
+ANIMAL_COW,Cow,牛
+PROMPT_COLLECT,Collect %s,收取%s
+PROMPT_PET,Pet the %s,摸摸%s
+PROMPT_FEED,Feed the %s,餵%s
+PROMPT_FILL_TROUGH,Pour %s into the trough,把%s倒進食槽
+PROMPT_HARVEST,Harvest %s,收成%s
+PROMPT_TILL,Till the soil,翻土
+PROMPT_WATER,Water,澆水
+PROMPT_PLANT,Plant %s,種下%s
+PROMPT_SHIP,Put products in the shipping bin,把產品放進出貨箱
+PROMPT_SLEEP,Sleep (end the day),睡覺（結束這一天）
+PROMPT_SHOP,Shop,買東西
+TOAST_NOT_ENOUGH_MONEY,Not enough money,錢不夠
+TOAST_BOUGHT,Bought %s ×%d,買了 %s ×%d
+TOAST_NO_ITEM,You have no %s,沒有%s了
+TOAST_GOT,+1 %s,+1 %s
+TOAST_GOT_N,+%s ×%d,+%s ×%d
+TOAST_TROUGH_FULL,The trough is full,食槽滿了
+TOAST_POURED,Poured %s ×%d,倒了 %s ×%d
+TOAST_SHIPPED,Shipped %d items (bin: $%d),放進 %d 個產品（箱內共 $%d）
+LABEL_SHIPPING_BIN,Shipping Bin,出貨箱
+HUD_DAY,Day %d,第 %d 天
+TOOL_HAND,Hand,空手
+TOOL_HOE,Hoe,鋤頭
+TOOL_WATERING_CAN,Watering Can,澆水壺
+INV_TITLE,Backpack,背包
+INV_EMPTY,Empty,空空的
+SHOP_TITLE,Shop,雜貨攤
+SHOP_BUY,Buy %d,買 %d
+REPORT_TITLE,End of Day %d,第 %d 天結算
+REPORT_PASSED_OUT,You passed out at 2 AM. Doctor's bill: $%d,你凌晨 2 點昏倒了，醫藥費 $%d
+REPORT_INCOME,Income: $%d,收入：$%d
+REPORT_GROWN,%d crops grew,%d 格作物長大了
+REPORT_READY,%d crops are ready to harvest,%d 格作物可以收成了
+REPORT_PRODUCED,%s ×%d ready to collect,%s ×%d 可以收了
+REPORT_HUNGRY,Went hungry: %s,沒吃飽：%s

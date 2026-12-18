@@ -1,0 +1,102 @@
+## 動物圈：一塊長方形範圍，裡面的動物在範圍內走動，可以有一個食槽。
+## 動物是這個節點的子節點；存檔時整欄動物一起存，讀檔時重建。
+class_name FarmPen
+extends Node3D
+
+@export var species := "chicken"
+@export var size := Vector2(6, 5)
+@export var start_count := 2
+@export var build_fence := true
+@export var gate_side := 2            ## 0 北 1 東 2 南 3 西
+
+var _counter := 0
+
+func _enter_tree() -> void:
+	add_to_group("farm_pen")
+	add_to_group("farm_saveable")
+
+func _ready() -> void:
+	if build_fence:
+		_build_fence()
+	for i in start_count:
+		add_animal(species)
+
+func animals() -> Array:
+	return get_children().filter(func(c): return c is FarmAnimal)
+
+func hungry_animals() -> Array:
+	return animals().filter(func(a: FarmAnimal): return not a.fed_today and a.species != "dog")
+
+func trough() -> Node:
+	for c in get_children():
+		if c.has_method("fill"):
+			return c
+	return null
+
+## 圈內隨機一點（本地座標）
+func random_point() -> Vector3:
+	var m := 0.6
+	return Vector3(randf_range(-size.x / 2 + m, size.x / 2 - m), 0, randf_range(-size.y / 2 + m, size.y / 2 - m))
+
+func add_animal(sp: String = species, d: Dictionary = {}) -> FarmAnimal:
+	var a := FarmAnimal.new()
+	a.species = sp
+	_counter += 1
+	a.animal_id = "%s/%s_%d" % [name, sp, _counter]
+	a.name = "%s_%d" % [sp.capitalize(), _counter]
+	a.pen = self
+	a.position = random_point()
+	a.rotation.y = randf() * TAU
+	add_child(a)
+	if not d.is_empty():
+		a.load_save_data(d)
+	return a
+
+func _build_fence() -> void:
+	var fence: PackedScene = load(FarmData.FARM + "farm_fence.glb")
+	var post: PackedScene = load(FarmData.FARM + "farm_fence_post.glb")
+	var gate_path := FarmData.FARM + "farm_fence_gate.glb"
+	var gate: PackedScene = load(gate_path) if ResourceLoader.exists(gate_path) else fence
+	var holder := Node3D.new()
+	holder.name = "Fence"
+	add_child(holder)
+	var hx := size.x / 2
+	var hz := size.y / 2
+	# 四條邊：起點、方向、長度
+	var sides := [[Vector3(-hx, 0, -hz), Vector3.RIGHT, size.x], [Vector3(hx, 0, -hz), Vector3.BACK, size.y],
+		[Vector3(hx, 0, hz), Vector3.LEFT, size.x], [Vector3(-hx, 0, hz), Vector3.FORWARD, size.y]]
+	for si in 4:
+		var start: Vector3 = sides[si][0]
+		var dir: Vector3 = sides[si][1]
+		var length: float = sides[si][2]
+		var n := maxi(1, int(round(length / 2.0)))
+		var seg := length / n
+		for i in n:
+			var is_gate := si == gate_side and i == n / 2
+			var f: Node3D = (gate if is_gate else fence).instantiate()
+			f.position = start + dir * (seg * (i + 0.5))
+			f.rotation.y = atan2(-dir.z, dir.x)
+			f.scale.x = seg / 2.0
+			holder.add_child(f)
+		var p: Node3D = post.instantiate()
+		p.position = start
+		holder.add_child(p)
+
+func get_save_data() -> Dictionary:
+	var list := []
+	for a: FarmAnimal in animals():
+		list.append(a.get_save_data())
+	var t := trough()
+	return {animals = list, counter = _counter, trough = t.get_save_data() if t else {}}
+
+func load_save_data(d: Dictionary) -> void:
+	for a in animals():
+		remove_child(a)
+		a.queue_free()
+	_counter = int(d.get("counter", 0))
+	for ad in d.get("animals", []):
+		add_animal(ad.get("species", species), ad)
+	_counter = int(d.get("counter", _counter))
+	var t := trough()
+	if t and d.has("trough"):
+		t.load_save_data(d.trough)

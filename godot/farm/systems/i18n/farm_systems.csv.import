@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://db0i32e1gqslm"
+
+[deps]
+
+files=["res://farm/systems/i18n/farm_systems.en.translation", "res://farm/systems/i18n/farm_systems.zh_TW.translation"]
+
+source_file="res://farm/systems/i18n/farm_systems.csv"
+dest_files=["res://farm/systems/i18n/farm_systems.en.translation", "res://farm/systems/i18n/farm_systems.zh_TW.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

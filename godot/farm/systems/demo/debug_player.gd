@@ -1,0 +1,121 @@
+## 測試用的簡單主角（只在 demo 場景用，正式主角在 player/ 那條線）。
+## WASD 移動、滑鼠右鍵拖曳轉鏡頭、E 互動、左鍵用工具、1~5 換工具、Q 換種子、Tab 背包。
+extends CharacterBody3D
+
+var tools: Array = ["hand", "hoe", "watering_can", "seeds:carrot", "feed:hay"]
+var slot := 0
+var held_tool := "hand"
+var yaw := 0.0
+var cam: Camera3D
+var hud: FarmHUD
+var target: Node3D
+
+func _ready() -> void:
+	add_to_group("player")
+	var col := CollisionShape3D.new()
+	var cs := CapsuleShape3D.new()
+	cs.radius = 0.3
+	cs.height = 1.2
+	col.shape = cs
+	col.position.y = 0.6
+	add_child(col)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.75, 0.95)
+	var body := MeshInstance3D.new()
+	var bm := CapsuleMesh.new()
+	bm.radius = 0.28
+	bm.height = 0.8
+	body.mesh = bm
+	body.material_override = mat
+	body.position.y = 0.4
+	add_child(body)
+	var head := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.32
+	hm.height = 0.64
+	head.mesh = hm
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(1.0, 0.86, 0.76)
+	head.material_override = skin
+	head.position.y = 1.05
+	add_child(head)
+	cam = Camera3D.new()
+	cam.fov = 55
+	add_child(cam)
+	_place_cam()
+	hud = get_tree().get_first_node_in_group("farm_hud")
+	_select(0)
+
+func _place_cam() -> void:
+	cam.position = Vector3(sin(yaw) * 5.5, 3.6, cos(yaw) * 5.5)
+	cam.look_at(global_position + Vector3(0, 0.8, 0) if is_inside_tree() else Vector3.ZERO)
+
+func _select(i: int) -> void:
+	slot = clampi(i, 0, tools.size() - 1)
+	held_tool = tools[slot]
+	if hud:
+		hud.set_hotbar(tools, slot)
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode >= KEY_1 and e.keycode <= KEY_5:
+			_select(e.keycode - KEY_1)
+		elif e.keycode == KEY_Q:
+			_cycle_seed()
+		elif e.keycode == KEY_E and target:
+			target.interact(self)
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and target:
+		target.use_tool(held_tool, self)
+	elif e is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		yaw -= e.relative.x * 0.01
+
+func _cycle_seed() -> void:
+	var st := FarmState.find(self)
+	var seeds := FarmData.ITEMS.keys().filter(func(k): return k.begins_with("seeds:"))
+	var cur := seeds.find(tools[3])
+	for i in seeds.size():
+		var k: String = seeds[(cur + 1 + i) % seeds.size()]
+		if st.inventory.count(k) > 0:
+			tools[3] = k
+			break
+	_select(slot)
+
+func _physics_process(delta: float) -> void:
+	var inp := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if Input.is_key_pressed(KEY_A): inp.x -= 1
+	if Input.is_key_pressed(KEY_D): inp.x += 1
+	if Input.is_key_pressed(KEY_W): inp.y -= 1
+	if Input.is_key_pressed(KEY_S): inp.y += 1
+	inp = inp.limit_length(1.0)
+	var dir := Vector3(inp.x, 0, inp.y).rotated(Vector3.UP, yaw)
+	var spd := 6.0 if Input.is_key_pressed(KEY_SHIFT) else 3.5
+	velocity = dir * spd + Vector3.DOWN * 2.0
+	move_and_slide()
+	if dir.length() > 0.1:
+		rotation.y = 0
+	_place_cam()
+	_find_target()
+	if hud:
+		hud.set_hotbar(tools, slot)
+
+## 找面前 2.2 公尺內、現在有事可做的東西
+func _find_target() -> void:
+	target = null
+	var best := 2.2
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	for n: Node3D in get_tree().get_nodes_in_group("farm_interactable"):
+		var d := n.global_position - global_position
+		d.y = 0
+		var dist := d.length()
+		if dist < best and (dist < 0.8 or d.normalized().dot(fwd) > 0.2):
+			if n.get_interact_prompt(self) != "" or n.get_tool_prompt(held_tool, self) != "":
+				best = dist
+				target = n
+	if hud:
+		var parts := PackedStringArray()
+		if target:
+			var a: String = target.get_interact_prompt(self)
+			var b: String = target.get_tool_prompt(held_tool, self)
+			if a != "": parts.append("[E] " + a)
+			if b != "": parts.append("[LMB] " + b)
+		hud.set_prompt("    ".join(parts))
