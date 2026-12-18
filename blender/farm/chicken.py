@@ -63,5 +63,9 @@ anims = {
         legs[1][0]: lambda t: dict(rot=(-0.55 * sin(t), 0, 0)),
     }),
 }
+import corrupt
+anims = corrupt.apply(corrupt.level(), dict(head=head, eyes=[(0.17, -0.31, 0.32), (-0.17, -0.31, 0.32)], eye_r=0.06,
+                      third=(0, -0.33, 0.47), mouth=(0, -0.35, 0.13), mouth_w=0.12, body=body,
+                      body_c=(0, 0.05, 0.22), body_r=(0.46, 0.5, 0.42), s=0.8), anims)
 bake(anims)
 export(sys.argv[-1])

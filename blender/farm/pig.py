@@ -37,5 +37,10 @@ for i in range(14):
     blob(f'尾巴{i}', PK, (rr * math.cos(a), 0.03 + i * 0.006, 0.05 + rr * math.sin(a)), (0.03,) * 3, tail, seg=10)
 
 legs = legs4(root, PK, HOOF, 0.25, -0.22, 0.32, 0.45, 0.11)
-bake(quad_anims(body, head, tail, legs, ears, tail_axis=1, swing=0.55, step=0.04))
+import corrupt
+an = quad_anims(body, head, tail, legs, ears, tail_axis=1, swing=0.55, step=0.04)
+an = corrupt.apply(corrupt.level(), dict(head=head, eyes=[(0.2, -0.49, 0.33), (-0.2, -0.49, 0.33)], eye_r=0.065,
+                   third=(0, -0.45, 0.52), mouth=(0, -0.47, -0.07), mouth_w=0.13, body=body,
+                   body_c=(0, 0.05, 0), body_r=(0.5, 0.6, 0.44), s=1.0), an)
+bake(an)
 export(sys.argv[-1])

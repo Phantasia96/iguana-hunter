@@ -24,7 +24,8 @@ sun=bpy.data.objects.new('sun',bpy.data.lights.new('sun','SUN')); sun.data.energ
 cam=bpy.data.objects.new('cam',bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera=cam
 cam.data.lens=50
 for i,y in enumerate(yaws):
-    r=size*1.9; a=math.radians(y)
+    import os
+    r=size*float(os.environ.get('DIST','1.9')); a=math.radians(y)
     # glTF +Z forward -> blender -Y ; view from front-ish
     cam.location=ctr+mathutils.Vector((r*math.sin(a),-r*math.cos(a),size*0.6))
     d=ctr-cam.location; cam.rotation_euler=d.to_track_quat('-Z','Y').to_euler()

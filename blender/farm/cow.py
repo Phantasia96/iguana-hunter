@@ -25,6 +25,8 @@ J = {
 
 def classify(c, s):
     x, y, z = c
+    if max(s) <= 0.055 and y < -0.83 and 1.55 < z < 1.68:
+        return 'Hi'  # eye highlights
     if z < 0.56 and abs(x) >= 0.12 and s.z < 0.6:
         return ('Leg1' if x > 0 else 'Leg2') if y < 0.3 else ('Leg3' if x > 0 else 'Leg4')
     if y > 0.78 and s.x < 0.15:
@@ -76,7 +78,9 @@ for n in piv:
     o = cow.copy(); o.data = me.copy(); o.name = o.data.name = n + '_mesh'
     bpy.context.scene.collection.objects.link(o)
     b = bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table()
-    kill = [v for v in b.verts if group[v.index] != n]
+    import corrupt
+    keep = {n, 'Hi'} if n == 'Head' and corrupt.level() == 0 else {n}
+    kill = [v for v in b.verts if group[v.index] not in keep]
     counts[n] = len(b.verts) - len(kill)
     bmesh.ops.delete(b, geom=kill, context='VERTS')
     b.to_mesh(o.data); b.free()
@@ -92,5 +96,9 @@ an = quad_anims(piv['Body'], piv['Head'], piv['Tail'], legs,
 # the tail hangs down, so wag it sideways around the forward axis
 an['idle'][1][piv['Tail']] = lambda t: dict(rot=(0, 0.3 * sin(t, 2), 0))
 an['walk'][1][piv['Tail']] = lambda t: dict(rot=(0.1 * sin(t, 2), 0.35 * sin(t, 2), 0))
+import corrupt
+an = corrupt.apply(corrupt.level(), dict(head=piv['Head'], eyes=[(0.25, -0.5, 0.6), (-0.25, -0.5, 0.6)], eye_r=0.08,
+                   third=(0, -0.5, 0.86), mouth=(0, -0.69, 0.14), mouth_w=0.16, body=piv['Body'],
+                   body_c=(0, 0.02, 0.3), body_r=(0.37, 0.5, 0.31), s=1.1), an)
 bake(an)
 export(out)

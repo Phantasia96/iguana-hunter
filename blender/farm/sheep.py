@@ -52,5 +52,10 @@ tail = pivot('Tail', (0, 0.62, 0.12), body)
 blob('尾巴', WOOL, (0, 0.04, 0), (0.12, 0.1, 0.12), tail, seg=14)
 
 legs = legs4(root, FACE, HOOF, 0.23, -0.22, 0.32, 0.5, 0.085, hoof_h=0.06)
-bake(quad_anims(body, head, tail, legs, ears, tail_axis=1, swing=0.5, step=0.04))
+import corrupt
+an = quad_anims(body, head, tail, legs, ears, tail_axis=1, swing=0.5, step=0.04)
+an = corrupt.apply(corrupt.level(), dict(head=head, eyes=[(0.14, -0.37, 0.16), (-0.14, -0.37, 0.16)], eye_r=0.06,
+                   third=(0, -0.375, 0.27), mouth=(0, -0.41, -0.1), mouth_w=0.1, body=body,
+                   body_c=(0, 0.05, 0.02), body_r=(0.62, 0.7, 0.56), s=1.0), an)
+bake(an)
 export(sys.argv[-1])
