@@ -62,9 +62,23 @@ func _physics_process(delta: float) -> void:
 	if _knock.length() > 0.05 and player:
 		player.move_and_collide(_knock * delta)
 		_knock = _knock.move_toward(Vector3.ZERO, 30.0 * delta)
+	_blink()
+
+var _blink_hidden := false
+
+# 無敵時讓模型閃爍。第一人稱時不碰模型（那時模型由主角自己決定顯示與否）。
+func _blink() -> void:
 	var model := player.get_node_or_null("Model") as Node3D if player else null
-	if model:
-		model.visible = _invuln <= 0.0 or int(_invuln * 12.0) % 2 == 0
+	if model == null:
+		return
+	var fp: bool = player.has_method("is_first_person") and player.is_first_person()
+	var hide := _invuln > 0.0 and not fp and int(_invuln * 12.0) % 2 == 1
+	if hide and not _blink_hidden:
+		model.visible = false
+		_blink_hidden = true
+	elif not hide and _blink_hidden:
+		model.visible = true
+		_blink_hidden = false
 
 ## 找到某個節點身上的 PlayerCombat（沒有就回 null）。
 static func of(node: Node) -> PlayerCombat:
