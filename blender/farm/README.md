@@ -37,6 +37,8 @@ CORR=3 blender -b -P blender/farm/pig.py -- godot/assets/farm/farm_pig_c3.glb
 
 `grandma.py` 是Q版外婆（`idle`、`walk`）。
 
+`player.py` 是主角：中性 Q 版，四種髮型（`Hair_Short`、`Hair_Bob`、`Hair_Ponytail`、`Hair_Buns`），材質 `Hair`／`Shirt`／`Overalls`／`Shoes` 在遊戲裡換色，動畫 `idle`、`walk`、`run`、`interact`、`use_tool`。說明見 `godot/player/README.md`。
+
 `boss.py` 是最終 Boss「母體」，也就是被自己的改良配方吞掉的外婆：頭頂長出戴著紅色鏡片眼鏡的外婆頭，兩側伸出穿著洋裝袖子的手臂，身上融合了所有動物的特徵（牛斑、羊毛、雞冠、豬耳、牛角），有 `idle`（呼吸、眼睛亂轉、觸根蠕動）和 `attack`（往前撲、嘴巴張大）兩段動畫。
 
 `boss_dark.py` 是黑暗版母體：下垂不對稱、有肉褶和血管的濕亮肉團，外婆披頭散髮、眼鏡裂開發光、張大嘴露出兩根劍牙（`horror.py`），六隻長手臂末端是黑色長爪，整體是動物的 5–6 倍大。`cellar_scene.py` 會把它放進地窖用底光算一張預覽。
