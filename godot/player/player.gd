@@ -66,9 +66,21 @@ func select_slot(i: int) -> void:
 	if i < 0 or i >= tools.size():
 		return
 	slot = i
-	if held_tool != tools[i]:
-		held_tool = tools[i]
+	held_tool = tools[i]
+	_show_tool_model(held_tool)
 	held_tool_changed.emit(held_tool)
+
+
+## Shows res://assets/farm/farm_tool_<id>.glb in the right hand if that file exists
+## ("watering_can" -> farm_tool_watering_can.glb, "seeds:carrot" -> farm_tool_seeds.glb).
+func _show_tool_model(tool_id: String) -> void:
+	if tool_socket == null:
+		return
+	for c in tool_socket.get_children():
+		c.queue_free()
+	var path := "res://assets/farm/farm_tool_%s.glb" % tool_id.get_slice(":", 0)
+	if tool_id != "hand" and ResourceLoader.exists(path):
+		tool_socket.add_child(load(path).instantiate())
 
 
 ## Turn off movement and buttons (menus, dialogue, cutscenes). The camera keeps working.
