@@ -59,6 +59,8 @@ func use_tool(tool_id: String, player) -> bool:   # 按左鍵（可省略）
 `hair_color`、`shirt_color`、`overalls_color`、`shoes_color`。在編輯器的屬性面板直接改就看得到。
 `to_dict()` / `from_dict()` 給存檔用。
 
+目前有的手持模型：鋤頭、澆水壺、種子、飼料、乾草叉、淨化噴霧槍、電擊棒（`assets/farm/farm_tool_*.glb`），切到對應工具就會拿在右手。
+
 工具名稱的翻譯鍵：`"seeds:carrot"` → `TOOL_SEEDS_CARROT`，新工具請在 `i18n/player.csv` 加一行。
 
 ## 模型

@@ -80,7 +80,12 @@ func _show_tool_model(tool_id: String) -> void:
 		c.queue_free()
 	var path := "res://assets/farm/farm_tool_%s.glb" % tool_id.get_slice(":", 0)
 	if tool_id != "hand" and ResourceLoader.exists(path):
-		tool_socket.add_child(load(path).instantiate())
+		var m: Node3D = load(path).instantiate()
+		tool_socket.add_child(m)
+		var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap and ap.has_animation("idle"):
+			ap.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
+			ap.play("idle")
 
 
 ## Turn off movement and buttons (menus, dialogue, cutscenes). The camera keeps working.

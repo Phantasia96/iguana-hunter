@@ -70,6 +70,13 @@ func _ready() -> void:
 		look.overalls_color = Color(styles[i][2])
 		await wait(0.7)
 		await shot("p7_look_%d" % i)
+	pl.camera_rig.yaw = PI + 0.9
+	pl.camera_rig.distance = 3.2
+	for t in ["hoe", "watering_can", "seeds", "feed", "pitchfork", "spray_gun", "shock_baton"]:
+		pl.set_tools([t] as Array[String])
+		await wait(0.4)
+		await shot("p9_tool_" + t)
+	pl.set_tools(["hand", "hoe", "watering_can", "seeds:carrot", "feed:hay"] as Array[String])
 	TranslationServer.set_locale("en")
 	pl.camera_rig.yaw = 0.6
 	pl.camera_rig.pitch = -0.35

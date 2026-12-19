@@ -12,3 +12,8 @@ DEMO_PICK_UP,Pick up,撿起來
 DEMO_OPEN,Open,打開
 DEMO_CLOSE,Close,關上
 DEMO_HELP,WASD move · Shift run · Space jump · Mouse look · E interact · Left click use tool · 1–5 tools · Esc free mouse · F1 language,WASD 移動 · Shift 跑 · 空白鍵 跳 · 滑鼠 轉鏡頭 · E 互動 · 左鍵 用工具 · 1–5 換工具 · Esc 放開滑鼠 · F1 切換語言
+TOOL_SEEDS,Seeds,種子
+TOOL_FEED,Feed,飼料
+TOOL_PITCHFORK,Pitchfork,乾草叉
+TOOL_SPRAY_GUN,Purifying Sprayer,淨化噴霧槍
+TOOL_SHOCK_BATON,Enhanced Shock Baton,改良電擊棒
