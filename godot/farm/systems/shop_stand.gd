@@ -14,6 +14,7 @@ func _ready() -> void:
 		var s: Node3D = (load(sign_path) as PackedScene).instantiate()
 		s.scale = Vector3.ONE * 1.4
 		add_child(s)
+	FarmMesh.add_solid(self, 0.7)
 
 func get_interact_prompt(_player = null) -> String:
 	return tr("PROMPT_SHOP")

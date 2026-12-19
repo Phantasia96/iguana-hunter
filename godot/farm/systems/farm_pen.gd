@@ -78,9 +78,24 @@ func _build_fence() -> void:
 			f.rotation.y = atan2(-dir.z, dir.x)
 			f.scale.x = seg / 2.0
 			holder.add_child(f)
+			if not is_gate:
+				_fence_wall(holder, start + dir * (seg * (i + 0.5)), dir, seg)
 		var p: Node3D = post.instantiate()
 		p.position = start
 		holder.add_child(p)
+
+## 一段圍欄的碰撞牆（柵門那段不加，才走得進去）
+func _fence_wall(holder: Node3D, center: Vector3, dir: Vector3, length: float) -> void:
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(length + 0.1, 1.2, 0.25)
+	col.shape = bs
+	col.position.y = 0.6
+	body.add_child(col)
+	body.position = center
+	body.rotation.y = atan2(-dir.z, dir.x)
+	holder.add_child(body)
 
 func get_save_data() -> Dictionary:
 	var list := []

@@ -20,6 +20,7 @@ func _ready() -> void:
 	var crate: Node3D = (load(FarmData.FARM + "farm_crate.glb") as PackedScene).instantiate()
 	crate.scale = Vector3.ONE * 1.3
 	add_child(crate)
+	FarmMesh.add_solid(self, 0.95)
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 56

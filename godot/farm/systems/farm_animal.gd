@@ -44,6 +44,9 @@ func _ready() -> void:
 		animal_id = "%s_%d" % [species, randi() % 1000000]
 	_load_model()
 	_make_bubble()
+	if species != "":
+		var body := FarmMesh.add_solid(self, 0.7)
+		body.collision_layer = 1
 	_target = position
 	_wait = randf() * 2.0
 

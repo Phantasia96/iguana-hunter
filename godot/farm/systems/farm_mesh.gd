@@ -53,3 +53,37 @@ static func soft_tile(w: float, h: float, d: float) -> Mesh:
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return am
+
+## 算出 node 底下所有模型在 node 本地座標的外框（node 要已經在場景樹裡）
+static func local_aabb(node: Node3D) -> AABB:
+	var inv := node.global_transform.affine_inverse()
+	var out := AABB()
+	var first := true
+	for m: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var b := (inv * m.global_transform) * m.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
+
+## 讓模型變成「實體」：加一個碰撞盒（主角走不過去）。
+## shrink 讓碰撞比外觀小一點，走起來比較不會卡。
+## trunk > 0 時只做一根柱子（樹幹），樹冠不擋人。
+static func add_solid(node: Node3D, shrink := 0.85, trunk := 0.0) -> StaticBody3D:
+	var box := local_aabb(node)
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	var col := CollisionShape3D.new()
+	if trunk > 0.0:
+		var cyl := CylinderShape3D.new()
+		cyl.radius = trunk
+		cyl.height = maxf(box.size.y, 1.0)
+		col.shape = cyl
+		col.position = Vector3(box.get_center().x, box.position.y + cyl.height / 2, box.get_center().z)
+	else:
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(box.size.x * shrink, maxf(box.size.y, 0.5), box.size.z * shrink)
+		col.shape = bs
+		col.position = box.get_center()
+	body.add_child(col)
+	node.add_child(body)
+	return body

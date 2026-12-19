@@ -13,6 +13,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	_build()
 	_refresh()
+	FarmMesh.add_solid(self, 0.95)
 
 func pen() -> FarmPen:
 	return get_parent() as FarmPen

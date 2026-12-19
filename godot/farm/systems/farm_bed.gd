@@ -16,6 +16,7 @@ func _ready() -> void:
 		b.material_override = m
 		b.position.y = 0.22
 		add_child(b)
+	FarmMesh.add_solid(self, 0.95)
 
 func get_interact_prompt(_player = null) -> String:
 	return tr("PROMPT_SLEEP")

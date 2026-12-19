@@ -68,6 +68,25 @@ func run() -> void:
 	await shot("00b_watering_can_swing")
 	pl._select(0)
 
+	# --- 碰撞：往穀倉走會被擋住、往雞舍圍欄走會被擋住 ---
+	pl.yaw = 0.0
+	pl.position = Vector3(-3, 0, -8)
+	Input.action_press("ui_up")
+	await wait(2.0)
+	Input.action_release("ui_up")
+	check(pl.position.z > -11.5, "撞到穀倉停下（z=%.1f）" % pl.position.z)
+	pl.position = Vector3(4.5, 0, 0)
+	Input.action_press("ui_up")
+	await wait(1.5)
+	Input.action_release("ui_up")
+	check(pl.position.z > -2.3, "撞到雞舍圍欄停下（z=%.1f）" % pl.position.z)
+	pl.position = Vector3(2, 0, 0)
+	Input.action_press("ui_up")
+	await wait(1.2)
+	Input.action_release("ui_up")
+	check(pl.position.z < -2.5, "從柵門走得進雞舍（z=%.1f）" % pl.position.z)
+	pl.position = Vector3(0, 0, 3)
+
 	# --- 種田 ---
 	var plots: Array = demo.field.plots()
 	var p0: CropPlot = plots[0]

@@ -45,7 +45,7 @@ func _ready() -> void:
 		t.set_script(load("res://farm/systems/tests/farm_autotest.gd"))
 		add_child(t)
 
-func _model(path: String, pos: Vector3, rot_deg := 0.0, s := 1.0) -> Node3D:
+func _model(path: String, pos: Vector3, rot_deg := 0.0, s := 1.0, solid := true, trunk := 0.0) -> Node3D:
 	if not ResourceLoader.exists(path):
 		return null
 	var n: Node3D = (load(path) as PackedScene).instantiate()
@@ -53,6 +53,8 @@ func _model(path: String, pos: Vector3, rot_deg := 0.0, s := 1.0) -> Node3D:
 	n.rotation_degrees.y = rot_deg
 	n.scale = Vector3.ONE * s
 	add_child(n)
+	if solid:
+		FarmMesh.add_solid(n, 0.85, trunk)
 	return n
 
 func _build_world() -> void:
@@ -96,12 +98,12 @@ func _build_world() -> void:
 	_model(P + "farm_silo.glb", Vector3(3.5, 0, -14), 0, 1.0)
 	_model(P + "farm_windmill.glb", Vector3(-15, 0, -12), 30, 1.0)
 	for p in [Vector3(-16, 0, 2), Vector3(-14, 0, 9), Vector3(16, 0, -10), Vector3(18, 0, 6), Vector3(12, 0, 12), Vector3(-9, 0, 13)]:
-		_model(P + "farm_tree.glb", p, randf() * 360, randf_range(0.9, 1.3))
+		_model(P + "farm_tree.glb", p, randf() * 360, randf_range(0.9, 1.3), true, 0.35)
 	for i in 40:
 		var p := Vector3(randf_range(-20, 20), 0, randf_range(-12, 14))
 		if absf(p.x) < 14 and p.z > -9 and p.z < 9:
 			continue
-		_model(P + ("farm_daisy.glb" if i % 3 == 0 else "farm_grass.glb"), p, randf() * 360, randf_range(0.8, 1.2))
+		_model(P + ("farm_daisy.glb" if i % 3 == 0 else "farm_grass.glb"), p, randf() * 360, randf_range(0.8, 1.2), false)
 	_model(P + "farm_haystack.glb", Vector3(5, 0, -10), 20, 1.0)
 	_model(P + "farm_haybale.glb", Vector3(-6.5, 0, -9), 10, 1.0)
 
