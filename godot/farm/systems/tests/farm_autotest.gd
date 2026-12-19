@@ -53,6 +53,21 @@ func run() -> void:
 	await wait(0.5)
 	await shot("01_overview_morning")
 
+	# --- 主角拿鋤頭站在田邊：看得到田格、手上的工具、目標光圈 ---
+	var pl = demo.player
+	pl.position = Vector3(-6.0, 0, 2.7)
+	pl.yaw = 0.35
+	pl._select(1)
+	pl.cam.make_current()
+	await wait(0.6)
+	check(pl.target is CropPlot, "鋤頭對準田格")
+	await shot("00_hoe_at_field")
+	pl._select(2)
+	pl._do_swing()
+	await wait(0.15)
+	await shot("00b_watering_can_swing")
+	pl._select(0)
+
 	# --- 種田 ---
 	var plots: Array = demo.field.plots()
 	var p0: CropPlot = plots[0]

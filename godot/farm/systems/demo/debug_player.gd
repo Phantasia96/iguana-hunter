@@ -9,6 +9,10 @@ var yaw := 0.0
 var cam: Camera3D
 var hud: FarmHUD
 var target: Node3D
+var hand: Node3D            ## 右手，工具掛在這裡
+var tool_model: Node3D
+var ring: MeshInstance3D    ## 面前目標腳下的光圈
+var _swing := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -39,6 +43,33 @@ func _ready() -> void:
 	head.material_override = skin
 	head.position.y = 1.05
 	add_child(head)
+	# 兩隻小手
+	for side in [-1, 1]:
+		var h := MeshInstance3D.new()
+		var hs := SphereMesh.new()
+		hs.radius = 0.11
+		hs.height = 0.22
+		h.mesh = hs
+		h.material_override = skin
+		h.position = Vector3(0.36 * side, 0.45, -0.08)
+		add_child(h)
+		if side == 1:
+			hand = h
+	ring = MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.42
+	tm.outer_radius = 0.6
+	ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(1, 0.85, 0.3, 0.95)
+	rm.emission_enabled = true
+	rm.emission = Color(1, 0.9, 0.5)
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rm
+	ring.top_level = true
+	ring.scale = Vector3(1, 0.15, 1)
+	add_child(ring)
 	cam = Camera3D.new()
 	cam.fov = 55
 	add_child(cam)
@@ -55,6 +86,58 @@ func _select(i: int) -> void:
 	held_tool = tools[slot]
 	if hud:
 		hud.set_hotbar(tools, slot)
+	_show_tool()
+
+func _mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.9
+	return m
+
+func _part(parent: Node3D, mesh: Mesh, c: Color, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = _mat(c)
+	m.position = pos
+	m.rotation_degrees = rot
+	parent.add_child(m)
+	return m
+
+## 手上的工具（簡單的 Q 版形狀，正式版用主角線的模型）
+func _show_tool() -> void:
+	if tool_model:
+		tool_model.queue_free()
+		tool_model = null
+	if not hand:
+		return
+	var t := Node3D.new()
+	var wood := Color(0.72, 0.5, 0.32)
+	if held_tool == "hoe":
+		var stick := CylinderMesh.new()
+		stick.top_radius = 0.035; stick.bottom_radius = 0.035; stick.height = 0.9
+		_part(t, stick, wood, Vector3(0, 0.3, 0))
+		_part(t, FarmMesh.rounded_box(Vector3(0.28, 0.06, 0.14)), Color(0.75, 0.78, 0.82), Vector3(0, 0.72, -0.1), Vector3(0, 90, 0))
+	elif held_tool == "watering_can":
+		var body := CylinderMesh.new()
+		body.top_radius = 0.13; body.bottom_radius = 0.15; body.height = 0.24
+		_part(t, body, Color(0.55, 0.75, 0.9), Vector3(0, 0, -0.1))
+		var spout := CylinderMesh.new()
+		spout.top_radius = 0.03; spout.bottom_radius = 0.04; spout.height = 0.26
+		_part(t, spout, Color(0.5, 0.7, 0.88), Vector3(0, 0.06, -0.3), Vector3(-55, 0, 0))
+	elif held_tool.begins_with("seeds:"):
+		var bag := SphereMesh.new()
+		bag.radius = 0.13; bag.height = 0.3
+		_part(t, bag, FarmData.item(held_tool).get("color", Color.WHITE), Vector3(0, 0.05, -0.05))
+	elif held_tool.begins_with("feed:"):
+		_part(t, FarmMesh.rounded_box(Vector3(0.32, 0.18, 0.2)), FarmData.item(held_tool).get("color", Color.WHITE), Vector3(0, 0.05, -0.08))
+	else:
+		t.free()
+		return
+	hand.add_child(t)
+	tool_model = t
+
+func _do_swing() -> void:
+	_swing = 0.35
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -64,8 +147,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			_cycle_seed()
 		elif e.keycode == KEY_E and target:
 			target.interact(self)
-	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and target:
-		target.use_tool(held_tool, self)
+			_do_swing()
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		_do_swing()
+		if target:
+			target.use_tool(held_tool, self)
 	elif e is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		yaw -= e.relative.x * 0.01
 
@@ -95,6 +181,10 @@ func _physics_process(delta: float) -> void:
 		rotation.y = 0
 	_place_cam()
 	_find_target()
+	# 揮動工具
+	_swing = maxf(_swing - delta, 0.0)
+	if hand:
+		hand.rotation.x = -sin(_swing / 0.35 * PI) * 1.4
 	if hud:
 		hud.set_hotbar(tools, slot)
 
@@ -116,6 +206,12 @@ func _find_target() -> void:
 		if target:
 			var a: String = target.get_interact_prompt(self)
 			var b: String = target.get_tool_prompt(held_tool, self)
-			if a != "": parts.append("[E] " + a)
-			if b != "": parts.append("[LMB] " + b)
+			if a != "": parts.append(tr("PROMPT_KEY_E") % a)
+			if b != "": parts.append(tr("PROMPT_KEY_LMB") % b)
 		hud.set_prompt("    ".join(parts))
+	ring.visible = target != null
+	if target:
+		ring.global_position = Vector3(target.global_position.x, 0.04, target.global_position.z)
+		var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.006) * 0.08
+		var r := 0.75 if target is CropPlot else 1.2
+		ring.scale = Vector3(r * pulse, 0.15, r * pulse)

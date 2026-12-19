@@ -54,6 +54,39 @@ func _ready() -> void:
 		clock.name = "Clock"
 		add_child(clock)
 	clock.pass_out.connect(func(): sleep(true))
+	get_tree().node_added.connect(_on_node_added)
+	for p in get_tree().get_nodes_in_group("player"):
+		_hook_player(p)
+
+# ---------- 主角左鍵沒有對準東西時，用腳前的地點找目標 ----------
+
+func _on_node_added(n: Node) -> void:
+	if n.has_signal("tool_used"):
+		_hook_player.call_deferred(n)
+
+func _hook_player(p: Node) -> void:
+	if p.has_signal("tool_used") and not p.tool_used.is_connected(_on_player_tool_used):
+		p.tool_used.connect(_on_player_tool_used.bind(p))
+
+func _on_player_tool_used(tool_id: String, target: Node3D, ground_point: Vector3, player: Node) -> void:
+	if target != null:
+		return
+	var t := find_tool_target(tool_id, ground_point, player)
+	if t:
+		t.use_tool(tool_id, player)
+
+## 離 point 最近、現在可以用這個工具的東西（1.3 公尺內）
+func find_tool_target(tool_id: String, point: Vector3, player = null, radius := 1.3) -> Node3D:
+	var best: Node3D = null
+	var best_d := radius
+	for n: Node3D in get_tree().get_nodes_in_group("farm_interactable"):
+		if not n.has_method("get_tool_prompt"):
+			continue
+		var d := Vector2(n.global_position.x - point.x, n.global_position.z - point.z).length()
+		if d < best_d and n.get_tool_prompt(tool_id, player) != "":
+			best = n
+			best_d = d
+	return best
 
 # ---------- 錢 ----------
 

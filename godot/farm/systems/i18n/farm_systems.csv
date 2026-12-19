@@ -56,3 +56,5 @@ REPORT_GROWN,%d crops grew,%d 格作物長大了
 REPORT_READY,%d crops are ready to harvest,%d 格作物可以收成了
 REPORT_PRODUCED,%s ×%d ready to collect,%s ×%d 可以收了
 REPORT_HUNGRY,Went hungry: %s,沒吃飽：%s
+PROMPT_KEY_E,[E] %s,[E] %s
+PROMPT_KEY_LMB,[Left click] %s,[左鍵] %s

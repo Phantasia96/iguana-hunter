@@ -17,6 +17,8 @@ var _plant_path := ""
 static var _wet_mat: StandardMaterial3D
 static var _dry_mat: StandardMaterial3D
 static var _mesh: Mesh
+static var _grass_mat: StandardMaterial3D
+var _grass: MeshInstance3D
 
 static func _soil_mesh() -> Mesh:
 	if not _mesh:
@@ -124,6 +126,17 @@ func grow(report: Dictionary, auto_water := false) -> void:
 func refresh() -> void:
 	if not is_inside_tree():
 		return
+	if not _grass:
+		# 還沒翻土的田：淡淡的格子，讓玩家知道這裡可以種
+		if not _grass_mat:
+			_grass_mat = StandardMaterial3D.new()
+			_grass_mat.albedo_color = Color(0.47, 0.66, 0.36)
+			_grass_mat.roughness = 1.0
+		_grass = MeshInstance3D.new()
+		_grass.mesh = FarmMesh.soft_tile(0.92, 0.05, 0.92)
+		_grass.material_override = _grass_mat
+		add_child(_grass)
+	_grass.visible = state == GRASS
 	if state == GRASS:
 		if _soil:
 			_soil.visible = false

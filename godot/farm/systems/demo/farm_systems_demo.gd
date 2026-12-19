@@ -28,8 +28,12 @@ func _ready() -> void:
 	sky.env_path = sky.get_path_to($Env)
 	sky._ready()
 	_build_farm()
-	player = CharacterBody3D.new()
-	player.set_script(load("res://farm/systems/demo/debug_player.gd"))
+	# 有正式主角（player/ 那條線合併後）就用正式的，沒有就用測試小人
+	if ResourceLoader.exists("res://player/player.tscn") and not "--farmtest" in OS.get_cmdline_user_args():
+		player = (load("res://player/player.tscn") as PackedScene).instantiate()
+	else:
+		player = CharacterBody3D.new()
+		player.set_script(load("res://farm/systems/demo/debug_player.gd"))
 	player.name = "Player"
 	player.position = Vector3(0, 0, 3)
 	add_child(player)
