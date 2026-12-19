@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bi6q22bjkhbtp"
+
+[deps]
+
+files=["res://combat/i18n/combat.en.translation", "res://combat/i18n/combat.zh_TW.translation"]
+
+source_file="res://combat/i18n/combat.csv"
+dest_files=["res://combat/i18n/combat.en.translation", "res://combat/i18n/combat.zh_TW.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

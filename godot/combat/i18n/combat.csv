@@ -1,0 +1,28 @@
+keys,en,zh_TW
+COMBAT_HP,HP,體力
+COMBAT_DAY,Day,白天
+COMBAT_NIGHT,Night,夜晚
+COMBAT_PURIFIERS,Purifier: %d,淨化劑：%d
+COMBAT_PROMPT_DOWNED,[Left click] Finish it    [Hold E] Purify,[左鍵] 擊倒    [按住 E] 淨化
+COMBAT_PROMPT_NO_PURIFIER,[Left click] Finish it    (No purifier),[左鍵] 擊倒    （沒有淨化劑）
+COMBAT_PURIFYING,Purifying...,淨化中……
+COMBAT_PURIFIED,%s is back to normal!,%s恢復正常了！
+COMBAT_DEFEATED,%s is gone. Got: %s,%s不見了。得到：%s
+COMBAT_GOT_UP,It got back up!,牠又站起來了！
+COMBAT_PLAYER_DOWN,You fainted... (R to retry),你昏倒了……（按 R 重來）
+COMBAT_ANIMAL_PIG,Piggy,小豬
+COMBAT_ANIMAL_COW,Moo,小牛
+COMBAT_ANIMAL_SHEEP,Lamb,小羊
+COMBAT_ANIMAL_CHICKEN,Chick,小雞
+COMBAT_ITEM_MUTANT_HIDE,Mutant hide,變異皮
+COMBAT_ITEM_MUTANT_WOOL,Mutant wool,變異羊毛
+COMBAT_ITEM_MUTANT_FEATHER,Mutant feather,變異羽毛
+COMBAT_HELP,WASD move · Shift run · Right drag camera · Left click swing hoe · N day/night · R reset · L language,WASD 移動 · Shift 跑 · 右鍵拖曳轉鏡頭 · 左鍵揮鋤頭 · N 日夜 · R 重來 · L 語言
+COMBAT_TITLE,Combat test: hoe vs mutated animal,戰鬥測試：鋤頭對變異動物
+COMBAT_E_PURIFY,Purify,淨化
+COMBAT_NO_PURIFIER,No purifier,沒有淨化劑
+COMBAT_TOOL_ATTACK,Attack,攻擊
+COMBAT_TOOL_FINISH,Finish it,擊倒
+COMBAT_ITEM_PURIFIER,Purifier,淨化劑
+COMBAT_MUTANT_LOOSE,Something is moving in the pens...,圈裡好像有東西在動……
+COMBAT_FAINTED,You were knocked out...,你被撞昏了……

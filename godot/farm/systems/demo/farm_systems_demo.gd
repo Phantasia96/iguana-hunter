@@ -28,6 +28,15 @@ func _ready() -> void:
 	sky.env_path = sky.get_path_to($Env)
 	sky._ready()
 	_build_farm()
+	# 增量與腐化（farm/progression）、戰鬥（combat/）接上農場。
+	# 農場系統自己的自動測試會直接改腐化欄位，所以 --farmtest 時不接。
+	if not "--farmtest" in OS.get_cmdline_user_args():
+		var fb := FarmBridge.new()
+		fb.name = "FarmBridge"
+		add_child(fb)
+		var cb := CombatBridge.new()
+		cb.name = "CombatBridge"
+		add_child(cb)
 	# 有正式主角（player/ 那條線合併後）就用正式的，沒有就用測試小人
 	if ResourceLoader.exists("res://player/player.tscn") and not "--farmtest" in OS.get_cmdline_user_args():
 		player = (load("res://player/player.tscn") as PackedScene).instantiate()
