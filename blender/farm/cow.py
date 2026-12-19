@@ -99,6 +99,6 @@ an['walk'][1][piv['Tail']] = lambda t: dict(rot=(0.1 * sin(t, 2), 0.35 * sin(t, 
 import corrupt
 an = corrupt.apply(corrupt.level(), dict(head=piv['Head'], eyes=[(0.25, -0.5, 0.6), (-0.25, -0.5, 0.6)], eye_r=0.08,
                    third=(0, -0.5, 0.86), mouth=(0, -0.69, 0.14), mouth_w=0.16, body=piv['Body'],
-                   body_c=(0, 0.02, 0.3), body_r=(0.37, 0.5, 0.31), s=1.1), an)
+                   body_c=(0, 0.02, 0.3), body_r=(0.37, 0.5, 0.31), s=1.1, r4=1.7), an)
 bake(an)
 export(out)

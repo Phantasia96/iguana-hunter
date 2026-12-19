@@ -68,3 +68,13 @@ blender -b -P blender/farm/cow.py -- godot/assets/custom/chibi_cow.glb godot/ass
 手持工具 farm_tool_hoe / watering_can / seeds / feed（原點＝手握點，握柄朝上，工具面朝前，比例以主角 1.6 m 為準，
 主角切到工具時會自動載入 res://assets/farm/farm_tool_<id>.glb）、產品（雞蛋、羊毛、松露）、普通飼料、改良飼料、淨化劑、外婆筆記本。
 sheet.py / montage.py：批次輸出預覽圖。
+
+## gear2.py（第二組）
+豬圈、羊圈、牛棚、加工坊（煙囪冒煙 idle）、市集攤位、地窖大鍋（冒泡 idle）、實驗桌、藥罐架、
+牛奶、起司、毛線、撿蛋機（齒輪 idle）、灑水器（旋轉 idle）。
+
+## 第三組
+- corrupt.py 新增腐化第 4 級（CORR=4）：接近黑色、更大的嘴、背上骨刺、垂下的觸手、頭上和身上更多眼睛，多一個 attack 撲咬動畫。
+  `CORR=4 python cow.py chibi_cow.glb farm_cow_c4.glb`，其他動物 `CORR=4 python pig.py farm_pig_c4.glb`。
+- weapons.py：乾草叉、淨化噴霧槍、改良電擊棒（電光 idle），規格同手持工具。
+- grandma_frail.py：淨化後的外婆（散髮、裂掉的眼鏡、披肩、拐杖），動畫 idle / walk / sit（坐姿給結局畫面用）。

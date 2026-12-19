@@ -2,13 +2,14 @@
 #   1 微妙: colour slightly greyed, eyes lose their highlights (dead stare), no blush, head tilts and stares
 #   2 不對勁: greyer, a third eye on the forehead, a thin split mouth, head twitches
 #   3 變異: grey-violet, glowing red pupils, wide toothy mouth, lumps and extra eyes on the body, constant jitter
+#   4 恐怖: near-black violet, gaping jaw, bone spines down the back, drooping tendrils, eyes everywhere, attack lunge
 import os, math, random
 import bpy
 from mathutils import Vector
 from lib import *
 
 GREY = (0.27, 0.25, 0.31)   # linear grey-violet the colours drift towards
-FACTOR = [0.0, 0.22, 0.45, 0.7]
+FACTOR = [0.0, 0.22, 0.45, 0.7, 0.86]
 KEEP = {'眼黑', '眼光'}
 
 
@@ -22,7 +23,7 @@ def _mix(c, f, dark=1.0):
 
 def tint(lv):
     f = FACTOR[lv]
-    dark = 1.0 - 0.08 * max(0, lv - 1)
+    dark = 1.0 - 0.08 * max(0, lv - 1) if lv < 4 else 0.24
     for m in list(bpy.data.materials):
         if m.name in KEEP or m.name.startswith('變異') or not m.use_nodes:
             continue
@@ -87,6 +88,8 @@ def apply(lv, P, anims):
         mx, my, mz = P['mouth']
         w = P['mouth_w'] * 1.5
         h = 0.07 * s
+        if lv >= 4:
+            w, h = w * 1.35, h * 1.6
         blob('大嘴', mat('變異嘴裡', '#5a1f2a', 0.6), (mx, my, mz - h * 0.3), (w, 0.04 * s, h), head, seg=24)
         tooth = mat('變異牙', '#f3ece0', 0.5)
         n = 7
@@ -109,6 +112,32 @@ def apply(lv, P, anims):
         for i, (az, el) in enumerate([(1.7, 0.35), (-2.0, 0.6), (2.6, 0.15)]):
             _side_eye(f'身上的眼{i}', body, c, (rad[0] * 1.04, rad[1] * 1.04, rad[2] * 1.04), az, el, P['eye_r'] * 0.8)
 
+    tendrils = []
+    if lv >= 4:
+        c, rad = P['body_c'], P['body_r']
+        bone = mat('變異骨刺', '#e6dccb', 0.5)
+        K = P.get('r4', 1.0)
+        n = 6
+        for i in range(n):
+            y = -0.55 * rad[1] + 1.1 * rad[1] * i / (n - 1)
+            z = c[2] + rad[2] * math.sqrt(max(0.0, 1 - (y / rad[1]) ** 2)) * 0.93
+            hgt = (0.35 + 0.2 * math.sin(math.pi * i / (n - 1))) * rad[2] * K
+            cone(f'骨刺{i}', bone, (c[0], c[1] + y, z - 0.05 * rad[2]), 0.1 * rad[2] * K, 0.0, hgt, body, rot=(0.35, 0, 0), seg=10)
+        tm = mat('變異觸手', '#3a2236', 0.5)
+        R = rad[2] * K
+        for k, (sx, sy) in enumerate([(1, -0.3), (-1, -0.1), (1, 0.35), (-1, 0.45)]):
+            base = (c[0] + sx * rad[0] * 0.85, c[1] + sy * rad[1], c[2] - rad[2] * 0.1)
+            tp = pivot(f'觸手{k}', base, body)
+            for j in range(7):
+                t = j / 6
+                blob(f'節{j}', tm, (sx * (0.1 + 0.25 * t) * R, 0, -(0.1 + 0.85 * t) * R), ((0.16 - 0.09 * t) * R,) * 3, tp, seg=12)
+            tendrils.append((tp, k))
+        hc = (0, P['third'][1], P['third'][2])
+        for i, (dx, dz, r) in enumerate([(0.12, -0.02, 0.7), (-0.13, 0.03, 0.6), (0.06, 0.1, 0.5), (-0.05, -0.1, 0.45)]):
+            _eye3(f'頭上的眼{i}', head, (hc[0] + dx * s, hc[1] + 0.02 * s, hc[2] + dz * s), P['eye_r'] * r, True)
+        for i, (az, el) in enumerate([(1.2, -0.2), (-1.1, 0.0), (3.0, 0.4), (-2.6, -0.1)]):
+            _side_eye(f'身上的眼b{i}', body, c, (rad[0] * 1.04, rad[1] * 1.04, rad[2] * 1.04), az, el, P['eye_r'] * 0.7)
+
     idle = anims['idle'][1]
     walk = anims['walk'][1]
     if lv == 1:
@@ -119,6 +148,24 @@ def apply(lv, P, anims):
             return dict(rot=(0.05 + 0.2 * j, 0.32 + 0.3 * j, 0.25 * j))
         idle[head] = h2
         walk[head] = lambda t: dict(rot=(0.07 * sin(t, 2), 0.28, 0.05 * sin(t)))
+    elif lv >= 4:
+        idle[head] = lambda t: dict(rot=(0.12 * sin(t, 9) + 0.06 * sin(t, 17), 0.45 + 0.1 * sin(t, 13), 0.16 * sin(t, 6)))
+        idle[body] = lambda t: dict(loc=(0, 0, 0.03 * sin(t, 2) * s), scale=(1 + 0.09 * sin(t, 2), 1 + 0.04 * sin(t, 3), 1 + 0.09 * sin(t, 2)))
+        walk[head] = lambda t: dict(rot=(0.14 * sin(t, 2) + 0.06 * sin(t, 9), 0.42, 0.1 * sin(t, 7)))
+        for tp, k in tendrils:
+            idle[tp] = (lambda ph: lambda t: dict(rot=(0.25 * sin(t, 1, ph), 0.2 * sin(t, 2, ph), 0)))(k * 0.23)
+            walk[tp] = (lambda ph: lambda t: dict(rot=(0.4 * sin(t, 2, ph), 0.15 * sin(t, 2, ph + 0.3), 0)))(k * 0.23)
+
+        def lunge(t):
+            # wind up, snap forward, recover
+            if t < 0.3:
+                k = -0.4 * math.sin(math.pi / 2 * t / 0.3)
+            elif t < 0.45:
+                k = -0.4 + 1.4 * (t - 0.3) / 0.15
+            else:
+                k = 1.0 - (t - 0.45) / 0.55
+            return dict(loc=(0, -0.35 * s * max(0, k), 0.05 * s * max(0, k)), rot=(-0.15 * k, 0, 0))
+        anims['attack'] = (36, {body: lunge, head: lambda t: dict(rot=(0.35 * math.sin(math.pi * min(1, t / 0.5)) - 0.1, 0.4, 0))})
     else:
         idle[head] = lambda t: dict(rot=(0.08 * sin(t, 7) + 0.05 * sin(t, 13), 0.4 + 0.08 * sin(t, 11), 0.12 * sin(t, 5)))
         idle[body] = lambda t: dict(loc=(0, 0, 0.02 * sin(t, 2) * s), scale=(1 + 0.06 * sin(t, 2), 1 + 0.03 * sin(t, 3), 1 + 0.06 * sin(t, 2)))
