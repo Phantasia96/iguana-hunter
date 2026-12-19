@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bsv584n5dra5q"
+
+[deps]
+
+files=["res://farm/i18n/progression.en.translation", "res://farm/i18n/progression.zh_TW.translation"]
+
+source_file="res://farm/i18n/progression.csv"
+dest_files=["res://farm/i18n/progression.en.translation", "res://farm/i18n/progression.zh_TW.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

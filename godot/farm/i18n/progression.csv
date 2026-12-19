@@ -1,0 +1,66 @@
+keys,en,zh_TW
+UNLOCK_CHICKEN_COOP,Chicken Coop,雞舍
+UNLOCK_CHICKEN_COOP_DESC,A cozy coop for your first hen.,給第一隻母雞的溫暖小屋。
+UNLOCK_FIELD_1,Field,菜田
+UNLOCK_FIELD_1_DESC,A small patch of soil.,一小塊菜田。
+UNLOCK_CROP_CARROT,Carrot Seeds,紅蘿蔔種子
+UNLOCK_CROP_CARROT_DESC,Easy to grow. Grandma's favorite.,好種，外婆最愛。
+UNLOCK_CROP_TURNIP,Turnip Seeds,蕪菁種子
+UNLOCK_CROP_TURNIP_DESC,Round and sweet. Sells a little higher.,圓圓甜甜，賣價高一點。
+UNLOCK_CHICKEN_2,Second Hen,第二隻母雞
+UNLOCK_CHICKEN_2_DESC,A friend for the coop.,幫雞舍找個伴。
+UNLOCK_FIELD_2,Second Field,第二塊田
+UNLOCK_FIELD_2_DESC,More room for crops.,種更多菜。
+UNLOCK_EGG_BASKET,Egg Basket,撿蛋籃
+UNLOCK_EGG_BASKET_DESC,Pick up every egg in the coop at once.,一次撿起雞舍裡所有的蛋。
+UNLOCK_PIG_PEN,Pig Pen,豬圈
+UNLOCK_PIG_PEN_DESC,Pigs sniff out truffles.,小豬會找松露。
+UNLOCK_SHEEP_PEN,Sheep Pen,羊圈
+UNLOCK_SHEEP_PEN_DESC,Fluffy sheep give wool.,毛茸茸的羊會產羊毛。
+UNLOCK_FIELD_3,Third Field,第三塊田
+UNLOCK_FIELD_3_DESC,Even more crops.,再多一塊田。
+UNLOCK_FIELD_4,Fourth Field,第四塊田
+UNLOCK_FIELD_4_DESC,A real farm now.,現在像個真正的農場了。
+UNLOCK_FEED_TROUGH,Feed Trough,餵食槽
+UNLOCK_FEED_TROUGH_DESC,Feed a whole pen at once.,一次餵飽整欄動物。
+UNLOCK_AUTO_SPRINKLER,Auto Sprinkler,自動灑水器
+UNLOCK_AUTO_SPRINKLER_DESC,Waters your fields every morning.,每天早上自動幫田澆水。
+UNLOCK_CELLAR_KEY,Cellar Key,地窖鑰匙
+UNLOCK_CELLAR_KEY_DESC,Grandma kept this hidden. What's down there?,外婆把它藏起來了。地窖裡有什麼？
+UNLOCK_IMPROVED_FEED,Improved Feed,改良飼料
+UNLOCK_IMPROVED_FEED_DESC,Grandma's recipe. Doubles the value of what they make.,外婆的配方。讓產品更值錢。
+STAGE_1,Stage 1: Starting Out,階段 1：起步
+STAGE_2,Stage 2: Expanding,階段 2：擴張
+UI_MONEY,Money: {n},金錢：{n}
+UI_DAY,Day {n},第 {n} 天
+UI_SHOP,Upgrades,升級
+UI_BUY,Buy,購買
+UI_LOCKED,Locked,未解鎖
+UI_NEXT_STAGE,Unlock {n} more to expand,再解鎖 {n} 樣就能擴張
+UI_FEED_COUNT,Improved feed: {n},改良飼料：{n}
+UI_FEED_ONE,Feed,餵食
+UI_FEED_TROUGH,Fill trough,倒進食槽
+UI_SLEEP,Sleep,睡覺
+UI_LANGUAGE,中文,English
+UI_VALUE,Value x{n},價值 ×{n}
+UI_DOG_TRUST,Dog trust: {n},狗的信任：{n}
+DOG_HAPPY,The dog wags its tail at you.,狗對你搖尾巴。
+DOG_WARY,The dog keeps its distance.,狗跟你保持距離。
+DOG_SCARED,The dog won't come near you.,狗不肯靠近你。
+DOG_GONE,The dog has run away.,狗已經逃走了。
+NIGHT_NOTHING,The night was quiet.,昨晚很安靜。
+NIGHT_CHANGED,Something is different this morning...,今天早上有點不一樣……
+SPECIES_CHICKEN,Chicken,雞
+SPECIES_COW,Cow,牛
+SPECIES_PIG,Pig,豬
+SPECIES_SHEEP,Sheep,羊
+SPECIES_DOG,Dog,狗
+LEVEL_0,Normal,正常
+LEVEL_1,Subtle,微妙
+LEVEL_2,Wrong,不對勁
+LEVEL_3,Mutated,變異
+LEVEL_4,Horror,恐怖
+ENDING_WARM,Warm Ending,溫馨結局
+ENDING_WARM_DESC,The dog fights by your side. Grandma comes back to herself.,狗陪你一起戰鬥，外婆恢復清醒。
+ENDING_EERIE,Eerie Ending,詭異結局
+ENDING_EERIE_DESC,You face the Mother alone. The cellar has room for one more.,你獨自面對母體。地窖還空著一個位置。
