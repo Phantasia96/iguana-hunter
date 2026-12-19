@@ -63,6 +63,7 @@ var _home := Vector3.ZERO
 
 func _ready() -> void:
 	add_to_group("combat_target")
+	add_to_group("farm_interactable")   # 讓正式主角的互動系統找得到（按 E 淨化、左鍵瞄準）
 	add_to_group("mutated_animal")
 	var info: Dictionary = SPECIES[species]
 	hit_radius = info.radius
@@ -112,7 +113,7 @@ func take_hit(amount: int, from_pos: Vector3, _attacker: Node3D = null) -> void:
 	_flash()
 	var away := global_position - from_pos
 	away.y = 0
-	velocity = away.normalized() * 6.0 + Vector3.UP * 2.0
+	velocity = away.normalized() * 5.0 + Vector3.UP * 2.0
 	health.damage(amount)
 	if state != State.DOWNED:
 		_enter(State.HURT)
@@ -232,7 +233,7 @@ func _physics_process(delta: float) -> void:
 			want = _wander(delta)
 	# 被打時的擊退速度會慢慢衰減，其他時候用想要的速度
 	var horiz := Vector3(velocity.x, 0, velocity.z)
-	if state == State.HURT:
+	if state in [State.HURT, State.DOWNED, State.PURIFYING]:
 		horiz = horiz.move_toward(Vector3.ZERO, 20.0 * delta)
 	else:
 		horiz = horiz.move_toward(want, (60.0 if state == State.CHARGE else 12.0) * delta)
@@ -268,8 +269,35 @@ func _face(dir: Vector3, delta: float, speed: float) -> void:
 
 func _hurt_target() -> void:
 	attacked.emit(target)
-	if target.has_method("take_hit"):
-		target.take_hit(attack_damage, global_position, self)
+	var recv: Object = target if target.has_method("take_hit") else PlayerCombat.of(target)
+	if recv:
+		recv.take_hit(attack_damage, global_position, self)
+
+# ---------- 正式主角的互動介面（player/README.md） ----------
+func get_interact_prompt(_player) -> String:
+	if state == State.DOWNED:
+		return tr("COMBAT_E_PURIFY") if int(CombatHooks.purifier_count.call()) > 0 else tr("COMBAT_NO_PURIFIER")
+	if state == State.PURIFYING:
+		return tr("COMBAT_PURIFYING")
+	return ""
+
+func interact(p) -> void:
+	begin_purify(p)
+
+func get_tool_prompt(tool_id: String, p) -> String:
+	var pc := PlayerCombat.of(p)
+	if pc == null or not pc.is_weapon(tool_id):
+		return ""
+	if state == State.DOWNED:
+		return tr("COMBAT_TOOL_FINISH")
+	if state in [State.STALK, State.WINDUP, State.CHARGE, State.RECOVER, State.HURT]:
+		return tr("COMBAT_TOOL_ATTACK")
+	return ""
+
+## 主角左鍵時會呼叫（讓主角轉向這隻）；真正的命中判定在 PlayerCombat。
+func use_tool(tool_id: String, p) -> bool:
+	var pc := PlayerCombat.of(p)
+	return pc != null and pc.is_weapon(tool_id)
 
 func _on_depleted() -> void:
 	_enter(State.DOWNED)

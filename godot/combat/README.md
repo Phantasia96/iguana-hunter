@@ -43,7 +43,18 @@
 
 ## 怎麼接到其他工作線
 
-**主角與操作**：主角加入 `"player"` 群組，並有 `take_hit(damage, from_pos, attacker)`。拿鋤頭時把 `HoeWeapon` 掛在手上，左鍵呼叫 `swing()`。按住 E 時對 `CombatTestPlayer.find_purifiable(self)` 找到的動物呼叫 `begin_purify(self)`，放開呼叫 `cancel_purify()`。可以照抄 `combat_test_player.gd`。
+**主角與操作（正式主角 `player/player.tscn`）**：在主角底下加一個 `PlayerCombat` 節點就接好了：
+
+```gdscript
+player.add_child(PlayerCombat.new())
+```
+
+- 拿鋤頭按左鍵：主角發出 `tool_used`，`PlayerCombat` 在揮下去那一刻（0.3 秒）做扇形命中判定。
+- 被撞：變異動物會找到主角身上的 `PlayerCombat`，扣體力（預設 5）、擊退、閃爍無敵 1 秒。體力歸零發出 `fainted`。
+- 按 E 淨化：變異動物在 `"farm_interactable"` 群組，暈倒時提示「[E] 淨化　[左鍵] 擊倒」，晚上追你時提示「[左鍵] 攻擊」（主角會自動轉向牠）。
+- 自動測試：`godot --path . res://combat/tests/real_player_test.tscn -- <截圖資料夾>`（要 farm-player 合併後才會跑，否則顯示 SKIP）。
+
+臨時主角 `combat_test_player.gd` 只給 `combat_test.tscn` 用。
 
 **農場系統／增量與腐化**：遊戲開始時替換 `CombatHooks` 的函式：
 
@@ -64,4 +75,5 @@ CombatHooks.on_animal_purified = func(id): Corruption.reset_animal(id)
 - 母體用 `CombatHealth`，加入 `"combat_target"` 群組並實作 `take_hit`，鋤頭和之後的武器不用改就能打。
 - 攻擊招式沿用「預告 → 出招 → 喘氣」的節奏，讓玩家看得懂、閃得掉。
 - 強度跟全農場總腐化掛勾：`max_hp`、招式數量、體型用腐化值算。
+- 鏡頭壓迫感：Boss 戰開始時，場景裡有 `FarmSky` 就設 `FarmSky.extra_tension = 1.0`，結束設回 `0.0`（`FarmSky` 每幀會依時間設定鏡頭，直接呼叫主角的 `set_camera_tension` 會被蓋掉）；沒有 `FarmSky` 才直接呼叫 `player.set_camera_tension(1.0 / 0.0)`。
 - 結局：打到暈倒後，狗在場（低腐化）可以淨化外婆＝溫馨結局；狗不在只能擊倒＝詭異結局。這跟小豬的「擊倒 vs 淨化」是同一個機制。

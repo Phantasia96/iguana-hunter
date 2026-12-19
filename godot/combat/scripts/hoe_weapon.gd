@@ -41,24 +41,31 @@ func swing() -> bool:
 	return true
 
 func _strike() -> void:
-	var me := wielder.global_position
 	var fwd := -wielder.global_transform.basis.z
-	fwd.y = 0
-	fwd = fwd.normalized()
-	for n in get_tree().get_nodes_in_group("combat_target"):
+	for t in strike_arc(wielder, fwd, damage, reach, arc_degrees):
+		hit.emit(t)
+
+## 共用的扇形命中判定：正式主角（PlayerCombat）也用這個。回傳打中的對象。
+static func strike_arc(attacker: Node3D, forward: Vector3, dmg: int, reach_m: float, arc_deg: float) -> Array[Node3D]:
+	var hits: Array[Node3D] = []
+	var me := attacker.global_position
+	forward.y = 0
+	forward = forward.normalized()
+	for n in attacker.get_tree().get_nodes_in_group("combat_target"):
 		var target := n as Node3D
-		if target == null or target == wielder or not target.has_method("take_hit"):
+		if target == null or target == attacker or not target.has_method("take_hit"):
 			continue
 		var to := target.global_position - me
 		to.y = 0
 		var d := to.length()
-		var r: float = reach + float(target.get("hit_radius") if target.get("hit_radius") != null else 0.5)
-		if d > r:
+		var extra = target.get("hit_radius")
+		if d > reach_m + (float(extra) if extra != null else 0.5):
 			continue
-		if d > 0.3 and rad_to_deg(fwd.angle_to(to / d)) > arc_degrees * 0.5:
+		if d > 0.3 and rad_to_deg(forward.angle_to(to / d)) > arc_deg * 0.5:
 			continue
-		target.take_hit(damage, me, wielder)
-		hit.emit(target)
+		target.take_hit(dmg, me, attacker)
+		hits.append(target)
+	return hits
 
 # Q 版鋤頭：圓圓的木柄加一片圓角鐵片，霧面材質。
 func _build_model() -> void:
