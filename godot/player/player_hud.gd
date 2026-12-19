@@ -12,6 +12,7 @@ var _slot_labels: Array[Label] = []
 
 
 func _ready() -> void:
+	PlayerI18n.load_translations()  # children are ready before the player, so load here too
 	_player = get_node(player_path)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
