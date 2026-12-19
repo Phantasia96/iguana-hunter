@@ -48,7 +48,7 @@ func _spawn_animal() -> void:
 	add_child(animal)
 	animal.global_position = Vector3(0, 0.1, -4)
 	animal.purified.connect(func(a): _show_toast(tr("COMBAT_PURIFIED") % a.display_name()))
-	animal.defeated.connect(func(a, drops): _show_toast(tr("COMBAT_DEFEATED") % [a.display_name(), ", ".join(drops.map(func(d): return tr(d)))]))
+	animal.defeated.connect(func(a, drops): _show_toast(tr("COMBAT_DEFEATED") % [a.display_name(), ", ".join(drops.map(func(d): return MutatedAnimal.item_name(d)))]))
 	animal.got_up.connect(func(): _show_toast(tr("COMBAT_GOT_UP")))
 
 func _unhandled_key_input(event: InputEvent) -> void:

@@ -16,10 +16,10 @@ signal attacked(target: Node3D)
 enum State { CALM, STALK, WINDUP, CHARGE, RECOVER, HURT, DOWNED, PURIFYING, PURIFIED, DEFEATED }
 
 const SPECIES := {
-	pig = {name = "COMBAT_ANIMAL_PIG", clean = "farm_pig", mutated = "farm_pig_c3", drop = "COMBAT_DROP_MUTANT_HIDE", radius = 0.55},
-	cow = {name = "COMBAT_ANIMAL_COW", clean = "farm_cow", mutated = "farm_cow_c3", drop = "COMBAT_DROP_MUTANT_HIDE", radius = 0.7},
-	sheep = {name = "COMBAT_ANIMAL_SHEEP", clean = "farm_sheep", mutated = "farm_sheep_c3", drop = "COMBAT_DROP_MUTANT_WOOL", radius = 0.55},
-	chicken = {name = "COMBAT_ANIMAL_CHICKEN", clean = "farm_chicken", mutated = "farm_chicken_c3", drop = "COMBAT_DROP_MUTANT_FEATHER", radius = 0.4},
+	pig = {name = "COMBAT_ANIMAL_PIG", clean = "farm_pig", mutated = "farm_pig_c3", drop = "mutant_hide", radius = 0.55},
+	cow = {name = "COMBAT_ANIMAL_COW", clean = "farm_cow", mutated = "farm_cow_c3", drop = "mutant_hide", radius = 0.7},
+	sheep = {name = "COMBAT_ANIMAL_SHEEP", clean = "farm_sheep", mutated = "farm_sheep_c3", drop = "mutant_wool", radius = 0.55},
+	chicken = {name = "COMBAT_ANIMAL_CHICKEN", clean = "farm_chicken", mutated = "farm_chicken_c3", drop = "mutant_feather", radius = 0.4},
 }
 const MODEL_DIR := "res://assets/farm/"
 
@@ -30,6 +30,7 @@ const MODEL_DIR := "res://assets/farm/"
 @export_range(0, 4) var corruption_level := 3
 @export var aggressive_from_level := 3
 @export var max_hp := 4
+@export var model_scale := 1.0
 @export var attack_damage := 1
 @export var walk_speed := 1.2
 @export var stalk_speed := 2.4
@@ -92,6 +93,10 @@ func _ready() -> void:
 	_home = global_position
 	_set_model(info.mutated if corruption_level >= 3 else info.clean)
 	_enter(State.CALM)
+
+## 掉落物的顯示名稱（物品 id → 翻譯鍵 COMBAT_ITEM_<ID>）
+static func item_name(item_id: String) -> String:
+	return TranslationServer.translate("COMBAT_ITEM_" + item_id.to_upper())
 
 func display_name() -> String:
 	return tr(SPECIES[species].name)
@@ -347,9 +352,27 @@ func _set_model(model_name: String) -> void:
 	_model = ps.instantiate()
 	add_child(_model)
 	_model.rotation.y = PI   # 農場模型面向 +Z，轉成 Godot 慣例的 -Z
+	_model.scale = Vector3.ONE * model_scale
+	# 讓腳踩在地上（有些模型原點在身體中間）
+	var low := INF
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var t := _model.transform * _rel(m)
+		var b := t * m.get_aabb()
+		low = min(low, b.position.y)
+	if low != INF:
+		_model.position.y = -low
 	_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_overlay = _flash_mat
+
+func _rel(n: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var cur: Node = n
+	while cur != _model and cur is Node3D:
+		t = (cur as Node3D).transform * t
+		cur = cur.get_parent()
+	return t
 
 func _play(anim_name: String, speed := 1.0) -> void:
 	if _anim and _anim.has_animation(anim_name):

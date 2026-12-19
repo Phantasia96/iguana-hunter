@@ -2,9 +2,16 @@
 
 ![預覽：夜晚衝撞、暈倒選擇、淨化後、擊倒後](preview.png)
 
+![在農場裡：變異豬衝出圈、暈倒、淨化、擊倒](preview_farm.png)
+
 《外婆的配方》的戰鬥系統。第一版範圍：**鋤頭近戰、一種晚上會攻擊的變異動物、擊倒與淨化**。母體 Boss 留到之後的版本，但架構已經預留。
 
 ## 試玩
+
+**整個農場一起玩**：打開 `farm/systems/demo/farm_systems_demo.tscn` 按 F6。晚上 7 點後，腐化 3 級以上的動物會衝出圈攻擊你；早上還活著的會回到圈裡。雜貨攤有賣淨化劑（$150）。被撞昏等於昏倒，直接睡到隔天、扣一點醫藥費。
+想馬上試打：按 **F9**，豬圈的豬會直接變成 3 級並跳到晚上 8 點。
+
+**只測戰鬥**：
 
 在 Godot 左下「檔案系統」雙擊 `combat/combat_test.tscn`，按 **F6**。
 
@@ -56,7 +63,9 @@ player.add_child(PlayerCombat.new())
 
 臨時主角 `combat_test_player.gd` 只給 `combat_test.tscn` 用。
 
-**農場系統／增量與腐化**：遊戲開始時替換 `CombatHooks` 的函式：
+**農場系統／增量與腐化**：已經由 `CombatBridge`（`scripts/combat_bridge.gd`）接好，農場場景放一個這個節點就行（`farm_systems_demo` 已經放了）。它會：替換下面的 `CombatHooks`、在 `FarmData.ITEMS` 加入淨化劑和三種變異素材（可出貨）、把淨化劑加進商店、晚上放出變異動物、擊倒時從農場和腐化名單移除、淨化時把腐化歸零、主角自動加 `PlayerCombat`。整合測試：`godot --path . res://combat/tests/farm_combat_test.tscn -- <截圖資料夾>`。
+
+其他場景要自己接的話，替換 `CombatHooks` 的函式：
 
 ```gdscript
 CombatHooks.is_night = func(): return DayNight.is_night()
