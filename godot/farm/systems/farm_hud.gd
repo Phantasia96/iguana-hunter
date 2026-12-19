@@ -160,6 +160,10 @@ func _fill_shop() -> void:
 			b.pressed.connect(func(): state.buy(k, amount))
 			row.add_child(b)
 		shop_list.add_child(row)
+	# 其他系統（例如 farm/progression 的農場升級）可以在商店裡加自己的一區
+	for sec in get_tree().get_nodes_in_group("farm_shop_section"):
+		if sec.has_method("fill_shop"):
+			sec.fill_shop(shop_list, self)
 
 func _on_day_started(_day: int, report: Dictionary) -> void:
 	_last_report = report

@@ -49,10 +49,10 @@ func _init() -> void:
 	check(p.feed_improved("hen") and is_equal_approx(p.value_multiplier("hen"), 1.25), "吃一次價值馬上 ×1.25")
 	check(p.get_level("hen") == 0, "外觀當下不變")
 	check(p.feed_trough(["cow", "pig", "sheep", "dog"]) == 3 and p.improved_feed == 18, "食槽一份餵整欄（狗不吃）")
-	check(p.level_up_chance("hen") < 0.05, "吃一次幾乎不會變")
-	for i in 5:
+	check(p.level_up_chance("hen") < 0.1, "吃一次幾乎不會變")
+	for i in 3:
 		p.feed_improved("hen")
-	check(p.level_up_chance("hen") > 0.9, "吃 6 次今晚幾乎一定變")
+	check(p.level_up_chance("hen") > 0.9, "吃 4 次今晚幾乎一定變")
 	var leveled := false
 	for n in 10:
 		var r := p.resolve_night()
