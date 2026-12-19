@@ -48,9 +48,8 @@ func _ready() -> void:
 	await wait(0.6)
 	print("pos ", pl.global_position, " target ", pl.target, " prompt ", pl.target_prompt)
 	await shot("p4_prompt")
-	Input.action_press("interact"); await wait(0.05); Input.action_release("interact")
 	pl.do_interact()
-	await wait(0.35)
+	await wait(0.6)
 	await shot("p5_interact")
 	pl.select_slot(4)
 	await wait(0.3)
@@ -90,10 +89,18 @@ func _ready() -> void:
 			await wait(0.6)
 			pl.camera_rig.yaw = PI + 0.9
 	pl.set_tools(["hand", "hoe", "watering_can", "seeds:carrot", "feed:hay"] as Array[String])
+	pl.camera_rig.yaw = 0.0
+	pl.camera_rig.pitch = deg_to_rad(-14.0)
+	pl.camera_rig.distance = 3.0
+	pl.set_camera_tension(1.0)
+	await wait(1.6)
+	await shot("p7b_tense")
+	pl.set_camera_tension(0.0)
+	await wait(1.4)
 	TranslationServer.set_locale("en")
 	pl.camera_rig.yaw = 0.6
 	pl.camera_rig.pitch = -0.35
-	pl.camera_rig.distance = 4.5
+	pl.camera_rig.distance = 3.0
 	await wait(0.8)
 	await shot("p8_english")
 	get_tree().quit()

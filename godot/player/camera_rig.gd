@@ -1,4 +1,8 @@
-# Over-the-shoulder follow camera. Mouse turns it, wheel zooms, a SpringArm3D stops it clipping walls.
+# Close over-the-shoulder follow camera. Mouse turns it, wheel zooms, a SpringArm3D stops it clipping walls.
+#
+# Mood hooks for other systems:
+#   set_tension(t)   0 = normal farm day, 1 = night / cellar / boss: lower, closer, narrower view.
+#   focus(seconds)   short push-in, e.g. while petting or feeding an animal (the player calls it on E).
 class_name PlayerCameraRig
 extends Node3D
 
@@ -6,15 +10,27 @@ extends Node3D
 @export var invert_y := false
 @export var pitch_min_deg := -65.0
 @export var pitch_max_deg := 25.0
-@export var distance := 4.8
-@export var distance_min := 2.0
-@export var distance_max := 8.0
-@export var height := 1.55  ## look-at height above the player's feet
+@export var distance := 3.0  ## player's chosen distance (mouse wheel)
+@export var distance_min := 1.6
+@export var distance_max := 6.0
+@export var height := 1.5  ## look-at height above the player's feet
+@export var shoulder := 0.45  ## sideways offset to the right, for an over-the-shoulder view
+@export var fov := 60.0
 @export var follow_sharpness := 14.0
+@export_group("Tension (night / cellar / boss)")
+@export var tense_distance_mult := 0.85
+@export var tense_height_drop := 0.25
+@export var tense_fov := 55.0
+@export_group("Focus (interacting)")
+@export var focus_distance_mult := 0.7
 
 var yaw := 0.0
-var pitch := deg_to_rad(-18.0)
+var pitch := deg_to_rad(-14.0)
 var input_enabled := true
+var tension := 0.0  ## target value set by set_tension(); _tension_now eases toward it
+var _tension_now := 0.0
+var _focus_left := 0.0
+var _focus_now := 0.0
 
 @onready var _pitch: Node3D = $Pitch
 @onready var _arm: SpringArm3D = $Pitch/SpringArm3D
@@ -27,11 +43,22 @@ func _ready() -> void:
 	if _body:
 		_arm.add_excluded_object(_body.get_rid())
 		global_position = _body.global_position + Vector3.UP * height
-	_apply()
+	_arm.spring_length = distance
+	_apply(1.0)
 
 
 func is_mouse_captured() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
+## 0 = normal, 1 = full tension. Eases over about a second.
+func set_tension(t: float) -> void:
+	tension = clampf(t, 0.0, 1.0)
+
+
+## Push the camera in for a moment (seconds).
+func focus(seconds := 1.2) -> void:
+	_focus_left = maxf(_focus_left, seconds)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -41,9 +68,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()  # this click only grabs the mouse
 			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			distance = maxf(distance - 0.4, distance_min)
+			distance = maxf(distance - 0.3, distance_min)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			distance = minf(distance + 0.4, distance_max)
+			distance = minf(distance + 0.3, distance_max)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and is_mouse_captured() and input_enabled:
@@ -53,13 +80,26 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_focus_left = maxf(_focus_left - delta, 0.0)
+	_focus_now = move_toward(_focus_now, 1.0 if _focus_left > 0.0 else 0.0, delta * 2.5)
+	_tension_now = move_toward(_tension_now, tension, delta)
+	var h := height - tense_height_drop * _ease(_tension_now)
 	if _body:
-		var want := _body.global_position + Vector3.UP * height
+		var want := _body.global_position + Vector3.UP * h
 		global_position = global_position.lerp(want, 1.0 - exp(-follow_sharpness * delta))
-	_apply()
+	_apply(1.0 - exp(-8.0 * delta))
 
 
-func _apply() -> void:
+func _apply(k: float) -> void:
 	rotation = Vector3(0, yaw, 0)
 	_pitch.rotation = Vector3(pitch, 0, 0)
-	_arm.spring_length = lerpf(_arm.spring_length, distance, 0.2)
+	var t := _ease(_tension_now)
+	var f := _ease(_focus_now)
+	var d := distance * lerpf(1.0, tense_distance_mult, t) * lerpf(1.0, focus_distance_mult, f)
+	_arm.position.x = shoulder * lerpf(1.0, 0.6, f)  # camera looks down -Z, so +X is over the right shoulder
+	_arm.spring_length = lerpf(_arm.spring_length, d, k)
+	camera.fov = lerpf(camera.fov, lerpf(fov, tense_fov, t), k)
+
+
+static func _ease(x: float) -> float:
+	return x * x * (3.0 - 2.0 * x)

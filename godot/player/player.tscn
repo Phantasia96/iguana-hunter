@@ -29,7 +29,7 @@ script = ExtResource("3")
 [node name="Pitch" type="Node3D" parent="CameraRig"]
 
 [node name="SpringArm3D" type="SpringArm3D" parent="CameraRig/Pitch"]
-spring_length = 4.2
+spring_length = 3.0
 margin = 0.2
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/Pitch/SpringArm3D"]

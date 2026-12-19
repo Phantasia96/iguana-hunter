@@ -113,6 +113,11 @@ func set_input_enabled(on: bool) -> void:
 	camera_rig.input_enabled = on
 
 
+## Camera mood: 0 = normal day, 1 = night / cellar / boss (lower, closer, narrower).
+func set_camera_tension(t: float) -> void:
+	camera_rig.set_tension(t)
+
+
 func play_oneshot(anim_name: String) -> void:
 	if _anim and _anim.has_animation(anim_name):
 		_anim.stop()
@@ -152,6 +157,7 @@ func do_interact() -> void:
 		return
 	_face_towards(target.global_position)
 	play_oneshot("interact")
+	camera_rig.focus()
 	target.interact(self)
 	interacted.emit(target)
 
