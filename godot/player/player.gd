@@ -17,6 +17,12 @@ signal target_changed(target: Node3D, prompt: String)
 signal menu_requested
 
 const GROUP_INTERACTABLE := "farm_interactable"
+const LONG_TOOLS := ["hoe", "pitchfork"]
+# Carry pose: lean away from the big chibi head (z) and slightly back (x) so the blade isn't in front of the face.
+const LONG_TOOL_CARRY := Vector3(-0.15, 0.0, 0.6)
+# Swing pose: shaft continues along the arm, blade leading, so the arc stays outside the head.
+const LONG_TOOL_CARRY_SLIDE := -0.32  # hold further up the shaft so the head stays below the face
+const LONG_TOOL_SWING := Vector3(PI + 0.3, 0.0, 0.12)  # past PI so the flip goes behind the back, not past the face
 
 @export var walk_speed := 3.2
 @export var run_speed := 6.0
@@ -36,6 +42,8 @@ var target_prompt := ""
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
 var _oneshot := 0.0  # seconds left of interact/use_tool animation
+var _tool_node: Node3D = null
+var _tool_long := false
 
 @onready var model: Node3D = $Model
 @onready var camera_rig: PlayerCameraRig = $CameraRig
@@ -78,10 +86,18 @@ func _show_tool_model(tool_id: String) -> void:
 		return
 	for c in tool_socket.get_children():
 		c.queue_free()
+	_tool_node = null
+	_tool_long = false
 	var path := "res://assets/farm/farm_tool_%s.glb" % tool_id.get_slice(":", 0)
 	if tool_id != "hand" and ResourceLoader.exists(path):
 		var m: Node3D = load(path).instantiate()
+		# Long-handled tools lean out and forward so they clear the big chibi head.
+		_tool_long = tool_id.get_slice(":", 0) in LONG_TOOLS
+		m.rotation = LONG_TOOL_CARRY if _tool_long else Vector3.ZERO
+		if _tool_long:
+			m.position = m.quaternion * Vector3(0, LONG_TOOL_CARRY_SLIDE, 0)
 		tool_socket.add_child(m)
+		_tool_node = m
 		var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if ap and ap.has_animation("idle"):
 			ap.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
@@ -177,6 +193,7 @@ func _physics_process(delta: float) -> void:
 		model.rotation.y = lerp_angle(model.rotation.y, ang, 1.0 - exp(-turn_speed * delta))
 
 	_oneshot = maxf(_oneshot - delta, 0.0)
+	_update_tool_pose(delta)
 	_update_anim(h.length(), running)
 	_update_target()
 
@@ -195,6 +212,17 @@ func _update_anim(spd: float, running: bool) -> void:
 		_anim.speed_scale = clampf(spd / run_speed, 0.7, 1.2)
 	else:
 		_anim.speed_scale = 1.0
+
+
+func _update_tool_pose(delta: float) -> void:
+	if _tool_node == null or not _tool_long:
+		return
+	var swinging := _oneshot > 0.12 and _anim and _anim.current_animation == "use_tool"
+	var want := Quaternion.from_euler(LONG_TOOL_SWING if swinging else LONG_TOOL_CARRY)
+	var k := 1.0 - exp(-30.0 * delta)
+	_tool_node.quaternion = _tool_node.quaternion.slerp(want, k)
+	var want_pos := Vector3.ZERO if swinging else want * Vector3(0, LONG_TOOL_CARRY_SLIDE, 0)
+	_tool_node.position = _tool_node.position.lerp(want_pos, k)
 
 
 func _update_target() -> void:

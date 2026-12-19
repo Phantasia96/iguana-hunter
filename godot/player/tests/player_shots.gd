@@ -76,6 +76,15 @@ func _ready() -> void:
 		pl.set_tools([t] as Array[String])
 		await wait(0.4)
 		await shot("p9_tool_" + t)
+		if t in ["hoe", "pitchfork"]:
+			pl.camera_rig.yaw = 0.3
+			await wait(0.4)
+			await shot("p9_tool_back_" + t)
+			pl.do_use_tool()
+			await wait(0.25)
+			await shot("p9_tool_swing_" + t)
+			await wait(0.6)
+			pl.camera_rig.yaw = PI + 0.9
 	pl.set_tools(["hand", "hoe", "watering_can", "seeds:carrot", "feed:hay"] as Array[String])
 	TranslationServer.set_locale("en")
 	pl.camera_rig.yaw = 0.6
