@@ -31,9 +31,21 @@ light((0, 0.5, 0.1), (1.0, 0.2, 0.12), 1300, 1.5)
 light((2, -4, 7), (0.55, 0.4, 0.75), 900, 3.0)     # red glow from below, in front
 light((-3, 12, 9), (0.35, 0.45, 1.0), 2500, 2.0)      # cold rim from behind
 light((-3.0, -1.0, 1.2), (1.0, 0.7, 0.4), 60, 0.2)    # tiny warm light on the cow
+import os
+if os.environ.get('CLOSE'):
+    bpy.context.view_layer.update()
+    light(bpy.data.objects['Head'].matrix_world.translation + mathutils.Vector((0.5, -3.0, 0.2)), (0.75, 0.8, 1.0), 300, 0.5)
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
 cam.location = (1.2, -8.5, 0.7); cam.data.lens = 22
-d = mathutils.Vector((0, 5, 3.6)) - cam.location; cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+if os.environ.get('CLOSE'):
+    bpy.context.view_layer.update()
+    hp = bpy.data.objects['Head'].matrix_world.translation + mathutils.Vector((0, 0, 1.0))
+    print('HEAD', hp)
+    cam.location = hp + mathutils.Vector((1.8, -7.5, -1.6)); cam.data.lens = 45
+    d = hp - cam.location
+else:
+    d = mathutils.Vector((0, 5, 3.6)) - cam.location
+cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
 sc.render.engine = 'CYCLES'; sc.cycles.samples = 64; sc.cycles.use_denoising = True
 sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - High Contrast'
 sc.render.resolution_x, sc.render.resolution_y = 1280, 720

@@ -2,7 +2,6 @@
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(__file__))
 from lib import *
-from grandma import grandma_head
 
 reset()
 random.seed(9)
@@ -82,15 +81,10 @@ for i, (az, el) in enumerate([(1.35, 0.95), (-0.35, 1.2)]):
     h.rotation_euler = (-el + math.pi / 2 + 0.3, 0.2, az)
     cone('角', HORN, (0, 0, 0), 0.25, 0.04, 0.9, h, seg=14)
 
-# grandma's head on top, tilted, still smiling gently, glasses burning red, black tears
-gh = grandma_head(body, (0.35, -1.55, CZ + R * 0.62), 2.1, evil=False)
-gh.rotation_euler = (0.15, 0.38, 0.1)
-bpy.data.materials['鏡片'].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (1, 0.1, 0.06, 1)
-emissive('鏡片', '#ff2a1f', 5.0)
-TEAR = mat('黑淚', '#120a0e', 0.1)
-for sd in (1, -1):
-    for j in range(3):
-        blob(f'黑淚{sd}{j}', TEAR, (sd * 0.2 + 0.01 * j, -0.47 + 0.01 * j, 0.3 - 0.09 * j), (0.03 - 0.004 * j, 0.015, 0.06), gh, seg=10)
+# grandma's head on top: hair undone and wild, glasses cracked and glowing, screaming with sabre fangs
+from horror import horror_head, claw_hand
+gh = horror_head(body, (0.35, -1.55, CZ + R * 0.6), 2.2)
+gh.rotation_euler = (0.2, 0.3, 0.12)
 
 # the mass's own mouth: wide, deep, dripping
 face = pivot('Face', (0, -R * 1.02, CZ - 0.5), body)
@@ -130,11 +124,7 @@ for i, a in enumerate([0.75, -0.75, 1.45, -1.45, 2.25, -2.3]):
     capsule('袖子', SLEEVE, (0, 0, 0), 0.3, 1.4, arm, seg=16)
     torus('袖口', mat('袖口', '#6b5c82', 0.7), (0, 0, 1.95), 0.27, 0.07, arm)
     capsule('前臂', ARM, (0, 0, 1.85), 0.18, 1.0, arm, seg=14)
-    hand = pivot('手', (0, 0, 3.15), arm)
-    hand.rotation_euler = (-d + 0.25, 0, 0)
-    blob('手掌', ARM, (0, 0, 0.1), (0.3, 0.12, 0.26), hand, seg=16)
-    for f in range(4):
-        capsule(f'手指{f}', ARM, (-0.21 + 0.14 * f, 0, 0.25), 0.055, 0.32, hand, rot=(0, (f - 1.5) * 0.15, 0), seg=8)
+    claw_hand(arm, (0, 0, 3.15), (-d + 0.25, 0, 0), ARM)
     garms.append(arm)
 
 # thick roots across the cellar floor
