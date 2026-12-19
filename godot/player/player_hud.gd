@@ -7,6 +7,7 @@ extends CanvasLayer
 var _player: FarmPlayer
 var _prompt: Label
 var _hint: Label
+var _crosshair: Label
 var _slots: Array[PanelContainer] = []
 var _slot_labels: Array[Label] = []
 
@@ -31,6 +32,14 @@ func _ready() -> void:
 	_hint.offset_left = -300; _hint.offset_right = 300
 	root.add_child(_hint)
 
+	_crosshair = _label(26)
+	_crosshair.text = "•"
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_crosshair.offset_left = -20; _crosshair.offset_right = 20
+	_crosshair.offset_top = -20; _crosshair.offset_bottom = 20
+	_crosshair.visible = false
+	root.add_child(_crosshair)
+
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -50,6 +59,7 @@ func _ready() -> void:
 		_slots.append(p); _slot_labels.append(name)
 
 	_player.target_changed.connect(_on_target)
+	_player.view_changed.connect(func(fp): _crosshair.visible = fp)
 	_player.held_tool_changed.connect(func(_t): _refresh_slots())
 	_refresh_slots()
 	_on_target(null, "")

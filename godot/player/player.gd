@@ -17,6 +17,7 @@ signal tool_used(tool_id: String, target: Node3D, ground_point: Vector3)
 signal held_tool_changed(tool_id: String)
 signal target_changed(target: Node3D, prompt: String)
 signal menu_requested
+signal view_changed(first_person: bool)
 
 const GROUP_INTERACTABLE := "farm_interactable"
 const LONG_TOOLS := ["hoe", "pitchfork"]
@@ -113,6 +114,24 @@ func set_input_enabled(on: bool) -> void:
 	camera_rig.input_enabled = on
 
 
+## Switch between the over-the-shoulder camera and first person (V key).
+## In first person the body faces where the camera looks, so attacks follow the crosshair.
+func set_first_person(on: bool) -> void:
+	camera_rig.set_first_person(on)
+	var head := model.find_child("Head", true, false)
+	if head:
+		for mi in head.find_children("*", "GeometryInstance3D", true, false):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if on:
+		model.rotation.y = camera_rig.yaw + PI
+	view_changed.emit(on)
+
+
+func is_first_person() -> bool:
+	return camera_rig.first_person
+
+
 ## Camera mood: 0 = normal day, 1 = night / cellar / boss (lower, closer, narrower).
 func set_camera_tension(t: float) -> void:
 	camera_rig.set_tension(t)
@@ -138,6 +157,9 @@ func facing() -> Vector3:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
+		return
+	if event.is_action_pressed("toggle_view"):
+		set_first_person(not camera_rig.first_person)
 		return
 	if event.is_action_pressed("open_menu"):
 		menu_requested.emit()
@@ -197,7 +219,9 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 	move_and_slide()
 
-	if dir.length() > 0.05:
+	if camera_rig.first_person:
+		model.rotation.y = camera_rig.yaw + PI  # body follows the view
+	elif dir.length() > 0.05:
 		var ang := atan2(dir.x, dir.z)
 		model.rotation.y = lerp_angle(model.rotation.y, ang, 1.0 - exp(-turn_speed * delta))
 
@@ -272,6 +296,8 @@ func _update_target() -> void:
 
 
 func _face_towards(p: Vector3) -> void:
+	if camera_rig.first_person:
+		return  # aim stays where the player looks
 	var d := p - global_position
 	if Vector2(d.x, d.z).length() > 0.05:
 		model.rotation.y = atan2(d.x, d.z)

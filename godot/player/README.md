@@ -15,6 +15,7 @@
 | 空白鍵 | 跳 |
 | 滑鼠 / 滾輪 | 轉鏡頭 / 拉近拉遠（預設約 3 公尺，越肩視角） |
 | （自動） | 按 E 互動時鏡頭會稍微推近一下 |
+| V | 切換越肩第三人稱／第一人稱（第一人稱時身體跟著準心轉，攻擊打準心方向） |
 | E | 互動（最近、面前的東西） |
 | 左鍵 | 使用手上的工具 |
 | 1–5 | 切換工具 |
@@ -54,6 +55,7 @@ func get_tool_prompt(tool_id: String, player) -> String:   # 左鍵提示（可�
 - `held_tool: String`：手上的工具 id（`"hand"`、`"hoe"`、`"watering_can"`、`"seeds:carrot"`、`"feed:hay"`…）
 - `set_tools(ids: Array[String])`：設定 1–5 格的工具
 - `set_input_enabled(on)`：開選單、對話、過場時關掉操作
+- `set_first_person(on)` / `is_first_person()`，訊號 `view_changed(first_person)`
 - `set_camera_tension(t)`：鏡頭氣氛，0 = 白天農場，1 = 晚上／地窖／打 Boss（鏡頭更低、更近、視野更窄，約 1 秒內慢慢變過去）。中間值也可以，例如腐化越高越接近 1
 - `play_oneshot("interact" / "use_tool")`：播一次動作
 - `ground_point()`：腳前 1.2 公尺的地面點（鋤地用）

@@ -12,6 +12,7 @@ const KEYS := {
 	"jump": [KEY_SPACE],
 	"interact": [KEY_E],
 	"open_menu": [KEY_TAB],
+	"toggle_view": [KEY_V],
 	"tool_1": [KEY_1],
 	"tool_2": [KEY_2],
 	"tool_3": [KEY_3],

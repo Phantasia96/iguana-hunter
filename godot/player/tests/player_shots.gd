@@ -97,6 +97,19 @@ func _ready() -> void:
 	await shot("p7b_tense")
 	pl.set_camera_tension(0.0)
 	await wait(1.4)
+	pl.set_tools(["hoe"] as Array[String])
+	pl.camera_rig.yaw = 0.3
+	pl.camera_rig.pitch = -0.2
+	pl.set_first_person(true)
+	await wait(0.6)
+	print("fp facing ", pl.facing())
+	await shot("p7c_first_person")
+	pl.do_use_tool()
+	await wait(0.3)
+	await shot("p7d_first_person_swing")
+	await wait(0.6)
+	pl.set_first_person(false)
+	pl.set_tools(["hand", "hoe", "watering_can", "seeds:carrot", "feed:hay"] as Array[String])
 	TranslationServer.set_locale("en")
 	pl.camera_rig.yaw = 0.6
 	pl.camera_rig.pitch = -0.35
