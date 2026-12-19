@@ -72,6 +72,7 @@
   `fed(animal, item_id)` 訊號。改良飼料 id 是 `feed:improved`。
 - 自動澆水：`FarmField.auto_water = true`；市集加價：`ShippingBin.price_mult`
 - 天空變紅：`FarmSky.tint_amount`（0–1）
+- 主角鏡頭：`FarmSky` 會在 19–21 點把主角的 `set_camera_tension` 從 0 拉到 1；地窖或 Boss 戰可以設 `FarmSky.extra_tension = 1`
 - 存檔：`FarmState.register_saveable(key, obj)`，obj 要有 `get_save_data()` 和 `load_save_data(d)`
 
 ## 自動測試

@@ -7,6 +7,11 @@ extends Node
 @export var env_path: NodePath
 @export var tint := Color(0.75, 0.15, 0.12)
 @export_range(0, 1) var tint_amount := 0.0
+## 晚上讓主角鏡頭壓低拉近（呼叫主角的 set_camera_tension）
+@export var drive_camera_tension := true
+## 其他系統（地窖、Boss）可以把它設成 1，會跟夜晚取比較大的那個
+var extra_tension := 0.0
+var _last_tension := -1.0
 
 var sun: DirectionalLight3D
 var env: Environment
@@ -39,6 +44,21 @@ func _process(_delta: float) -> void:
 	var st := FarmState.find(self)
 	if st and st.clock:
 		apply(st.clock.minutes / 60.0)
+		if drive_camera_tension:
+			_update_tension(st.clock.minutes / 60.0)
+
+## 19 點開始變緊張，21 點最緊張；早上 6 點恢復
+func night_tension(h: float) -> float:
+	return clampf((h - 19.0) / 2.0, 0.0, 1.0)
+
+func _update_tension(h: float) -> void:
+	var t := maxf(night_tension(h), extra_tension)
+	if absf(t - _last_tension) < 0.01:
+		return
+	_last_tension = t
+	for p in get_tree().get_nodes_in_group("player"):
+		if p.has_method("set_camera_tension"):
+			p.set_camera_tension(t)
 
 func apply(h: float) -> void:
 	var a: Array = KEYS[0]
