@@ -77,9 +77,19 @@ func _ready() -> void:
 	hud = get_tree().get_first_node_in_group("farm_hud")
 	_select(0)
 
+var cam_dist := 3.0          ## 鏡頭距離，滾輪調整（1.8 ~ 7 公尺）
+
 func _place_cam() -> void:
-	cam.position = Vector3(sin(yaw) * 5.5, 3.6, cos(yaw) * 5.5)
-	cam.look_at(global_position + Vector3(0, 0.8, 0) if is_inside_tree() else Vector3.ZERO)
+	# 肩膀後方的近距離視角；靠近動物時再推近一點
+	var d := cam_dist
+	if target is FarmAnimal:
+		d *= 0.8
+	_cur_dist = lerpf(_cur_dist, d, 0.1)
+	var side := Vector3(cos(yaw), 0, -sin(yaw)) * 0.45
+	cam.position = Vector3(sin(yaw) * _cur_dist, 0.9 + _cur_dist * 0.45, cos(yaw) * _cur_dist) + side
+	cam.look_at(global_position + Vector3(0, 0.9, 0) + side * 1.2 if is_inside_tree() else Vector3.ZERO)
+
+var _cur_dist := 3.0
 
 func _select(i: int) -> void:
 	slot = clampi(i, 0, tools.size() - 1)
@@ -152,6 +162,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		_do_swing()
 		if target:
 			target.use_tool(held_tool, self)
+	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		cam_dist = clampf(cam_dist + (-0.4 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.4), 1.8, 7.0)
 	elif e is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		yaw -= e.relative.x * 0.01
 
