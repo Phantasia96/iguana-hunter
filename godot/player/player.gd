@@ -51,6 +51,7 @@ var _tool_long := false
 
 @onready var model: Node3D = $Model
 @onready var camera_rig: PlayerCameraRig = $CameraRig
+@onready var hud: PlayerHud = $Hud
 @onready var tool_socket: Node3D = $Model.find_child("ToolSocket", true, false)
 
 
@@ -65,6 +66,49 @@ func _ready() -> void:
 				_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 		_anim.play("idle")
 	select_slot(0)
+	_link_farm_hud.call_deferred()
+	_build_target_ring()
+
+
+func _link_farm_hud() -> void:
+	var farm_hud := get_tree().get_first_node_in_group("farm_hud")
+	if farm_hud and not has_node("FarmLink"):
+		var link := FarmLink.new()
+		link.name = "FarmLink"
+		link.hud = farm_hud
+		add_child(link)
+
+
+# Soft ring on the ground under the current target.
+var _ring: MeshInstance3D
+
+func _build_target_ring() -> void:
+	_ring = MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.42
+	tm.outer_radius = 0.56
+	_ring.mesh = tm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1, 0.88, 0.45, 0.9)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ring.material_override = m
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring.top_level = true
+	_ring.visible = false
+	add_child(_ring)
+
+
+func _update_ring() -> void:
+	if _ring == null:
+		return
+	_ring.visible = target != null
+	if target:
+		var scr: Script = target.get_script()
+		var r := 0.75 if scr and scr.get_global_name() == "CropPlot" else 1.1
+		var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.006) * 0.08
+		_ring.global_position = Vector3(target.global_position.x, global_position.y + 0.04, target.global_position.z)
+		_ring.scale = Vector3(r * pulse, 0.15, r * pulse)
 
 
 # ---------- public API ----------
@@ -229,6 +273,7 @@ func _physics_process(delta: float) -> void:
 	_update_tool_pose(delta)
 	_update_anim(h.length(), running)
 	_update_target()
+	_update_ring()
 
 
 func _update_anim(spd: float, running: bool) -> void:

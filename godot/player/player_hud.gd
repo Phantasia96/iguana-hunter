@@ -46,6 +46,7 @@ func _ready() -> void:
 	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bar.offset_top = -110; bar.offset_bottom = -24
 	root.add_child(bar)
+	_bar = bar
 	for i in 5:
 		var p := PanelContainer.new()
 		p.custom_minimum_size = Vector2(120, 80)
@@ -65,6 +66,17 @@ func _ready() -> void:
 	_on_target(null, "")
 
 
+var _bar: HBoxContainer
+
+## Hide our prompt + hotbar when another HUD (e.g. the farm HUD) shows them instead.
+func set_own_widgets_visible(on: bool) -> void:
+	_own_visible = on
+	_bar.visible = on
+	_on_target(_player.target, _player.target_prompt)
+
+var _own_visible := true
+
+
 func _process(_d: float) -> void:
 	_hint.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and _player.input_enabled
 
@@ -82,7 +94,7 @@ func _on_target(_t: Node3D, prompt: String) -> void:
 	if _player.target_tool_prompt != "":
 		lines.append(tr("PLAYER_TOOL_PROMPT") % _player.target_tool_prompt)
 	_prompt.text = "    ".join(lines)
-	_prompt.visible = not lines.is_empty()
+	_prompt.visible = _own_visible and not lines.is_empty()
 
 
 func _refresh_slots() -> void:
