@@ -14,7 +14,8 @@ const FARM_NAMES := {farm_cow="小牛", farm_chicken="小雞", farm_pig="小豬"
 	farm_fence_gate="柵門", farm_haybale="乾草捆", farm_haystack="乾草堆", farm_sign="木牌", farm_barrel="木桶",
 	farm_crate="木箱", farm_planter="花箱", farm_daisy="雛菊", farm_grass="草叢", farm_tree="圓樹", farm_bush="灌木",
 	farm_cow_c1="小牛（腐化1 微妙）", farm_cow_c2="小牛（腐化2 不對勁）", farm_cow_c3="小牛（腐化3 變異）", farm_chicken_c1="小雞（腐化1 微妙）", farm_chicken_c2="小雞（腐化2 不對勁）", farm_chicken_c3="小雞（腐化3 變異）", farm_pig_c1="小豬（腐化1 微妙）", farm_pig_c2="小豬（腐化2 不對勁）", farm_pig_c3="小豬（腐化3 變異）", farm_sheep_c1="小羊（腐化1 微妙）", farm_sheep_c2="小羊（腐化2 不對勁）", farm_sheep_c3="小羊（腐化3 變異）",
-	farm_boss_mother="最終 Boss：母體（變異的外婆）", farm_boss_mother_dark="最終 Boss：母體（黑暗版）", farm_grandma="外婆"}
+	farm_boss_mother="最終 Boss：母體（變異的外婆）", farm_boss_mother_dark="最終 Boss：母體（黑暗版）", farm_grandma="外婆",
+	farm_crop_carrot_s1="紅蘿蔔（種子）", farm_crop_carrot_s2="紅蘿蔔（發芽）", farm_crop_carrot_s3="紅蘿蔔（長葉）", farm_crop_carrot_s4="紅蘿蔔（成熟）", farm_crop_grass_s1="牧草（種子）", farm_crop_grass_s2="牧草（發芽）", farm_crop_grass_s3="牧草（長葉）", farm_crop_grass_s4="牧草（成熟）", farm_crop_corn_s1="玉米（種子）", farm_crop_corn_s2="玉米（發芽）", farm_crop_corn_s3="玉米（長葉）", farm_crop_corn_s4="玉米（成熟）", farm_crop_bellherb_s1="白鈴草（種子）", farm_crop_bellherb_s2="白鈴草（發芽）", farm_crop_bellherb_s3="白鈴草（長葉）", farm_crop_bellherb_s4="白鈴草（成熟）", farm_crop_carrot_corrupt="紅蘿蔔（腐化）", farm_crop_grass_corrupt="牧草（腐化）", farm_crop_corn_corrupt="玉米（腐化）", farm_item_carrot="採收：紅蘿蔔", farm_item_hay="採收：乾草束", farm_item_corn="採收：玉米棒", farm_item_bellherb="採收：白鈴草束", farm_plot="田地", farm_plot_wet="田地（澆過水）", farm_plot_corrupt="田地（腐化）"}
 var anim_name := "idle"
 var player: AnimationPlayer
 var idx := 0
