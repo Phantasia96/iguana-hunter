@@ -40,9 +40,13 @@ func interact(player) -> void:                # 按 E
 
 func use_tool(tool_id: String, player) -> bool:   # 按左鍵（可省略）
     ...
+
+func get_tool_prompt(tool_id: String, player) -> String:   # 左鍵提示（可省略），例如「鋤地」
+    ...
 ```
 
-主角會挑 2.6 公尺內、在面前、提示不是空字串的最近一個。
+主角會挑 2.6 公尺內、在面前、E 提示或左鍵提示不是空字串的最近一個。
+畫面下方會顯示「[E] 摸摸　[左鍵] 餵食」。只有左鍵動作的東西（還沒鋤的田、食槽）也選得到。
 
 **主角（`FarmPlayer`，在 group `"player"`）**
 

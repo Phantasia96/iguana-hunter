@@ -34,6 +34,10 @@ func interact(_player) -> void:
 		_t = 0.5
 
 
+func get_tool_prompt(tool_id: String, _player) -> String:
+	return tr("DEMO_FEED") if tool_id.begins_with("feed") and prompt_key == "DEMO_PET" else ""
+
+
 func use_tool(tool_id: String, _player) -> bool:
 	print("demo: used ", tool_id, " on ", name)
 	return false

@@ -5,6 +5,8 @@
 #       get_interact_prompt(player) -> String   (translated text; "" = not now)
 #       interact(player)                         (E key)
 #       use_tool(tool_id: String, player) -> bool (left click, optional)
+#       get_tool_prompt(tool_id, player) -> String (left-click hint, optional; a node with
+#                                                   only this and use_tool is targetable too)
 #   - Signals below for anything else (ground hoeing, combat, menus, sounds).
 class_name FarmPlayer
 extends CharacterBody3D
@@ -37,7 +39,8 @@ var held_tool: String = "hand"
 var slot := 0
 var input_enabled := true
 var target: Node3D = null
-var target_prompt := ""
+var target_prompt := ""  ## E prompt of the current target ("" = E does nothing)
+var target_tool_prompt := ""  ## left-click prompt from get_tool_prompt(held_tool, player)
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
@@ -229,11 +232,12 @@ func _update_target() -> void:
 	var best: Node3D = null
 	var best_score := INF
 	var best_prompt := ""
+	var best_tool_prompt := ""
 	var me := global_position
 	var fwd := facing()
 	for n in get_tree().get_nodes_in_group(GROUP_INTERACTABLE):
 		var node := n as Node3D
-		if node == null or not node.is_visible_in_tree() or not node.has_method("interact"):
+		if node == null or not node.is_visible_in_tree():
 			continue
 		var d := node.global_position - me
 		d.y = 0
@@ -246,15 +250,18 @@ func _update_target() -> void:
 		var score := dist - dot  # prefer close and in front
 		if score >= best_score:
 			continue
-		var p: String = node.get_interact_prompt(self) if node.has_method("get_interact_prompt") else ""
-		if p == "":
+		var p: String = node.get_interact_prompt(self) if node.has_method("get_interact_prompt") and node.has_method("interact") else ""
+		var tp: String = node.get_tool_prompt(held_tool, self) if node.has_method("get_tool_prompt") else ""
+		if p == "" and tp == "":
 			continue
 		best = node
 		best_score = score
 		best_prompt = p
-	if best != target or best_prompt != target_prompt:
+		best_tool_prompt = tp
+	if best != target or best_prompt != target_prompt or best_tool_prompt != target_tool_prompt:
 		target = best
 		target_prompt = best_prompt
+		target_tool_prompt = best_tool_prompt
 		target_changed.emit(target, target_prompt)
 
 

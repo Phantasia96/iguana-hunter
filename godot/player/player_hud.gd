@@ -65,8 +65,13 @@ func _notification(what: int) -> void:
 
 
 func _on_target(_t: Node3D, prompt: String) -> void:
-	_prompt.visible = prompt != ""
-	_prompt.text = tr("PLAYER_PROMPT") % prompt if prompt != "" else ""
+	var lines: PackedStringArray = []
+	if prompt != "":
+		lines.append(tr("PLAYER_PROMPT") % prompt)
+	if _player.target_tool_prompt != "":
+		lines.append(tr("PLAYER_TOOL_PROMPT") % _player.target_tool_prompt)
+	_prompt.text = "    ".join(lines)
+	_prompt.visible = not lines.is_empty()
 
 
 func _refresh_slots() -> void:
