@@ -62,3 +62,9 @@ blender -b -P blender/farm/cow.py -- godot/assets/custom/chibi_cow.glb godot/ass
 ```
 
 會動的節點名字（`Body`、`Head`、`Tail`、`Leg1~4`、`LegL/LegR`、`WingL/WingR`、`EarL/EarR`）不要改，動畫靠它們。
+
+## gear.py（第一版道具）
+出貨箱（open 動畫）、食槽（Feed 節點可隱藏）、雞舍、地窖門（open 動畫、Lock 節點可移除）、
+手持工具 farm_tool_hoe / watering_can / seeds / feed（原點＝手握點，握柄朝上，工具面朝前，比例以主角 1.6 m 為準，
+主角切到工具時會自動載入 res://assets/farm/farm_tool_<id>.glb）、產品（雞蛋、羊毛、松露）、普通飼料、改良飼料、淨化劑、外婆筆記本。
+sheet.py / montage.py：批次輸出預覽圖。
