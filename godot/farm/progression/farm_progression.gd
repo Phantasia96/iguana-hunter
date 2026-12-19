@@ -34,8 +34,8 @@ const SPECIES := ["chicken", "cow", "pig", "sheep"]
 const MAX_LEVEL := 3            # 第一版模型做到 3 級，4 級（恐怖）之後再開
 const LEVEL_MULT := [1.0, 1.5, 2.0, 3.0, 5.0]   # 設計文件的產量加成表
 const FEED_BONUS := 0.25        # 每吃一次改良飼料，當下產品價值 +25%
-const POINTS_PER_LEVEL := 3     # 每升一級會「用掉」幾點
-const ROLL_SPAN := 6.0          # 多出幾點時升級機率接近滿
+const POINTS_PER_LEVEL := 2     # 每升一級會「用掉」幾點
+const ROLL_SPAN := 4.0          # 多出幾點時升級機率接近滿（農場裡每隻每天最多吃一次）
 const ROLL_MAX := 0.95
 const START_MONEY := 50
 const START_TRUST := 80.0
@@ -103,6 +103,14 @@ func spend(n: int) -> bool:
 	return true
 
 # ───────── 解鎖 ─────────
+
+# 不花錢直接給（例如場景裡本來就蓋好的豬圈）
+func grant(id: String) -> void:
+	if UnlockData.get_def(id).is_empty() or is_unlocked(id):
+		return
+	_unlocked[id] = true
+	unlocked.emit(id)
+	_check_stage()
 
 func is_unlocked(id: String) -> bool:
 	return _unlocked.has(id)

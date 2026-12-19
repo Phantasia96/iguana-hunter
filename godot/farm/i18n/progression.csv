@@ -64,3 +64,7 @@ ENDING_WARM,Warm Ending,溫馨結局
 ENDING_WARM_DESC,The dog fights by your side. Grandma comes back to herself.,狗陪你一起戰鬥，外婆恢復清醒。
 ENDING_EERIE,Eerie Ending,詭異結局
 ENDING_EERIE_DESC,You face the Mother alone. The cellar has room for one more.,你獨自面對母體。地窖還空著一個位置。
+TOAST_UNLOCKED,Unlocked: {n},解鎖了：{n}
+TOAST_STAGE,New stage! {n},進入新階段！{n}
+UI_UPGRADES_TITLE,Farm Upgrades,農場升級
+UI_DEBUG_MONEY,(Test) +$1000,（測試用）+$1000
