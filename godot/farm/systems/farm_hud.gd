@@ -134,10 +134,12 @@ func _fill_inventory() -> void:
 	if keys.is_empty():
 		inv_list.add_child(_label(tr("INV_EMPTY"), 22))
 	for k in keys:
-		var dot := ColorRect.new()
-		dot.color = FarmData.item(k).get("color", Color.WHITE)
-		dot.custom_minimum_size = Vector2(22, 22)
-		inv_list.add_child(dot)
+		var ic := TextureRect.new()
+		ic.texture = FarmIcons.icon(k)
+		ic.custom_minimum_size = Vector2(36, 36)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		inv_list.add_child(ic)
 		inv_list.add_child(_label(FarmData.display_name(k), 22))
 		inv_list.add_child(_label("×%d" % state.inventory.count(k), 22))
 		var price := FarmData.sell_price(k)
