@@ -4,6 +4,16 @@
 class_name FarmHUD
 extends CanvasLayer
 
+## The quick bar was rearranged by drag and drop (5 inventory keys, "" = empty hand).
+signal hotbar_edited(tools: Array)
+## A quick-bar cell was clicked.
+signal hotbar_selected(index: int)
+
+const BAR_SIZE := 5
+const SLOT_PX := 84.0
+const BAG_PX := 76.0
+const ICONS_SCRIPT := "res://farm/systems/farm_icons.gd"
+
 const CREAM := Color(1.0, 0.97, 0.9, 0.94)
 const BROWN := Color(0.4, 0.27, 0.2)
 const PINK := Color(0.96, 0.62, 0.66)
@@ -16,6 +26,8 @@ var hotbar_box: HBoxContainer
 var toast_box: VBoxContainer
 var inv_panel: PanelContainer
 var inv_list: GridContainer
+var _bag_slots: Array[ItemSlot] = []
+var _bar_slots: Array[ItemSlot] = []
 var shop_panel: PanelContainer
 var shop_list: VBoxContainer
 var report_panel: PanelContainer
@@ -34,7 +46,9 @@ func _ready() -> void:
 	state.money_changed.connect(func(_m): _update_top())
 	state.clock.time_changed.connect(func(_m): _update_top())
 	state.toast.connect(show_toast)
-	state.inventory.changed.connect(func(_k, _c): if inv_panel.visible: _fill_inventory())
+	state.inventory.changed.connect(func(_k, _c):
+		_refresh_bar()
+		if inv_panel.visible: _fill_inventory())
 	state.day_started.connect(_on_day_started)
 	_update_top()
 
@@ -55,7 +69,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and state:
 		_update_top()
-		set_hotbar(_hotbar, _selected)
+		_refresh_bar()
 		if inv_panel.visible: _fill_inventory()
 		if shop_panel.visible: _fill_shop()
 		if report_panel.visible: _show_report(_last_report)
@@ -69,25 +83,93 @@ func set_prompt(text: String) -> void:
 	prompt_label.text = text
 	prompt_label.get_parent().visible = text != ""
 
+## Quick bar: up to 5 inventory keys ("" or "hand" = empty hand). Cells can be dragged.
 func set_hotbar(tools: Array, selected: int) -> void:
-	_hotbar = tools
+	if tools == _hotbar and selected == _selected and _bar_slots.size() == BAR_SIZE:
+		return
+	_hotbar = tools.duplicate()
 	_selected = selected
-	for c in hotbar_box.get_children():
-		c.queue_free()
-	for i in tools.size():
-		var p := _panel(PINK.lightened(0.5) if i == selected else CREAM, 14)
-		p.custom_minimum_size = Vector2(150, 0)
-		var l := Label.new()
-		var t: String = tools[i]
-		var n := tr("TOOL_" + t.to_upper()) if not ":" in t else FarmData.display_name(t)
-		if ":" in t:
-			n += " ×%d" % state.inventory.count_base(t)
-		l.text = "%d  %s" % [i + 1, n]
-		l.add_theme_color_override("font_color", BROWN)
-		l.add_theme_font_size_override("font_size", 20)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		p.add_child(l)
-		hotbar_box.add_child(p)
+	if _bar_slots.size() != BAR_SIZE:
+		for c in hotbar_box.get_children():
+			c.queue_free()
+		_bar_slots.clear()
+		for i in BAR_SIZE:
+			var sl := ItemSlot.new()
+			sl.setup("bar", i, SLOT_PX, true)
+			sl.dropped.connect(_on_slot_drop)
+			sl.clicked.connect(_on_slot_clicked)
+			hotbar_box.add_child(sl)
+			_bar_slots.append(sl)
+	_refresh_bar()
+
+func _refresh_bar() -> void:
+	for i in _bar_slots.size():
+		var k: String = _hotbar[i] if i < _hotbar.size() else ""
+		if k == "hand":
+			k = ""
+		var sel := i == _selected
+		var label := FarmData.display_name(k) if k != "" else tr("TOOL_HAND")
+		_bar_slots[i].show_item(k, state.inventory.count(k), sel, _slot_style(sel, true), label, _icon_for(k))
+
+func _slot_style(selected: bool, bar: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = PINK.lightened(0.55) if selected else (CREAM if bar else Color(0.97, 0.92, 0.84))
+	sb.set_corner_radius_all(14)
+	sb.border_color = Color(0.93, 0.55, 0.45) if selected else Color(0.85, 0.72, 0.6)
+	sb.set_border_width_all(5 if selected else 2)
+	sb.shadow_color = Color(0, 0, 0, 0.15)
+	sb.shadow_size = 3
+	return sb
+
+## Item picture: FarmData "icon" (a Texture2D or a res:// path) when someone adds one, else its colour.
+func _icon_for(k: String) -> Variant:
+	var it := FarmData.item(k)
+	var ic = it.get("icon", null)
+	if ic is String and ResourceLoader.exists(ic):
+		ic = load(ic)
+	if ic is Texture2D:
+		return ic
+	# FarmIcons (farm-product-icons branch) draws products, seeds and feed; tools keep their colour for now.
+	if it.get("kind", "") != "tool" and ResourceLoader.exists(ICONS_SCRIPT):
+		var tex = load(ICONS_SCRIPT).icon(k)
+		if tex is Texture2D:
+			return tex
+	return it.get("color", Color.WHITE)
+
+func _on_slot_clicked(sl: ItemSlot, button: int) -> void:
+	if sl.area != "bar":
+		return
+	if button == MOUSE_BUTTON_RIGHT:
+		var t := _hotbar.duplicate()
+		t.resize(BAR_SIZE)
+		t[sl.index] = ""
+		hotbar_edited.emit(t)
+	else:
+		hotbar_selected.emit(sl.index)
+
+func _on_slot_drop(target: ItemSlot, data: Dictionary) -> void:
+	var t := _hotbar.duplicate()
+	t.resize(BAR_SIZE)
+	for i in t.size():
+		if t[i] == null or t[i] == "hand":
+			t[i] = ""
+	var key: String = data.key
+	if data.area == "bag" and target.area == "bag":
+		state.inventory.move_slot(data.index, target.index)
+	elif data.area == "bag" and target.area == "bar":
+		var already := t.find(key)
+		if already >= 0:
+			t[already] = t[target.index]  # it was elsewhere on the bar: swap places
+		t[target.index] = key
+		hotbar_edited.emit(t)
+	elif data.area == "bar" and target.area == "bar":
+		var a: String = t[data.index]
+		t[data.index] = t[target.index]
+		t[target.index] = a
+		hotbar_edited.emit(t)
+	elif data.area == "bar" and target.area == "bag":
+		t[data.index] = ""
+		hotbar_edited.emit(t)
 
 func show_toast(text: String) -> void:
 	var p := _panel(CREAM, 12)
@@ -128,20 +210,26 @@ func _update_top() -> void:
 	money_label.text = "$ %d" % state.money
 
 func _fill_inventory() -> void:
-	for c in inv_list.get_children():
-		c.queue_free()
-	var keys := state.inventory.keys_sorted()
-	if keys.is_empty():
-		inv_list.add_child(_label(tr("INV_EMPTY"), 22))
-	for k in keys:
-		var dot := ColorRect.new()
-		dot.color = FarmData.item(k).get("color", Color.WHITE)
-		dot.custom_minimum_size = Vector2(22, 22)
-		inv_list.add_child(dot)
-		inv_list.add_child(_label(FarmData.display_name(k), 22))
-		inv_list.add_child(_label("×%d" % state.inventory.count(k), 22))
-		var price := FarmData.sell_price(k)
-		inv_list.add_child(_label(("$%d" % price) if FarmData.is_shippable(k) else "", 22))
+	var inv := state.inventory
+	inv.sync_slots()
+	if _bag_slots.size() != inv.slots.size():
+		for c in inv_list.get_children():
+			c.queue_free()
+		_bag_slots.clear()
+		for i in inv.slots.size():
+			var sl := ItemSlot.new()
+			sl.setup("bag", i, BAG_PX, false)
+			sl.dropped.connect(_on_slot_drop)
+			inv_list.add_child(sl)
+			_bag_slots.append(sl)
+	for i in inv.slots.size():
+		var k: String = inv.slots[i]
+		var tip := ""
+		if k != "":
+			tip = FarmData.display_name(k)
+			if FarmData.is_shippable(k):
+				tip += "   $%d" % FarmData.sell_price(k)
+		_bag_slots[i].show_item(k, inv.count(k), false, _slot_style(false, false), tip, _icon_for(k))
 
 func _fill_shop() -> void:
 	for c in shop_list.get_children():
@@ -266,10 +354,14 @@ func _build() -> void:
 	# 背包
 	inv_panel = _center_panel(root, "INV_TITLE")
 	inv_list = GridContainer.new()
-	inv_list.columns = 4
-	inv_list.add_theme_constant_override("h_separation", 18)
+	inv_list.columns = 8
+	inv_list.add_theme_constant_override("h_separation", 8)
 	inv_list.add_theme_constant_override("v_separation", 8)
 	inv_panel.get_child(0).add_child(inv_list)
+	var hint := _label("INV_HINT", 18)  # Label translates the key itself
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = 8 * (BAG_PX + 8)
+	inv_panel.get_child(0).add_child(hint)
 	# 商店
 	shop_panel = _center_panel(root, "SHOP_TITLE")
 	shop_list = VBoxContainer.new()

@@ -1,4 +1,4 @@
-# Close over-the-shoulder follow camera. Mouse turns it, wheel zooms, a SpringArm3D stops it clipping walls.
+# Close over-the-shoulder follow camera. Mouse turns it, a SpringArm3D stops it clipping walls.
 #
 # Mood hooks for other systems:
 #   set_tension(t)   0 = normal farm day, 1 = night / cellar / boss: lower, closer, narrower view.
@@ -10,9 +10,7 @@ extends Node3D
 @export var invert_y := false
 @export var pitch_min_deg := -65.0
 @export var pitch_max_deg := 25.0
-@export var distance := 3.0  ## player's chosen distance (mouse wheel)
-@export var distance_min := 1.6
-@export var distance_max := 6.0
+@export var distance := 3.0  ## camera distance (the mouse wheel switches tools, so no zoom)
 @export var height := 1.5  ## look-at height above the player's feet
 @export var shoulder := 0.45  ## sideways offset to the right, for an over-the-shoulder view
 @export var fov := 60.0
@@ -81,10 +79,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			get_viewport().set_input_as_handled()  # this click only grabs the mouse
 			return
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			distance = maxf(distance - 0.3, distance_min)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			distance = minf(distance + 0.3, distance_max)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and is_mouse_captured() and input_enabled:
