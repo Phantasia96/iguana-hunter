@@ -70,21 +70,69 @@ func run() -> void:
 
 	# --- 碰撞：往穀倉走會被擋住、往雞舍圍欄走會被擋住 ---
 	pl.yaw = 0.0
-	pl.position = Vector3(-3, 0, -8)
+	pl.position = Vector3(-2.5, 0, -9)
 	Input.action_press("ui_up")
 	await wait(2.0)
 	Input.action_release("ui_up")
-	check(pl.position.z > -11.5, "撞到穀倉停下（z=%.1f）" % pl.position.z)
+	check(pl.position.z > -13.5, "撞到穀倉停下（z=%.1f）" % pl.position.z)
 	pl.position = Vector3(4.5, 0, 0)
 	Input.action_press("ui_up")
 	await wait(1.5)
 	Input.action_release("ui_up")
 	check(pl.position.z > -2.3, "撞到雞舍圍欄停下（z=%.1f）" % pl.position.z)
+	var cgate: SwingDoor = demo.pens.chicken.gate
+	check(cgate != null and not cgate.is_open, "雞舍柵門一開始是關的")
 	pl.position = Vector3(2, 0, 0)
 	Input.action_press("ui_up")
 	await wait(1.2)
 	Input.action_release("ui_up")
-	check(pl.position.z < -2.5, "從柵門走得進雞舍（z=%.1f）" % pl.position.z)
+	check(pl.position.z > -2.3, "柵門關著時進不去（z=%.1f）" % pl.position.z)
+	check(cgate.get_interact_prompt() != "", "柵門有開門提示")
+	cgate.interact()
+	await wait(0.5)
+	pl.position = Vector3(2, 0, 0)
+	Input.action_press("ui_up")
+	await wait(1.2)
+	Input.action_release("ui_up")
+	check(pl.position.z < -2.5, "打開柵門走得進雞舍（z=%.1f）" % pl.position.z)
+	cgate.interact()
+	check(not cgate.is_open, "再按一次關上柵門")
+
+	# --- 小屋：門關著擋人、開門走進去、屋頂隱藏、床在裡面 ---
+	var house: FarmHouse = demo.house
+	var hp := house.global_position
+	pl.position = hp + Vector3(0, 0, 3.6)
+	pl.yaw = 0.0
+	await wait(0.3)
+	pl.cam.make_current()
+	await wait(0.4)
+	await shot("11_house_outside")
+	Input.action_press("ui_up")
+	await wait(1.0)
+	Input.action_release("ui_up")
+	check(pl.position.z > hp.z + 2.0, "門關著進不了小屋（z=%.1f）" % pl.position.z)
+	house.door.interact()
+	await wait(0.5)
+	Input.action_press("ui_up")
+	await wait(1.4)
+	Input.action_release("ui_up")
+	await wait(0.3)
+	check(pl.position.z < hp.z + 1.5, "開門走進小屋（z=%.1f）" % pl.position.z)
+	check(house.is_player_inside() and not house.get_node("Roof").visible, "進屋後屋頂隱藏")
+	check(house.bed.global_position.distance_to(pl.global_position) < 3.5, "床在屋裡、走得到")
+	pl.position = hp + Vector3(0.8, 0, 1.4)
+	pl.yaw = 0.5
+	await wait(0.6)
+	await shot("12_house_inside")
+	pl.position = Vector3(0, 0, 3)
+	await wait(0.3)
+	check(not house.is_player_inside(), "出屋後屋頂顯示")
+	house.door.set_open(false, true)
+
+	# --- 商店看得出來 ---
+	look(Vector3(-6.5, 4.0, 13.5), Vector3(-13.3, 2.2, 7.2))
+	await wait(0.3)
+	await shot("13_shop_stall")
 	pl.position = Vector3(0, 0, 3)
 
 	# --- 種田 ---

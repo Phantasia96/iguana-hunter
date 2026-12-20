@@ -59,3 +59,8 @@ REPORT_PRODUCED,%s ×%d ready to collect,%s ×%d 可以收了
 REPORT_HUNGRY,Went hungry: %s,沒吃飽：%s
 PROMPT_KEY_E,[E] %s,[E] %s
 PROMPT_KEY_LMB,[Left click] %s,[左鍵] %s
+PROMPT_OPEN_GATE,Open the gate,開柵門
+PROMPT_CLOSE_GATE,Close the gate,關柵門
+PROMPT_OPEN_DOOR,Open the door,開門
+PROMPT_CLOSE_DOOR,Close the door,關門
+SHOP_SIGN,General Store,雜貨店
