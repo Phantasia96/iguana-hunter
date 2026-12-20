@@ -24,6 +24,9 @@ static var ITEMS := {
 	"seeds:turnip": {name = "ITEM_SEEDS_TURNIP", kind = "seed", buy = 30, crop = "turnip", color = Color(0.9, 0.8, 0.95)},
 	"seeds:wheat":  {name = "ITEM_SEEDS_WHEAT", kind = "seed", buy = 10, crop = "wheat", color = Color(0.95, 0.88, 0.6)},
 	"seeds:pumpkin":{name = "ITEM_SEEDS_PUMPKIN", kind = "seed", buy = 80, crop = "pumpkin", color = Color(1.0, 0.7, 0.4)},
+	## 工具也放在背包裡，才能拖到快速欄（不能賣、不會用完）
+	"hoe":          {name = "TOOL_HOE", kind = "tool", color = Color(0.72, 0.5, 0.32)},
+	"watering_can": {name = "TOOL_WATERING_CAN", kind = "tool", color = Color(0.55, 0.75, 0.9)},
 	"feed:hay":     {name = "ITEM_HAY", kind = "feed", buy = 10, color = Color(0.9, 0.82, 0.45)},
 	## 外婆的改良飼料：腐化系統（farm/progression）會監聽 fed 訊號處理它
 	"feed:improved":{name = "ITEM_FEED_IMPROVED", kind = "feed", buy = 0, color = Color(0.7, 0.55, 0.85)},

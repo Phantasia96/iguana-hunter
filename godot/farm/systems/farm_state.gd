@@ -158,7 +158,7 @@ func _scene_key(n: Node) -> String:
 
 func get_save_data() -> Dictionary:
 	var d := {version = 1, money = money, shop = shop_items.duplicate(), clock = clock.get_save_data(),
-		inventory = inventory.get_save_data(), nodes = {}, extra = {}}
+		inventory = inventory.get_save_data(), inventory_slots = inventory.get_slot_data(), nodes = {}, extra = {}}
 	for n in get_tree().get_nodes_in_group("farm_saveable"):
 		d.nodes[_scene_key(n)] = n.get_save_data()
 	for k in _saveables:
@@ -174,6 +174,8 @@ func load_save_data(d: Dictionary) -> void:
 		for k in d.shop:
 			shop_items.append(str(k))
 	inventory.load_save_data(d.get("inventory", {}))
+	if d.has("inventory_slots"):
+		inventory.load_slot_data(d.inventory_slots)
 	var nodes: Dictionary = d.get("nodes", {})
 	for n in get_tree().get_nodes_in_group("farm_saveable"):
 		var k := _scene_key(n)

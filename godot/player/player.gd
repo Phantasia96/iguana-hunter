@@ -33,6 +33,8 @@ const LONG_TOOL_SWING := Vector3(PI + 0.3, 0.0, 0.12)  # past PI so the flip goe
 @export var turn_speed := 12.0
 @export var jump_velocity := 4.6
 @export var interact_range := 2.6
+## How far in front of the feet the player "aims" when picking a target (a farm tile is ~1 m).
+@export var aim_reach := 1.1
 ## Tool ids for slots 1–5. Farm systems can replace these with set_tools().
 @export var tools: Array[String] = ["hand", "hoe", "watering_can", "seeds:carrot", "feed:hay"]
 
@@ -122,9 +124,17 @@ func select_slot(i: int) -> void:
 	if i < 0 or i >= tools.size():
 		return
 	slot = i
-	held_tool = tools[i]
+	held_tool = tools[i] if tools[i] != "" else "hand"  # an empty quick-bar cell = bare hands
+	if held_tool != "hand" and not _has_item(held_tool):
+		held_tool = "hand"  # used up (e.g. the last seed): bare hands until restocked
 	_show_tool_model(held_tool)
 	held_tool_changed.emit(held_tool)
+
+
+# Inside a farm (FarmState present) a quick-bar item only works while the backpack has it.
+func _has_item(key: String) -> bool:
+	var st := get_tree().get_first_node_in_group("farm_state") if is_inside_tree() else null
+	return st == null or st.inventory.count(key) > 0
 
 
 ## Shows res://assets/farm/farm_tool_<id>.glb in the right hand if that file exists
@@ -190,7 +200,7 @@ func play_oneshot(anim_name: String) -> void:
 
 ## Point in front of the player's feet, e.g. the soil tile a hoe would hit.
 func ground_point() -> Vector3:
-	return global_position + facing() * 1.2
+	return global_position + facing() * aim_reach
 
 
 func facing() -> Vector3:
@@ -211,6 +221,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	for i in 5:
 		if event.is_action_pressed("tool_%d" % (i + 1)):
 			select_slot(i)
+			return
+	if event is InputEventMouseButton and event.pressed and tools.size() > 0:
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			select_slot((slot + 1) % tools.size())
+			return
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			select_slot((slot - 1 + tools.size()) % tools.size())
 			return
 	if event.is_action_pressed("interact"):
 		do_interact()
@@ -310,6 +327,7 @@ func _update_target() -> void:
 	var best_tool_prompt := ""
 	var me := global_position
 	var fwd := facing()
+	var aim := me + fwd * aim_reach
 	for n in get_tree().get_nodes_in_group(GROUP_INTERACTABLE):
 		var node := n as Node3D
 		if node == null or not node.is_visible_in_tree():
@@ -322,7 +340,11 @@ func _update_target() -> void:
 		var dot := fwd.dot(d / dist) if dist > 0.01 else 1.0
 		if dot < 0.0 and dist > 1.2:
 			continue  # behind us and not right next to us
-		var score := dist - dot  # prefer close and in front
+		# Score by distance to the spot just in front of the feet, so the tile you face wins
+		# over one beside you (same spot FarmState uses for ground clicks).
+		var a := node.global_position - aim
+		a.y = 0
+		var score := a.length()
 		if score >= best_score:
 			continue
 		var p: String = node.get_interact_prompt(self) if node.has_method("get_interact_prompt") and node.has_method("interact") else ""

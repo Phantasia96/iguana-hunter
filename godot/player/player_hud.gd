@@ -100,7 +100,7 @@ func _on_target(_t: Node3D, prompt: String) -> void:
 func _refresh_slots() -> void:
 	for i in _slots.size():
 		var id: String = _player.tools[i] if i < _player.tools.size() else ""
-		_slot_labels[i].text = tr(PlayerI18n.tool_key(id)) if id != "" else ""
+		_slot_labels[i].text = tr(PlayerI18n.tool_key(id if id != "" else "hand"))
 		var sb := StyleBoxFlat.new()
 		sb.set_corner_radius_all(14)
 		sb.bg_color = Color(1, 0.96, 0.86, 0.92) if i == _player.slot else Color(0.2, 0.17, 0.15, 0.55)

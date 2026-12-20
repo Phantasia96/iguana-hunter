@@ -47,6 +47,7 @@ TOOL_HOE,Hoe,鋤頭
 TOOL_WATERING_CAN,Watering Can,澆水壺
 INV_TITLE,Backpack,背包
 INV_EMPTY,Empty,空空的
+INV_HINT,Drag items to arrange them. Drag one onto the quick bar below to equip it; drag it back or right-click to remove. Mouse wheel or 1–5 switches.,拖曳物品可以換位置。拖到下方快速欄就能裝備；拖回背包或按右鍵拿掉。滑鼠滾輪或 1–5 切換。
 SHOP_TITLE,Shop,雜貨攤
 SHOP_BUY,Buy %d,買 %d
 REPORT_TITLE,End of Day %d,第 %d 天結算
