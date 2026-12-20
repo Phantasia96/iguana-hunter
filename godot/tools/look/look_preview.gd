@@ -1,9 +1,10 @@
-## 畫面風格預覽：載入農場 demo，套用一種風格，拍幾張固定角度的截圖。
-## godot --path . res://tools/look/look_preview.tscn -- --look <base|cozy|gloom|toon> --out <資料夾>
+## 畫面預覽：載入農場 demo，在白天、黃昏、夜晚各拍一張固定角度的截圖，方便調光影時前後比較。
+## godot --path . res://tools/look/look_preview.tscn -- --out <資料夾> [--look <檔名前綴>] [--tension]
+## --tension：模擬地窖／Boss（FarmSky.extra_tension = 1）
 extends Node
 
 var out := "/tmp/look"
-var look := "base"
+var look := "farm"
 var demo: Node3D
 var cam: Camera3D
 
@@ -24,12 +25,8 @@ func _ready() -> void:
 	demo.add_child(cam)
 	var st: FarmState = demo.state
 	st.clock.paused = true
-	if look != "base":
-		var fl = Node3D.new()
-		fl.set_script(load("res://tools/look/farm_look.gd"))
-		fl.name = "Look"
-		fl.style = look
-		demo.add_child(fl)
+	if "--tension" in args:
+		demo.get_node("Sky").extra_tension = 1.0
 	await get_tree().create_timer(1.0).timeout
 	for s in [["day", 10.0 * 60, Vector3(-2, 3.4, 9.5), Vector3(1, 1.0, -4)],
 			["dusk", 18.2 * 60, Vector3(8, 2.6, 9), Vector3(-2, 1.4, -6)],

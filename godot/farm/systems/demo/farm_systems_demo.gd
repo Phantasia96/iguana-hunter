@@ -74,17 +74,12 @@ func _build_world() -> void:
 	var sky := Sky.new()
 	sky.sky_material = ProceduralSkyMaterial.new()
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.fog_enabled = true
-	env.fog_density = 0.0015
-	env.fog_sky_affect = 0.3
+	# 霧、調色、後處理都由 FarmSky 設定
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60
 	add_child(sun)
 	# 草地
 	var ground := StaticBody3D.new()
@@ -92,10 +87,6 @@ func _build_world() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(120, 120)
 	gm.mesh = pm
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = Color(0.56, 0.78, 0.45)
-	gmat.roughness = 1.0
-	gm.material_override = gmat
 	ground.add_child(gm)
 	var gc := CollisionShape3D.new()
 	var ws := WorldBoundaryShape3D.new()
@@ -115,6 +106,34 @@ func _build_world() -> void:
 		_model(P + ("farm_daisy.glb" if i % 3 == 0 else "farm_grass.glb"), p, randf() * 360, randf_range(0.8, 1.2), false)
 	_model(P + "farm_haystack.glb", Vector3(5, 0, -10), 20, 1.0)
 	_model(P + "farm_haybale.glb", Vector3(-6.5, 0, -9), 10, 1.0)
+	_build_scenery(gm)
+
+## 地面材質、小路、草叢、樹林邊界、小道具、燈籠（farm_scenery.gd）
+func _build_scenery(gm: MeshInstance3D) -> void:
+	var sc := FarmScenery.new()
+	sc.name = "Scenery"
+	sc.ground = gm
+	# 商店 → 出貨箱 → 動物圈；出貨箱 → 床、穀倉；往南出農場
+	sc.paths = [
+		Vector4(-10.5, 4.5, -10.5, 7.2), Vector4(-10.5, 7.2, -3.0, 7.2), Vector4(-3.0, 7.2, -2.5, 3.5),
+		Vector4(-2.5, 3.5, 2.0, -1.5), Vector4(2.0, -1.5, 9.5, -1.0), Vector4(9.5, -1.0, 9.5, 0.6),
+		Vector4(-2.5, 3.5, -1.0, -9.0), Vector4(-1.0, -9.0, -3.0, -11.5), Vector4(-3.0, 7.2, -2.0, 18.0),
+	]
+	# 主田和之後解鎖的田（farm_bridge.gd 的 FIELD_OFFSETS）
+	for c in [Vector2(-7, 0), Vector2(-7, -4.4), Vector2(-7, 4.4), Vector2(-13.5, -4.4)]:
+		sc.soil_rects.append(Rect2(c - Vector2(3.1, 2.0), Vector2(6.2, 4.0)))
+	sc.dirt_spots = [Vector3(-1.0, -11.0, 4.0), Vector3(-10.5, 4.5, 1.6)]
+	sc.keep_clear = [Rect2(-6, -17, 12, 6.5), Rect2(-17.5, -14.5, 5, 5), Rect2(-12, 3.5, 3, 2.2)]
+	sc.lantern_spots = [Vector3(-1.6, 0, -10.2), Vector3(5.8, 0, -1.6), Vector3(-3.8, 0, 4.6), Vector3(-9.2, 0, 7.9), Vector3(12.2, 0, 0.8)]
+	add_child(sc)
+	sc.build()
+	# 穀倉旁邊的木頭、木桶、南瓜，路口的牌子
+	sc.prop(FarmScenery.K + "log_stackLarge.glb", Vector3(-7.2, 0, -12.5), 1.1, 90, true)
+	sc.prop(P + "farm_barrel.glb", Vector3(0.2, 0, -10.8), 0.9)
+	sc.prop(P + "farm_barrel.glb", Vector3(0.9, 0, -11.3), 0.9)
+	sc.prop(FarmScenery.K + "crop_pumpkin.glb", Vector3(-5.8, 0, -10.4), 0.5)
+	sc.prop(FarmScenery.K + "crop_pumpkin.glb", Vector3(-6.4, 0, -10.0), 0.4)
+	sc.prop(P + "farm_sign.glb", Vector3(-3.9, 0, 8.4), 1.2, 160)
 
 func _build_farm() -> void:
 	field = FarmField.new()

@@ -7,7 +7,11 @@ uniform vec3 grass_dry : source_color;
 uniform vec3 dirt : source_color = vec3(0.47, 0.36, 0.24);
 uniform vec3 soil : source_color = vec3(0.33, 0.23, 0.15);
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
-uniform vec4 paths[12];
+uniform vec4 paths[16];
+uniform vec4 soil_rects[4];
+uniform int soil_count = 0;
+uniform vec4 dirt_spots[4];
+uniform int dirt_count = 0;
 uniform int path_count = 0;
 
 varying vec3 wpos;
@@ -40,13 +44,18 @@ void fragment() {
 	float path = 1.0 - smoothstep(edge - 0.2, edge + 0.1, d);
 	vec3 dc = dirt * (0.8 + 0.35 * n4) * (0.9 + 0.2 * n2);
 	c = mix(c, dc, path);
-	// 田下面的土
-	vec2 q = abs(p - vec2(-7.0, 0.0)) - vec2(3.1, 2.0);
-	float field = 1.0 - smoothstep(-0.2, 0.25 + (n3 - 0.5) * 0.4, max(q.x, q.y));
-	c = mix(c, soil * (0.85 + 0.3 * n4), field);
-	// 穀倉前的泥地
-	float barn = 1.0 - smoothstep(3.0, 5.5 + n3 * 1.5, length((p - vec2(-1.0, -11.0)) * vec2(0.8, 1.2)));
-	c = mix(c, dc, barn * 0.85);
+	// 田下面的土（xy = 中心，zw = 半寬、半深）
+	for (int i = 0; i < soil_count; i++) {
+		vec2 q = abs(p - soil_rects[i].xy) - soil_rects[i].zw;
+		float field = 1.0 - smoothstep(-0.2, 0.25 + (n3 - 0.5) * 0.4, max(q.x, q.y));
+		c = mix(c, soil * (0.85 + 0.3 * n4), field);
+	}
+	// 建築前的泥地（xy = 中心，z = 半徑）
+	for (int i = 0; i < dirt_count; i++) {
+		float r = dirt_spots[i].z;
+		float m = 1.0 - smoothstep(r * 0.6, r + n3 * 1.5, length(p - dirt_spots[i].xy));
+		c = mix(c, dc, m * 0.85);
+	}
 	ALBEDO = c;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;
