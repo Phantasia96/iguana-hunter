@@ -106,49 +106,12 @@ func _make_bubble() -> void:
 	_bubble.position.y = _local_aabb(model).end.y + 0.4
 	_update_bubble()
 
-static var _bubble_tex := {}
-
-## 畫一個 Q 版泡泡：白底、咖啡色邊、中間一顆產品顏色的蛋形
-static func bubble_texture(col: Color) -> Texture2D:
-	var key := col.to_html()
-	if _bubble_tex.has(key):
-		return _bubble_tex[key]
-	var n := 96
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var c := Vector2(n / 2.0, n / 2.0)
-	var outline := Color(0.45, 0.3, 0.22)
-	for y in n:
-		for x in n:
-			var p := Vector2(x + 0.5, y + 0.5)
-			var d := p.distance_to(c)
-			var px := Color(0, 0, 0, 0)
-			if d < 44:
-				px = outline
-			if d < 40:
-				px = Color(1, 0.98, 0.93)
-			# 蛋形：上窄下寬的橢圓
-			var q := (p - c - Vector2(0, 2)) / Vector2(19, 25)
-			if q.y < 0:
-				q.x *= 1.15
-			var e := q.length()
-			if e < 1.0:
-				px = col.darkened(0.25) if e > 0.86 else col
-				if (p - c - Vector2(-7, -9)).length() < 5:
-					px = Color(1, 1, 1)
-			# 下面的小尾巴
-			if y > n - 10 and absf(x - n / 2.0) < (n - y) * 0.9:
-				px = outline
-			img.set_pixel(x, y, px)
-	var tex := ImageTexture.create_from_image(img)
-	_bubble_tex[key] = tex
-	return tex
-
 func _update_bubble() -> void:
 	if not _bubble:
 		return
 	_bubble.visible = product_ready != ""
 	if product_ready != "":
-		(_bubble as Sprite3D).texture = bubble_texture(FarmData.item(product_ready).get("color", Color.WHITE))
+		(_bubble as Sprite3D).texture = FarmIcons.bubble(product_ready)
 
 # ---------- 走動 ----------
 

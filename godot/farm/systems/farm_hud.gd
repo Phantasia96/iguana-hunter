@@ -12,7 +12,6 @@ signal hotbar_selected(index: int)
 const BAR_SIZE := 5
 const SLOT_PX := 84.0
 const BAG_PX := 76.0
-const ICONS_SCRIPT := "res://farm/systems/farm_icons.gd"
 
 const CREAM := Color(1.0, 0.97, 0.9, 0.94)
 const BROWN := Color(0.4, 0.27, 0.2)
@@ -129,11 +128,9 @@ func _icon_for(k: String) -> Variant:
 		ic = load(ic)
 	if ic is Texture2D:
 		return ic
-	# FarmIcons (farm-product-icons branch) draws products, seeds and feed; tools keep their colour for now.
-	if it.get("kind", "") != "tool" and ResourceLoader.exists(ICONS_SCRIPT):
-		var tex = load(ICONS_SCRIPT).icon(k)
-		if tex is Texture2D:
-			return tex
+	# FarmIcons draws products, seeds and feed; tools keep their colour for now.
+	if it.get("kind", "") != "tool":
+		return FarmIcons.icon(k)
 	return it.get("color", Color.WHITE)
 
 func _on_slot_clicked(sl: ItemSlot, button: int) -> void:
