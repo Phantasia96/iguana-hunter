@@ -39,6 +39,11 @@ func random_point() -> Vector3:
 	var m := 0.6
 	return Vector3(randf_range(-size.x / 2 + m, size.x / 2 - m), 0, randf_range(-size.y / 2 + m, size.y / 2 - m))
 
+## 把一點限制在圈內（本地座標）
+func clamp_point(p: Vector3) -> Vector3:
+	var m := 0.5
+	return Vector3(clampf(p.x, -size.x / 2 + m, size.x / 2 - m), p.y, clampf(p.z, -size.y / 2 + m, size.y / 2 - m))
+
 func add_animal(sp: String = species, d: Dictionary = {}) -> FarmAnimal:
 	var a := FarmAnimal.new()
 	a.species = sp

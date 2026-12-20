@@ -87,6 +87,15 @@ func _place_cam() -> void:
 	_cur_dist = lerpf(_cur_dist, d, 0.1)
 	var side := Vector3(cos(yaw), 0, -sin(yaw)) * 0.45
 	cam.position = Vector3(sin(yaw) * _cur_dist, 0.9 + _cur_dist * 0.45, cos(yaw) * _cur_dist) + side
+	# 跟正式主角一樣：鏡頭被牆擋住時拉到牆前面（像 SpringArm）
+	if is_inside_tree():
+		var pivot := global_position + Vector3(0, 1.4, 0)
+		var want := global_transform * cam.position
+		var q := PhysicsRayQueryParameters3D.create(pivot, want)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if hit:
+			cam.global_position = hit.position + (pivot - want).normalized() * 0.25
 	cam.look_at(global_position + Vector3(0, 0.9, 0) + side * 1.2 if is_inside_tree() else Vector3.ZERO)
 
 var _cur_dist := 3.0
