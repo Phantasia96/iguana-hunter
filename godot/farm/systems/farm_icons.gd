@@ -127,6 +127,11 @@ static func icon(key: String) -> Texture2D:
 	var id := FarmData.base_id(key)
 	if _icons.has(id):
 		return _icons[id]
+	# Tools use pictures rendered from their 3D models (tools/render_tool_icons.tscn).
+	var tool_png := "res://assets/farm/icons/tool_%s.png" % id
+	if FarmData.item(id).get("kind", "") == "tool" and ResourceLoader.exists(tool_png):
+		_icons[id] = load(tool_png)
+		return _icons[id]
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	_draw(img, _layers(id, FarmData.item(id).get("color", Color.WHITE)), Vector2(0, 0), 1.0)
 	var tex := ImageTexture.create_from_image(img)
