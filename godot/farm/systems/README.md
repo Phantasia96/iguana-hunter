@@ -45,7 +45,9 @@
 | `farm_data.gd` | 物品、作物、動物的數值表 |
 | `farm_state.gd` | 中心節點：錢、背包、時鐘、睡覺結算、存檔 |
 | `farm_clock.gd` | 遊戲時鐘（6:00 到 24:00 約現實 10 分鐘） |
-| `farm_sky.gd` | 日夜光影（太陽、天空、環境光） |
+| `farm_sky.gd` | 日夜光影與畫面氣氛：太陽、有雲和星星的天空、環境光、霧、調色、暗角。白天是暖色繪本風，入夜（或 `extra_tension = 1`，地窖／Boss 用）漸漸變成陰鬱童話風 |
+| `farm_scenery.gd` | 農場的景：地面材質和泥土小路、隨風擺動的草叢、外圍樹林、石頭／樹樁／蘑菇／花、晚上會亮的燈籠。位置由 demo 的 `_build_scenery()` 設定 |
+| `look/` | 地面、草、天空、全螢幕後處理的 shader；`preview.jpg` 是改版前後對比 |
 | `farm_inventory.gd` | 背包 |
 | `crop_plot.gd` / `farm_field.gd` | 一格田 / 一整塊田 |
 | `farm_animal.gd` / `farm_pen.gd` / `feed_trough.gd` | 動物 / 動物圈 / 食槽 |
@@ -82,3 +84,9 @@ godot --path . res://farm/systems/demo/farm_systems_demo.tscn -- --farmtest <截
 ```
 
 會跑 5 天的流程（種田、餵食、收成、出貨、睡覺、存讀檔、凌晨昏倒），檢查 37 項結果並截圖。
+
+## 調畫面
+
+- 日夜的顏色、亮度在 `farm_sky.gd` 的 `KEYS`；白天和陰鬱兩組調色（飽和度、霧、暗角、顆粒）在 `DAY_LOOK`、`GLOOM_LOOK`。
+- 草的顏色、樹林顏色、燈籠顏色和亮度是 `FarmScenery` 的 export 變數。
+- 前後對比截圖：`godot --path . res://tools/look/look_preview.tscn -- --out /tmp/look`（加 `--tension` 看地窖／Boss 的樣子）。
