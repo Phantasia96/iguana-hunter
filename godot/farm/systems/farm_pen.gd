@@ -10,6 +10,7 @@ extends Node3D
 @export var gate_side := 2            ## 0 北 1 東 2 南 3 西
 
 var _counter := 0
+var gate: SwingDoor                   ## 柵門（按 E 開關）
 
 func _enter_tree() -> void:
 	add_to_group("farm_pen")
@@ -55,8 +56,6 @@ func add_animal(sp: String = species, d: Dictionary = {}) -> FarmAnimal:
 func _build_fence() -> void:
 	var fence: PackedScene = load(FarmData.FARM + "farm_fence.glb")
 	var post: PackedScene = load(FarmData.FARM + "farm_fence_post.glb")
-	var gate_path := FarmData.FARM + "farm_fence_gate.glb"
-	var gate: PackedScene = load(gate_path) if ResourceLoader.exists(gate_path) else fence
 	var holder := Node3D.new()
 	holder.name = "Fence"
 	add_child(holder)
@@ -73,18 +72,27 @@ func _build_fence() -> void:
 		var seg := length / n
 		for i in n:
 			var is_gate := si == gate_side and i == n / 2
-			var f: Node3D = (gate if is_gate else fence).instantiate()
-			f.position = start + dir * (seg * (i + 0.5))
+			var center := start + dir * (seg * (i + 0.5))
+			if is_gate:
+				# 柵門：按 E 開關，關著時擋人；本地 +z 朝圈內，所以門往裡開
+				gate = SwingDoor.new()
+				gate.name = "Gate"
+				gate.width = seg
+				gate.position = center
+				gate.rotation.y = atan2(-dir.z, dir.x)
+				holder.add_child(gate)
+				continue
+			var f: Node3D = fence.instantiate()
+			f.position = center
 			f.rotation.y = atan2(-dir.z, dir.x)
 			f.scale.x = seg / 2.0
 			holder.add_child(f)
-			if not is_gate:
-				_fence_wall(holder, start + dir * (seg * (i + 0.5)), dir, seg)
+			_fence_wall(holder, center, dir, seg)
 		var p: Node3D = post.instantiate()
 		p.position = start
 		holder.add_child(p)
 
-## 一段圍欄的碰撞牆（柵門那段不加，才走得進去）
+## 一段圍欄的碰撞牆（柵門自己有碰撞）
 func _fence_wall(holder: Node3D, center: Vector3, dir: Vector3, length: float) -> void:
 	var body := StaticBody3D.new()
 	var col := CollisionShape3D.new()
@@ -102,7 +110,8 @@ func get_save_data() -> Dictionary:
 	for a: FarmAnimal in animals():
 		list.append(a.get_save_data())
 	var t := trough()
-	return {animals = list, counter = _counter, trough = t.get_save_data() if t else {}}
+	return {animals = list, counter = _counter, trough = t.get_save_data() if t else {},
+		gate_open = gate.is_open if gate else false}
 
 func load_save_data(d: Dictionary) -> void:
 	for a in animals():
@@ -112,6 +121,8 @@ func load_save_data(d: Dictionary) -> void:
 	for ad in d.get("animals", []):
 		add_animal(ad.get("species", species), ad)
 	_counter = int(d.get("counter", _counter))
+	if gate:
+		gate.set_open(bool(d.get("gate_open", false)), true)
 	var t := trough()
 	if t and d.has("trough"):
 		t.load_save_data(d.trough)

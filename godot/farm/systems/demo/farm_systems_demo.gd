@@ -11,6 +11,7 @@ var player: CharacterBody3D
 var field: FarmField
 var pens := {}
 var bin: ShippingBin
+var house: FarmHouse
 
 func _ready() -> void:
 	randomize()
@@ -94,17 +95,20 @@ func _build_world() -> void:
 	ground.add_child(gc)
 	add_child(ground)
 	# 場景裝飾
-	_model(P + "farm_barn.glb", Vector3(-3, 0, -13), 0, 1.0)
-	_model(P + "farm_silo.glb", Vector3(3.5, 0, -14), 0, 1.0)
-	_model(P + "farm_windmill.glb", Vector3(-15, 0, -12), 30, 1.0)
-	for p in [Vector3(-16, 0, 2), Vector3(-14, 0, 9), Vector3(16, 0, -10), Vector3(18, 0, 6), Vector3(12, 0, 12), Vector3(-9, 0, 13)]:
+	# 大建築放大，跟主角比起來才有份量
+	_model(P + "farm_barn.glb", Vector3(-2.5, 0, -16.5), 0, 1.6)
+	_model(P + "farm_silo.glb", Vector3(4.5, 0, -17.5), 0, 1.7)
+	_model(P + "farm_windmill.glb", Vector3(-19, 0, -14), 30, 1.8)
+	for p in [Vector3(-16, 0, 2), Vector3(-17.5, 0, 11), Vector3(16, 0, -10), Vector3(18, 0, 6), Vector3(12, 0, 12), Vector3(-9, 0, 13)]:
 		_model(P + "farm_tree.glb", p, randf() * 360, randf_range(0.9, 1.3), true, 0.35)
 	for i in 40:
 		var p := Vector3(randf_range(-20, 20), 0, randf_range(-12, 14))
 		if absf(p.x) < 14 and p.z > -9 and p.z < 9:
 			continue
+		if Rect2(-15, -13.5, 8, 6.5).has_point(Vector2(p.x, p.z)) or Rect2(-15.5, 5, 4, 4.5).has_point(Vector2(p.x, p.z)):
+			continue   # 小屋、商店裡不要長花
 		_model(P + ("farm_daisy.glb" if i % 3 == 0 else "farm_grass.glb"), p, randf() * 360, randf_range(0.8, 1.2), false)
-	_model(P + "farm_haystack.glb", Vector3(5, 0, -10), 20, 1.0)
+	_model(P + "farm_haystack.glb", Vector3(6, 0, -11), 20, 1.0)
 	_model(P + "farm_haybale.glb", Vector3(-6.5, 0, -9), 10, 1.0)
 	_build_scenery(gm)
 
@@ -115,24 +119,27 @@ func _build_scenery(gm: MeshInstance3D) -> void:
 	sc.ground = gm
 	# 商店 → 出貨箱 → 動物圈；出貨箱 → 床、穀倉；往南出農場
 	sc.paths = [
-		Vector4(-10.5, 4.5, -10.5, 7.2), Vector4(-10.5, 7.2, -3.0, 7.2), Vector4(-3.0, 7.2, -2.5, 3.5),
+		Vector4(-11.8, 7.2, -3.0, 7.2), Vector4(-3.0, 7.2, -2.5, 3.5),
 		Vector4(-2.5, 3.5, 2.0, -1.5), Vector4(2.0, -1.5, 9.5, -1.0), Vector4(9.5, -1.0, 9.5, 0.6),
-		Vector4(-2.5, 3.5, -1.0, -9.0), Vector4(-1.0, -9.0, -3.0, -11.5), Vector4(-3.0, 7.2, -2.0, 18.0),
+		Vector4(-2.5, 3.5, -1.0, -9.0), Vector4(-1.0, -9.0, -2.5, -11.6), Vector4(-3.0, 7.2, -2.0, 18.0),
+		# 小屋門口
+		Vector4(-1.0, -9.0, -6.5, -7.6), Vector4(-6.5, -7.6, -11.0, -7.3),
 	]
 	# 主田和之後解鎖的田（farm_bridge.gd 的 FIELD_OFFSETS）
 	for c in [Vector2(-7, 0), Vector2(-7, -4.4), Vector2(-7, 4.4), Vector2(-13.5, -4.4)]:
 		sc.soil_rects.append(Rect2(c - Vector2(3.1, 2.0), Vector2(6.2, 4.0)))
-	sc.dirt_spots = [Vector3(-1.0, -11.0, 4.0), Vector3(-10.5, 4.5, 1.6)]
-	sc.keep_clear = [Rect2(-6, -17, 12, 6.5), Rect2(-17.5, -14.5, 5, 5), Rect2(-12, 3.5, 3, 2.2)]
-	sc.lantern_spots = [Vector3(-1.6, 0, -10.2), Vector3(5.8, 0, -1.6), Vector3(-3.8, 0, 4.6), Vector3(-9.2, 0, 7.9), Vector3(12.2, 0, 0.8)]
+	sc.dirt_spots = [Vector3(-1.0, -11.5, 4.0), Vector3(-12.2, 7.2, 1.8)]
+	# 穀倉＋筒倉、風車、小屋、商店附近不要放雜物
+	sc.keep_clear = [Rect2(-7, -22, 15, 10.5), Rect2(-22, -17, 6, 6), Rect2(-15, -13.5, 8, 6.5), Rect2(-15.5, 5, 4, 4.5)]
+	sc.lantern_spots = [Vector3(-1.6, 0, -10.2), Vector3(5.8, 0, -1.6), Vector3(-3.8, 0, 4.6), Vector3(-9.2, 0, 7.9), Vector3(12.2, 0, 0.8), Vector3(-7.4, 0, -6.6)]
 	add_child(sc)
 	sc.build()
 	# 穀倉旁邊的木頭、木桶、南瓜，路口的牌子
-	sc.prop(FarmScenery.K + "log_stackLarge.glb", Vector3(-7.2, 0, -12.5), 1.1, 90, true)
-	sc.prop(P + "farm_barrel.glb", Vector3(0.2, 0, -10.8), 0.9)
-	sc.prop(P + "farm_barrel.glb", Vector3(0.9, 0, -11.3), 0.9)
-	sc.prop(FarmScenery.K + "crop_pumpkin.glb", Vector3(-5.8, 0, -10.4), 0.5)
-	sc.prop(FarmScenery.K + "crop_pumpkin.glb", Vector3(-6.4, 0, -10.0), 0.4)
+	sc.prop(FarmScenery.K + "log_stackLarge.glb", Vector3(-7.4, 0, -14.5), 1.1, 90, true)
+	sc.prop(P + "farm_barrel.glb", Vector3(1.4, 0, -12.0), 0.9)
+	sc.prop(P + "farm_barrel.glb", Vector3(2.1, 0, -12.5), 0.9)
+	sc.prop(FarmScenery.K + "crop_pumpkin.glb", Vector3(-6.0, 0, -11.6), 0.5)
+	sc.prop(FarmScenery.K + "crop_pumpkin.glb", Vector3(-6.6, 0, -11.2), 0.4)
 	sc.prop(P + "farm_sign.glb", Vector3(-3.9, 0, 8.4), 1.2, 160)
 
 func _build_farm() -> void:
@@ -143,8 +150,8 @@ func _build_farm() -> void:
 	field.position = Vector3(-7, 0, 0)
 	add_child(field)
 	for spec in [["ChickenPen", "chicken", Vector3(2, 0, -4), Vector2(6, 4), 3, 2],
-			["PigPen", "pig", Vector3(9.5, 0, -4), Vector2(5, 4), 2, 3],
-			["SheepPen", "sheep", Vector3(9.5, 0, 3.5), Vector2(5, 5), 2, 3]]:
+			["PigPen", "pig", Vector3(9.5, 0, -4), Vector2(5, 4), 2, 2],      # 門朝南，對著小路
+			["SheepPen", "sheep", Vector3(9.5, 0, 3.5), Vector2(5, 5), 2, 0]]:  # 門朝北，對著小路
 		var pen := FarmPen.new()
 		pen.name = spec[0]
 		pen.species = spec[1]
@@ -155,7 +162,8 @@ func _build_farm() -> void:
 		add_child(pen)
 		var trough := FeedTrough.new()
 		trough.name = "Trough"
-		trough.position = Vector3(0, 0, -pen.size.y / 2 + 0.7)
+		# 食槽放在柵門的對面，開門時不會撞到
+		trough.position = Vector3(0, 0, (pen.size.y / 2 - 0.7) * (1 if pen.gate_side == 0 else -1))
 		pen.add_child(trough)
 		pens[spec[1]] = pen
 	# 狗在外面自由走動（不會被改良）
@@ -173,9 +181,11 @@ func _build_farm() -> void:
 	add_child(bin)
 	var shop := ShopStand.new()
 	shop.name = "Shop"
-	shop.position = Vector3(-10.5, 0, 4.5)
+	shop.position = Vector3(-13.3, 0, 7.2)
+	shop.rotation_degrees.y = 90   # 攤子正面朝東，對著小路
 	add_child(shop)
-	var bed := FarmBed.new()
-	bed.name = "Bed"
-	bed.position = Vector3(-0.5, 0, -9)
-	add_child(bed)
+	# 主角的小屋：床在裡面，門朝南
+	house = FarmHouse.new()
+	house.name = "House"
+	house.position = Vector3(-11.0, 0, -10.2)
+	add_child(house)

@@ -75,7 +75,7 @@ static func add_solid(node: Node3D, shrink := 0.85, trunk := 0.0) -> StaticBody3
 	var col := CollisionShape3D.new()
 	if trunk > 0.0:
 		var cyl := CylinderShape3D.new()
-		cyl.radius = trunk
+		cyl.radius = trunk / maxf(node.scale.x, 0.01)   # trunk 是世界單位的半徑
 		cyl.height = maxf(box.size.y, 1.0)
 		col.shape = cyl
 		col.position = Vector3(box.get_center().x, box.position.y + cyl.height / 2, box.get_center().z)

@@ -205,7 +205,10 @@ func _treeline() -> void:
 			var a := TAU * i / count + _rng.randf() * 0.1
 			var r := 28.0 + ring * 7.0 + _rng.randf() * 5.0
 			var p := Vector3(c.x + cos(a) * r * 1.15, 0, c.y + sin(a) * r)
-			_tint(_place(K + kinds[_rng.randi() % kinds.size()] + ".glb", p, _rng.randf_range(6.0, 10.0) + ring * 1.5), ring * 0.12)
+			var tree := _place(K + kinds[_rng.randi() % kinds.size()] + ".glb", p, _rng.randf_range(6.0, 10.0) + ring * 1.5)
+			_tint(tree, ring * 0.12)
+			if tree:
+				FarmMesh.add_solid(tree, 0.85, 0.45)   # 樹幹擋人
 	for i in 60:
 		var a := _rng.randf() * TAU
 		var r := _rng.randf_range(20.0, 26.0)
