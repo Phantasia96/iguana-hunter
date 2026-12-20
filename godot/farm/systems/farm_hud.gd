@@ -128,9 +128,8 @@ func _icon_for(k: String) -> Variant:
 		ic = load(ic)
 	if ic is Texture2D:
 		return ic
-	# FarmIcons draws products, seeds and feed; tools keep their colour for now.
-	if it.get("kind", "") != "tool":
-		return FarmIcons.icon(k)
+	# FarmIcons: drawn products/seeds/feed, and tool pictures rendered from the 3D models.
+	return FarmIcons.icon(k)
 	return it.get("color", Color.WHITE)
 
 func _on_slot_clicked(sl: ItemSlot, button: int) -> void:
