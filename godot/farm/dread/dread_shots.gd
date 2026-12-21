@@ -96,9 +96,11 @@ func _ready() -> void:
 	await shot("5_cellar")
 
 	# 6. 走到底：田的正下方
-	p.debug_pose(Vector3(4.2, -4.1, 1.7), PI * 0.5, 0.02)
+	p.debug_pose(Vector3(4.3, -4.1, 1.5), PI * 0.5, 0.16)
+	p.tool_holder.visible = false
 	await frames(40)
 	await shot("6_room")
+	p.tool_holder.visible = true
 
 	# 7. 結尾
 	p.debug_pose(Vector3(2.0, -4.1, 1.2), PI * 0.5, -0.05)

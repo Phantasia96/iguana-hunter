@@ -82,7 +82,9 @@ var hole_lid: StaticBody3D
 var ending := false
 var fade: ColorRect
 var end_label: Label
-var cellar_heart: MeshInstance3D
+var cellar_heart: Node3D
+var mother_eyes: Array[Node3D] = []
+var mother_head: Node3D
 var cellar_chains: Node3D
 var aim_ring: MeshInstance3D
 
@@ -611,17 +613,14 @@ func _build_cellar() -> void:
 		_solid(Vector3(1.55, 3.2, 0.2), Vector3(side * 1.72, -2.6, 3.7), cellar_pit, m_stone)
 	_mi(_box(Vector3(2.1, 1.2, 0.2)), m_stone, cellar_pit, Vector3(0, -0.6, 3.7))
 	_solid(Vector3(5.2, 3.2, 0.2), Vector3(0, -2.6, 10.0), cellar_pit, m_stone)
-	# 母體：佔滿房間的一端，根往牆和天花板長進去
-	cellar_heart = _mi(_sphere(1.3, 28), m_flesh, cellar_pit, Vector3(0, -2.95, 8.4), Vector3.ZERO, Vector3(1.3, 0.9, 1.0))
-	_collider(Vector3(3.2, 2.4, 2.4), Vector3(0, -2.95, 8.4), cellar_pit)
-	for k in 11:
-		_mi(_sphere(rng.randf_range(0.25, 0.6), 14), m_flesh, cellar_heart,
-			Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0.0, 0.9), rng.randf_range(-0.9, 0.5)))
-	for k in 16:
+	# 母體：外婆的上半身長在一大團肉上，房間的另一頭
+	cellar_heart = _build_mother(cellar_pit, Vector3(0, -4.1, 8.6))
+	_collider(Vector3(3.2, 2.2, 2.4), Vector3(0, -3.0, 8.6), cellar_pit)
+	for k in 14:
 		var a := rng.randf() * TAU
-		var L := rng.randf_range(2.0, 4.0)
-		var root := _mi(_cyl(0.02, 0.09, L, 6), m_flesh, cellar_pit,
-			Vector3(cos(a) * 1.3, -2.9 + sin(a) * 0.9, 8.4 - absf(sin(a * 2.0)) * 0.6))
+		var L := rng.randf_range(2.0, 3.5)
+		var root := _mi(_cyl(0.02, 0.08, L, 6), m_flesh, cellar_pit,
+			Vector3(cos(a) * 1.6, -3.1 + absf(sin(a)) * 1.2, 9.2))
 		root.rotation = Vector3(rng.randf_range(-1.2, 1.2), rng.randf() * TAU, rng.randf_range(-1.4, 1.4))
 	# 爬上樓梯的根
 	for k in 9:
@@ -668,7 +667,7 @@ func _build_cellar() -> void:
 	cellar_pit.add_child(pit_light)
 	var room_light := OmniLight3D.new()
 	room_light.light_color = Color(1.0, 0.12, 0.06)
-	room_light.light_energy = 1.0
+	room_light.light_energy = 0.45
 	room_light.omni_range = 6.0
 	room_light.position = Vector3(0, -2.0, 6.6)
 	cellar_pit.add_child(room_light)
@@ -680,6 +679,143 @@ func _build_cellar() -> void:
 	cellar_glow.position = Vector3(0, 0.05, 0)
 	cellar_glow.light_volumetric_fog_energy = 3.0
 	c.add_child(cellar_glow)
+
+
+# 母體：一團肉、肚子上一圈長牙的嘴、嵌在肉裡的眼珠；上面長出外婆的上半身：
+# 圓眼鏡發著光、長長的灰白頭髮、張開的嘴，兩隻細長的手往前撐在地上。
+func _build_mother(parent: Node3D, pos: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	var skin := _mat(Color(0.5, 0.45, 0.44), 0.65, 0.15, Color(0.3, 0.25, 0.26), 4.0)
+	skin.subsurf_scatter_enabled = true
+	skin.subsurf_scatter_strength = 0.3
+	var shawl := _mat(Color(0.2, 0.13, 0.13), 1.0, 0.4, Color(0.08, 0.05, 0.05), 5.0)
+	var hair := _mat(Color(0.62, 0.6, 0.58), 0.8)
+	hair.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bone := _mat(Color(0.78, 0.72, 0.6), 0.5)
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.02, 0.0, 0.0)
+	var eyeball := _mat(Color(0.85, 0.82, 0.75), 0.25)
+	var lens := StandardMaterial3D.new()
+	lens.albedo_color = Color(0.9, 0.85, 0.6)
+	lens.emission_enabled = true
+	lens.emission = Color(1.0, 0.85, 0.55)
+	lens.emission_energy_multiplier = 0.7
+	var rim := _mat(Color(0.25, 0.17, 0.1), 0.5)
+	rim.metallic = 0.6
+
+	# 肉團
+	_mi(_sphere(1.3, 28), m_flesh, root, Vector3(0, 0.95, 0), Vector3.ZERO, Vector3(1.35, 0.78, 1.0))
+	for k in 12:
+		var a := rng.randf() * TAU
+		_mi(_sphere(rng.randf_range(0.25, 0.5), 14), m_flesh, root,
+			Vector3(cos(a) * 1.3, rng.randf_range(0.3, 1.3), sin(a) * 0.9 + 0.2))
+	# 肚子上的嘴
+	_mi(_sphere(0.5, 20), black, root, Vector3(0, 0.78, -1.1), Vector3.ZERO, Vector3(1.7, 0.34, 0.5))
+	for i in 11:
+		var x := -0.72 + i * 0.144
+		var zf := -1.3 * sqrt(maxf(0.0, 1.0 - pow(x / 1.75, 2.0))) + 0.08
+		var L := rng.randf_range(0.18, 0.3)
+		_mi(_cyl(0.0, 0.045, L, 6), bone, root, Vector3(x, 0.92 - L * 0.4, zf), Vector3(PI, 0, 0))
+		_mi(_cyl(0.0, 0.04, L * 0.8, 6), bone, root, Vector3(x + 0.07, 0.64 + L * 0.3, zf + 0.02))
+	# 嵌在肉裡的眼珠，會一直看著你
+	for p in [Vector3(-0.95, 1.2, -0.75), Vector3(0.85, 1.35, -0.8), Vector3(-0.45, 1.55, -0.95), Vector3(1.15, 0.8, -0.6), Vector3(-1.2, 0.65, -0.45), Vector3(0.4, 1.5, -0.98)]:
+		var e := Node3D.new()
+		e.position = p
+		root.add_child(e)
+		var r := rng.randf_range(0.08, 0.13)
+		_mi(_sphere(r, 14), eyeball, e)
+		_mi(_sphere(r * 0.45, 10), black, e, Vector3(0, 0, -r * 0.75), Vector3.ZERO, Vector3(1, 1, 0.5))
+		mother_eyes.append(e)
+
+	# 外婆的上半身：駝著背往前傾
+	var torso := Node3D.new()
+	torso.position = Vector3(0, 1.55, -0.1)
+	torso.rotation.x = -0.5
+	root.add_child(torso)
+	var body := CapsuleMesh.new()
+	body.radius = 0.36
+	body.height = 1.15
+	_mi(body, shawl, torso, Vector3(0, 0.45, 0), Vector3.ZERO, Vector3(1.15, 1, 0.85))
+	var head := Node3D.new()
+	head.position = Vector3(0, 1.12, -0.05)
+	head.rotation.x = 0.4
+	torso.add_child(head)
+	mother_head = head
+	_mi(_sphere(0.23, 20), skin, head, Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.15, 1.0))
+	# 鼻子、凹下去的臉頰
+	_mi(_cyl(0.0, 0.04, 0.12, 8), skin, head, Vector3(0, 0.0, -0.23), Vector3(-PI * 0.5 + 0.3, 0, 0))
+	# 圓眼鏡（發光）
+	for side in [-1.0, 1.0]:
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.075
+		ring.outer_radius = 0.09
+		_mi(ring, rim, head, Vector3(side * 0.095, 0.05, -0.215), Vector3(PI * 0.5, 0, 0))
+		_mi(_cyl(0.077, 0.077, 0.006, 16), lens, head, Vector3(side * 0.095, 0.05, -0.218), Vector3(PI * 0.5, 0, 0))
+		_mi(_box(Vector3(0.1, 0.012, 0.012)), rim, head, Vector3(side * 0.22, 0.06, -0.15), Vector3(0, side * 0.9, 0))
+	_mi(_box(Vector3(0.04, 0.012, 0.012)), rim, head, Vector3(0, 0.07, -0.225))
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.8, 0.5)
+	glow.light_energy = 0.25
+	glow.omni_range = 0.8
+	glow.position = Vector3(0, 0.05, -0.4)
+	head.add_child(glow)
+	# 張開的嘴和兩顆尖牙
+	_mi(_sphere(0.07, 12), black, head, Vector3(0, -0.14, -0.19), Vector3.ZERO, Vector3(1.1, 1.6, 0.6))
+	for side in [-1.0, 1.0]:
+		_mi(_cyl(0.0, 0.016, 0.09, 6), bone, head, Vector3(side * 0.04, -0.07, -0.215), Vector3(PI, 0, 0))
+	# 頭髮：頭頂的髮髻，和一大把垂下來蓋住臉兩邊的灰白長髮
+	_mi(_sphere(0.11, 12), hair, head, Vector3(0, 0.24, 0.08))
+	_mi(_sphere(0.235, 18), hair, head, Vector3(0, 0.04, 0.03), Vector3.ZERO, Vector3(1.02, 1.12, 1.0))
+	for k in 46:
+		var a := lerpf(-PI * 0.95, PI * 0.95, rng.randf())
+		var start := Vector3(sin(a) * 0.22, 0.16, -cos(a) * 0.2 + 0.03)
+		if absf(a) < 0.5:
+			continue
+		var L := rng.randf_range(0.55, 1.2)
+		var strand := Node3D.new()
+		strand.position = start
+		# 頭往前傾，讓頭髮在世界裡大致往下垂
+		strand.rotation = Vector3(rng.randf_range(0.0, 0.35), 0, rng.randf_range(-0.12, 0.12) + sin(a) * 0.15)
+		head.add_child(strand)
+		_mi(_box(Vector3(0.012, L, 0.005)), hair, strand, Vector3(0, -L * 0.5, 0))
+	# 兩隻細長的手：肩膀抬高、手肘往外、手掌撐在地上往你這邊伸
+	for side in [-1.0, 1.0]:
+		var shoulder := torso.transform * Vector3(side * 0.34, 0.75, 0)
+		var elbow := Vector3(side * 1.35, 1.75, -1.0)
+		var hand := Vector3(side * 0.85, 0.06, -2.2)
+		_limb(root, shoulder, elbow, 0.07, 0.05, skin)
+		_limb(root, elbow, hand, 0.05, 0.035, skin)
+		_mi(_sphere(0.06, 10), skin, root, elbow)
+		var palm := _mi(_box(Vector3(0.12, 0.03, 0.14)), skin, root, hand)
+		palm.rotation.y = side * 0.3
+		for f in 4:
+			var tip := hand + Vector3(side * (-0.06 + f * 0.04) + side * 0.02, -0.03, -0.2 - absf(f - 1.5) * -0.02)
+			_limb(root, hand + Vector3(side * (-0.05 + f * 0.035), 0, -0.05), tip, 0.012, 0.008, skin)
+	# 正面的冷光：讓輪廓看得清楚；嘴裡透出紅光
+	var fill := OmniLight3D.new()
+	fill.light_color = Color(0.55, 0.65, 0.9)
+	fill.light_energy = 0.5
+	fill.omni_range = 3.2
+	fill.position = Vector3(0.5, 2.9, -1.6)
+	root.add_child(fill)
+	var maw := OmniLight3D.new()
+	maw.light_color = Color(1.0, 0.15, 0.06)
+	maw.light_energy = 0.8
+	maw.omni_range = 2.2
+	maw.position = Vector3(0, 0.8, -1.5)
+	root.add_child(maw)
+	return root
+
+
+# 從 a 到 b 的一段圓柱（手臂、手指用）
+func _limb(parent: Node3D, a: Vector3, b: Vector3, r_a: float, r_b: float, mat: Material) -> void:
+	var d := b - a
+	var mi := _mi(_cyl(r_b, r_a, d.length(), 8), mat, parent, (a + b) * 0.5)
+	var up := d.normalized()
+	var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+	mi.basis = Basis(side, up, side.cross(up))
 
 
 func _build_player() -> void:
@@ -1288,7 +1424,7 @@ func _process(delta: float) -> void:
 		prompt = ""
 		aim_ring.visible = false
 	elif _near_heart():
-		prompt = "[E] 把手放上去"
+		prompt = "[E] 握住她的手"
 		aim_ring.visible = false
 	elif player.position.y < -1.0:
 		aim_ring.visible = false
@@ -1364,8 +1500,11 @@ func _apply_tension(now: float) -> void:
 	if depth >= MAX_DEPTH:
 		cellar_glow.light_energy = 0.5 + beat * 0.6
 		cellar_glow.omni_range = 4.0
+	if depth >= MAX_DEPTH:
+		for e in mother_eyes:
+			e.look_at(cam.global_position, Vector3.UP)
 	if depth >= MAX_DEPTH and not ending:
-		cellar_heart.scale = Vector3(1.3, 0.9, 1.0) * (1.0 + beat * 0.05)
+		cellar_heart.scale = Vector3.ONE * (1.0 + beat * 0.025)
 		m_flesh.emission_energy_multiplier = 0.05 + beat * 0.35
 
 
@@ -1392,10 +1531,10 @@ func _open_cellar() -> void:
 func start_ending() -> void:
 	ending = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	note_label.text = "它是溫的。它在等你。"
+	note_label.text = "她的手是溫的。她一直在等你。"
 	note_label.modulate.a = 1.0
 	var t := create_tween()
-	t.tween_property(cellar_heart, "scale", Vector3(1.3, 0.9, 1.0) * 1.15, 2.5).set_trans(Tween.TRANS_SINE)
+	t.tween_property(cellar_heart, "scale", Vector3.ONE * 1.08, 2.5).set_trans(Tween.TRANS_SINE)
 	t.parallel().tween_property(self, "pitch", 0.15, 2.5)
 	t.tween_property(fade, "color:a", 1.0, 2.5)
 	t.tween_callback(func(): end_label.text = "外婆：「歡迎回家。」\n\n\n試玩版到這裡結束")
