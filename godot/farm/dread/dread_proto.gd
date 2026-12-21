@@ -61,6 +61,8 @@ var viewmodel: Node3D
 var tool_holder: Node3D
 var lantern_light: OmniLight3D
 var swing_t := 0.0
+var tool_rest_pos := Vector3(0.3, -0.34, -0.5)
+var tool_rest_rot := Vector3.ZERO
 var swing_cd := 0.0
 var env: Environment
 var moon: DirectionalLight3D
@@ -644,6 +646,13 @@ func _build_player() -> void:
 	lantern_light.position = Vector3(0.05, 0.05, -0.15)
 	lantern.add_child(lantern_light)
 	# 右手：工具
+	# 煤油燈照到右手的一點光
+	var fill := OmniLight3D.new()
+	fill.light_color = Color(1.0, 0.68, 0.4)
+	fill.light_energy = 0.5
+	fill.omni_range = 0.9
+	fill.position = Vector3(0.05, -0.2, -0.45)
+	viewmodel.add_child(fill)
 	tool_holder = Node3D.new()
 	tool_holder.position = Vector3(0.34, -0.36, -0.55)
 	viewmodel.add_child(tool_holder)
@@ -654,25 +663,98 @@ func _rebuild_tool() -> void:
 	for ch in tool_holder.get_children():
 		ch.queue_free()
 	var glove := _mat(Color(0.2, 0.15, 0.11), 0.9, 0.3, Color(0.1, 0.07, 0.05), 4.0)
-	var hand := _mi(CapsuleMesh.new(), glove, tool_holder, Vector3(0, -0.02, 0.05), Vector3(0.9, 0, 0), Vector3(0.09, 0.1, 0.09))
-	hand.mesh.radial_segments = 10
+	var blade_mat := _mat(Color(0.72, 0.7, 0.66), 0.3, 0.25, Color(0.4, 0.36, 0.32), 6.0)
+	blade_mat.metallic = 0.35
+	blade_mat.rim_enabled = true
+	blade_mat.rim = 0.6
+	blade_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rust := _mat(Color(0.36, 0.2, 0.12), 0.6, 0.3, Color(0.12, 0.06, 0.04), 6.0)
+	rust.metallic = 0.25
+	rust.rim_enabled = true
+	rust.rim = 0.5
+	rust.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wrap := _mat(Color(0.24, 0.2, 0.15), 1.0, 0.5, Color(0.1, 0.08, 0.06), 8.0)
+	# 每種農具在畫面上擺的位置（位置、角度、握把長度）
+	match tool_lv:
+		0:
+			tool_rest_pos = Vector3(0.3, -0.34, -0.5)
+			tool_rest_rot = Vector3(0.9, 0, 0)
+		1:
+			tool_rest_pos = Vector3(0.3, -0.34, -0.55)
+			tool_rest_rot = Vector3(-0.15, 0.2, 0.2)
+		2:
+			tool_rest_pos = Vector3(0.4, -0.62, -0.62)
+			tool_rest_rot = Vector3(-0.3, 0.2, 0.3)
+		3:
+			tool_rest_pos = Vector3(0.3, -0.34, -0.55)
+			tool_rest_rot = Vector3(-0.15, 0.2, 0.2)
+	# 手套（握拳）
+	var fist := _mi(_sphere(0.05, 12), glove, tool_holder, Vector3(0, 0.03, 0), Vector3.ZERO, Vector3(1.0, 1.25, 1.1))
+	_mi(_cyl(0.045, 0.05, 0.2, 10), glove, tool_holder, Vector3(0.02, -0.08, 0.05), Vector3(0.5, 0, -0.2))
 	if tool_lv == 0:
+		fist.scale = Vector3(1.2, 1.4, 1.5)
 		return
-	var handle_len: float = [0.0, 0.36, 0.75, 0.6][tool_lv]
-	_mi(_cyl(0.018, 0.022, handle_len, 8), m_wood, tool_holder, Vector3(0, handle_len * 0.5 - 0.06, -0.02), Vector3(-0.15, 0, 0))
-	var blade_root := Node3D.new()
-	blade_root.position = Vector3(0, handle_len - 0.06, -0.06)
-	tool_holder.add_child(blade_root)
-	var arc_r: float = [0.0, 0.16, 0.3, 0.22][tool_lv]
-	var segs := 9
-	for k in segs:
-		var a := lerpf(0.1, PI * 0.95, float(k) / (segs - 1))
-		var w := lerpf(0.04, 0.008, float(k) / (segs - 1))
-		_mi(_box(Vector3(0.01, w, arc_r * 0.38)), m_metal, blade_root,
-			Vector3(0, sin(a) * arc_r * 0.5, -cos(a) * arc_r + arc_r), Vector3(-a, 0, 0))
-	if tool_lv == 3:
-		# 收割鉤：多一根倒鉤
-		_mi(_box(Vector3(0.012, 0.02, 0.18)), m_metal, blade_root, Vector3(0, -0.04, -0.08), Vector3(0.6, 0, 0))
+	var handle_len: float = [0.0, 0.3, 0.85, 0.34][tool_lv]
+	var handle := _mi(_cyl(0.017, 0.021, handle_len, 10), m_wood, tool_holder, Vector3(0, handle_len * 0.5 - 0.05, 0))
+	# 握把纏布
+	_mi(_cyl(0.024, 0.024, 0.12, 10), wrap, handle, Vector3(0, -handle_len * 0.5 + 0.09, 0))
+	var top := Node3D.new()
+	top.position = Vector3(0, handle_len - 0.05, 0)
+	tool_holder.add_child(top)
+	_mi(_cyl(0.024, 0.02, 0.03, 10), m_metal, top, Vector3(0, -0.01, 0))
+	match tool_lv:
+		1:
+			# 鐮刀：一彎月牙
+			_mi(_crescent(0.13, 0.05, PI * 1.05, 0.006), blade_mat, top, Vector3(0, 0.0, 0))
+		2:
+			# 長柄鐮：長木桿、大刀片朝外
+			_mi(_crescent(0.22, 0.06, PI * 0.8, 0.008), blade_mat, top, Vector3(0, 0, 0), Vector3(0, 0, 0.5))
+			_mi(_cyl(0.012, 0.012, 0.16, 8), m_wood, tool_holder, Vector3(0.0, handle_len * 0.45, 0.05), Vector3(PI * 0.5, 0, 0))
+		3:
+			# 收割鉤：生鏽、有鋸齒的兩片刀
+			_mi(_crescent(0.15, 0.05, PI * 1.15, 0.007, 7), rust, top)
+			_mi(_crescent(0.08, 0.03, PI * 0.9, 0.006, 5), rust, top, Vector3(0, 0.02, 0.01), Vector3(0, PI, 0.4))
+
+
+# 月牙形刀片，在 XY 平面上，從 (0, 0) 往上彎到左邊；teeth > 0 時內側有鋸齒
+func _crescent(r: float, width: float, arc: float, thick: float, teeth := 0) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 28
+	var c := Vector2(-r, 0)
+	var outer: Array[Vector2] = []
+	var inner: Array[Vector2] = []
+	for i in n + 1:
+		var t := float(i) / n
+		var a := t * arc
+		var dir := Vector2(cos(a), sin(a))
+		var w := width * (1.0 - t) * (0.55 + 0.45 * sin(minf(t * 3.0, 1.0) * PI * 0.5)) + 0.002
+		if teeth > 0 and t > 0.1 and t < 0.9 and i % 2 == 0:
+			w += width * 0.35
+		outer.append(c + dir * r)
+		inner.append(c + dir * (r - w))
+	var h := thick * 0.5
+	for i in n:
+		var o0 := outer[i]
+		var o1 := outer[i + 1]
+		var i0 := inner[i]
+		var i1 := inner[i + 1]
+		for z in [h, -h]:
+			st.add_vertex(Vector3(o0.x, o0.y, z))
+			st.add_vertex(Vector3(i0.x, i0.y, z))
+			st.add_vertex(Vector3(o1.x, o1.y, z))
+			st.add_vertex(Vector3(i0.x, i0.y, z))
+			st.add_vertex(Vector3(i1.x, i1.y, z))
+			st.add_vertex(Vector3(o1.x, o1.y, z))
+		# 刀背
+		st.add_vertex(Vector3(o0.x, o0.y, h))
+		st.add_vertex(Vector3(o1.x, o1.y, h))
+		st.add_vertex(Vector3(o0.x, o0.y, -h))
+		st.add_vertex(Vector3(o1.x, o1.y, h))
+		st.add_vertex(Vector3(o1.x, o1.y, -h))
+		st.add_vertex(Vector3(o0.x, o0.y, -h))
+	st.generate_normals()
+	return st.commit()
 
 
 # ───────────────────────── 介面
@@ -1064,7 +1146,9 @@ func _process(delta: float) -> void:
 		swing_cd = interval
 		swing()
 	swing_t = maxf(0.0, swing_t - delta * 5.0)
-	tool_holder.rotation = Vector3(-swing_t * 0.9, swing_t * 0.5, swing_t * 0.4)
+	# 揮的時候：往左下劃過去
+	tool_holder.position = tool_rest_pos + Vector3(-swing_t * 0.18, -swing_t * 0.06, -swing_t * 0.05)
+	tool_holder.rotation = tool_rest_rot + Vector3(-swing_t * 0.7, swing_t * 0.3, swing_t * 0.9)
 	viewmodel.position = Vector3(0, sin(now * 1.7) * 0.006, 0)
 
 	# 稻草人：慢慢轉頭看你；時間到就把附近熟的東西拉進土裡

@@ -29,6 +29,14 @@ func _ready() -> void:
 		out = args[i + 1]
 	p = get_parent()
 	await frames(2)
+	if "--tools" in args:
+		p.debug_pose(Vector3(0.2, 0, 5.0), 0.05, -0.45)
+		for k in 4:
+			await frames(20)
+			await shot("tool%d" % p.tool_lv)
+			p.buy("tool", true)
+		get_tree().quit()
+		return
 	# 1. 剛開始：一個人、一盞燈、一塊田
 	p.debug_pose(Vector3(1.2, 0, 6.6), 0.18, -0.22)
 	p.show_note("start")
