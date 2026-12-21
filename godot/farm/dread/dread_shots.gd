@@ -94,4 +94,15 @@ func _ready() -> void:
 	p.debug_pose(Vector3(9.7, 0.2, 1.2), PI * 0.5, -0.92)
 	await frames(40)
 	await shot("5_cellar")
+
+	# 6. 走到底：田的正下方
+	p.debug_pose(Vector3(4.2, -4.1, 1.7), PI * 0.5, 0.02)
+	await frames(40)
+	await shot("6_room")
+
+	# 7. 結尾
+	p.debug_pose(Vector3(2.0, -4.1, 1.2), PI * 0.5, -0.05)
+	p.start_ending()
+	await frames(60)
+	await shot("7_ending")
 	get_tree().quit()

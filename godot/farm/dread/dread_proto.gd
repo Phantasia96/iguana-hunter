@@ -10,6 +10,10 @@ const FIELD_ORIGIN := Vector3(-4.95, 0.0, -3.15)
 const REACH := 4.2
 const CELLAR_POS := Vector3(8.6, 0.0, 1.2)
 const MAX_DEPTH := 5
+const MAX_GROW := 8
+const STEPS := 14
+const HOLE_NEAR := 0.9   # 洞口在地窖本地 z 的範圍：-0.9 到 2.1
+const HOLE_FAR := 2.1
 const SCARECROW_SLOTS := [
 	Vector3(-6.1, 0, -1.0), Vector3(6.1, 0, -2.6), Vector3(-1.4, 0, -4.4),
 	Vector3(2.8, 0, 4.4), Vector3(-6.1, 0, 3.4), Vector3(6.1, 0, 2.2),
@@ -73,6 +77,11 @@ var cellar_glow: OmniLight3D
 var cellar_doors: Array[Node3D] = []
 var cellar_pit: Node3D
 var cellar_cover: MeshInstance3D
+var cellar_node: Node3D
+var hole_lid: StaticBody3D
+var ending := false
+var fade: ColorRect
+var end_label: Label
 var cellar_heart: MeshInstance3D
 var cellar_chains: Node3D
 var aim_ring: MeshInstance3D
@@ -210,6 +219,25 @@ func _mi(mesh: Mesh, mat: Material, parent: Node, pos := Vector3.ZERO, rot := Ve
 	return mi
 
 
+func _collider(size: Vector3, pos: Vector3, parent: Node3D, rot := Vector3.ZERO) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation = rot
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
+# 看得到、也撞得到的石塊
+func _solid(size: Vector3, pos: Vector3, parent: Node3D, mat: Material) -> MeshInstance3D:
+	_collider(size, pos, parent)
+	return _mi(_box(size), mat, parent, pos)
+
+
 func _box(size: Vector3) -> BoxMesh:
 	var b := BoxMesh.new()
 	b.size = size
@@ -284,7 +312,8 @@ func _build_environment() -> void:
 func _build_ground() -> void:
 	# 地面留一個洞給地窖（x 7.7–9.5、z 0.15–2.25）
 	var g := _mat(Color(0.09, 0.1, 0.06), 1.0, 0.05, Color(0.035, 0.035, 0.025), 0.15)
-	var hole := Rect2(CELLAR_POS.x - 0.9, CELLAR_POS.z - 1.05, 1.8, 2.1)
+	# 地窖的洞（地窖節點轉了 -90°：它的 z 往世界的 -x）
+	var hole := Rect2(CELLAR_POS.x - HOLE_FAR, CELLAR_POS.z - 1.05, HOLE_FAR + HOLE_NEAR, 2.1)
 	var big := Rect2(-80, -80, 160, 160)
 	var parts := [
 		Rect2(big.position.x, big.position.y, big.size.x, hole.position.y - big.position.y),
@@ -296,6 +325,9 @@ func _build_ground() -> void:
 		var pm := PlaneMesh.new()
 		pm.size = r.size
 		_mi(pm, g, self, Vector3(r.get_center().x, 0, r.get_center().y))
+		_collider(Vector3(r.size.x, 0.15, r.size.y), Vector3(r.get_center().x, -0.075, r.get_center().y), self)
+	# 地窖門打開前，洞口是封住的
+	hole_lid = _collider(Vector3(hole.size.x, 0.2, hole.size.y), Vector3(hole.get_center().x, -0.1, hole.get_center().y), self)
 	# 田：一塊比較濕、比較黑的泥地，加上一條條田埂
 	var fp := PlaneMesh.new()
 	fp.size = Vector2(FIELD_W * SPACING + 1.2, FIELD_H * SPACING + 1.2)
@@ -321,7 +353,7 @@ func _build_ground() -> void:
 		var pos := Vector3(cos(a) * r, 0, sin(a) * r)
 		if absf(pos.x - center.x) < 6.3 and absf(pos.z - center.z) < 4.4:
 			pos.x += signf(pos.x - center.x + 0.01) * 7.0
-		if Vector2(pos.x - CELLAR_POS.x, pos.z - CELLAR_POS.z).length() < 1.8:
+		if pos.x > CELLAR_POS.x - HOLE_FAR - 0.8 and pos.x < CELLAR_POS.x + HOLE_NEAR + 0.8 and absf(pos.z - CELLAR_POS.z) < 1.9:
 			continue
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.3, 0.75))
 		b = b.rotated(Vector3(1, 0, 0), rng.randf_range(-0.25, 0.25))
@@ -522,21 +554,23 @@ func _build_cellar() -> void:
 	c.rotation.y = -PI * 0.5
 	add_child(c)
 	# 石框、斜斜貼著地面的兩扇木門
-	_mi(_box(Vector3(2.4, 0.35, 0.3)), m_stone, c, Vector3(0, 0.12, -1.0))
-	_mi(_box(Vector3(2.4, 0.35, 0.3)), m_stone, c, Vector3(0, 0.12, 1.0))
-	_mi(_box(Vector3(0.3, 0.35, 2.3)), m_stone, c, Vector3(-1.2, 0.12, 0))
-	_mi(_box(Vector3(0.3, 0.35, 2.3)), m_stone, c, Vector3(1.2, 0.12, 0))
+	var mid := (HOLE_FAR - HOLE_NEAR) * 0.5
+	var span := HOLE_FAR + HOLE_NEAR
+	_mi(_box(Vector3(2.4, 0.35, 0.3)), m_stone, c, Vector3(0, 0.12, -HOLE_NEAR - 0.1))
+	_mi(_box(Vector3(2.4, 0.35, 0.3)), m_stone, c, Vector3(0, 0.12, HOLE_FAR + 0.1))
+	_mi(_box(Vector3(0.3, 0.35, span + 0.5)), m_stone, c, Vector3(-1.2, 0.12, mid))
+	_mi(_box(Vector3(0.3, 0.35, span + 0.5)), m_stone, c, Vector3(1.2, 0.12, mid))
 	for side in [-1.0, 1.0]:
 		var hinge := Node3D.new()
-		hinge.position = Vector3(side * 1.05, 0.32, 0)
+		hinge.position = Vector3(side * 1.05, 0.32, mid)
 		c.add_child(hinge)
 		var leaf := Node3D.new()
 		hinge.add_child(leaf)
 		for k in 4:
-			_mi(_box(Vector3(0.24, 0.06, 1.9)), m_wood, leaf, Vector3(-side * (0.14 + k * 0.26), 0, 0),
+			_mi(_box(Vector3(0.24, 0.06, span - 0.1)), m_wood, leaf, Vector3(-side * (0.14 + k * 0.26), 0, 0),
 				Vector3(0, 0, rng.randf_range(-0.03, 0.03)))
-		_mi(_box(Vector3(1.0, 0.07, 0.12)), m_wood_dark, leaf, Vector3(-side * 0.53, 0.05, 0.6))
-		_mi(_box(Vector3(1.0, 0.07, 0.12)), m_wood_dark, leaf, Vector3(-side * 0.53, 0.05, -0.6))
+		for bz in [-1.0, 0.0, 1.0]:
+			_mi(_box(Vector3(1.0, 0.07, 0.12)), m_wood_dark, leaf, Vector3(-side * 0.53, 0.05, bz))
 		cellar_doors.append(hinge)
 	# 鎖鏈
 	cellar_chains = Node3D.new()
@@ -545,37 +579,99 @@ func _build_cellar() -> void:
 	link.inner_radius = 0.035
 	link.outer_radius = 0.06
 	for k in 9:
-		_mi(link, m_metal, cellar_chains, Vector3(-0.5 + k * 0.12, 0.42, 0.15 * sin(k)),
+		_mi(link, m_metal, cellar_chains, Vector3(-0.5 + k * 0.12, 0.42, mid + 0.15 * sin(k)),
 			Vector3(PI * 0.5 * (k % 2), 0, 0))
-	_mi(_box(Vector3(0.18, 0.22, 0.08)), m_metal, cellar_chains, Vector3(0.1, 0.36, 0.0))
+	_mi(_box(Vector3(0.18, 0.22, 0.08)), m_metal, cellar_chains, Vector3(0.1, 0.36, mid))
 	# 下面：樓梯、會跳動的東西
 	var black := StandardMaterial3D.new()
 	black.albedo_color = Color.BLACK
-	cellar_cover = _mi(_box(Vector3(2.1, 0.02, 1.8)), black, c, Vector3(0, 0.02, 0))
+	cellar_cover = _mi(_box(Vector3(2.1, 0.02, span)), black, c, Vector3(0, 0.02, mid))
 	cellar_pit = Node3D.new()
 	c.add_child(cellar_pit)
-	for k in 10:
+	cellar_node = c
+	# 樓梯：14 階往田的底下走
+	for k in STEPS:
 		_mi(_box(Vector3(1.6, 0.18, 0.5)), m_stone, cellar_pit, Vector3(0, -0.2 - k * 0.3, -0.6 + k * 0.32))
+	# 走路用的斜坡（看不到）
+	var top := Vector3(0, -0.11, -0.6)
+	var bottom := Vector3(0, -0.2 - (STEPS - 1) * 0.3 + 0.09, -0.6 + (STEPS - 1) * 0.32)
+	var along := bottom - top
+	var ang := atan2(-along.y, along.z)
+	_collider(Vector3(1.6, 0.1, along.length() + 0.5), (top + bottom) * 0.5 + Vector3(0, -0.05, 0), cellar_pit, Vector3(ang, 0, 0))
+	# 樓梯間：兩邊牆、後牆、天花板
 	for side in [-1.0, 1.0]:
-		_mi(_box(Vector3(0.2, 4.0, 5.0)), m_stone, cellar_pit, Vector3(side * 0.95, -2.0, 1.2))
-	_mi(_box(Vector3(2.0, 0.2, 3.0)), m_stone, cellar_pit, Vector3(0, -4.2, 3.6))
-	_mi(_box(Vector3(2.0, 4.6, 0.2)), m_stone, cellar_pit, Vector3(0, -2.2, 5.0))
-	cellar_heart = _mi(_sphere(1.3, 24), m_flesh, cellar_pit, Vector3(0, -3.7, 3.5), Vector3.ZERO, Vector3(1.2, 0.85, 1.0))
-	for k in 9:
+		_solid(Vector3(0.2, 4.3, 4.8), Vector3(side * 0.95, -2.15, 1.4), cellar_pit, m_stone)
+	_solid(Vector3(2.1, 4.3, 0.2), Vector3(0, -2.15, -1.0), cellar_pit, m_stone)
+	_mi(_box(Vector3(2.1, 0.15, 3.8 - HOLE_FAR)), m_stone, cellar_pit, Vector3(0, -0.09, (3.8 + HOLE_FAR) * 0.5))
+	# 底下的房間：就在田的正下方
+	_solid(Vector3(5.2, 0.2, 6.6), Vector3(0, -4.2, 6.8), cellar_pit, m_stone)
+	_mi(_box(Vector3(5.2, 0.2, 6.6)), m_stone, cellar_pit, Vector3(0, -1.1, 6.8))
+	for side in [-1.0, 1.0]:
+		_solid(Vector3(0.2, 3.2, 6.6), Vector3(side * 2.5, -2.6, 6.8), cellar_pit, m_stone)
+		_solid(Vector3(1.55, 3.2, 0.2), Vector3(side * 1.72, -2.6, 3.7), cellar_pit, m_stone)
+	_mi(_box(Vector3(2.1, 1.2, 0.2)), m_stone, cellar_pit, Vector3(0, -0.6, 3.7))
+	_solid(Vector3(5.2, 3.2, 0.2), Vector3(0, -2.6, 10.0), cellar_pit, m_stone)
+	# 母體：佔滿房間的一端，根往牆和天花板長進去
+	cellar_heart = _mi(_sphere(1.3, 28), m_flesh, cellar_pit, Vector3(0, -2.95, 8.4), Vector3.ZERO, Vector3(1.3, 0.9, 1.0))
+	_collider(Vector3(3.2, 2.4, 2.4), Vector3(0, -2.95, 8.4), cellar_pit)
+	for k in 11:
 		_mi(_sphere(rng.randf_range(0.25, 0.6), 14), m_flesh, cellar_heart,
-			Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0.2, 0.9), rng.randf_range(-0.9, 0.3)))
+			Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0.0, 0.9), rng.randf_range(-0.9, 0.5)))
+	for k in 16:
+		var a := rng.randf() * TAU
+		var L := rng.randf_range(2.0, 4.0)
+		var root := _mi(_cyl(0.02, 0.09, L, 6), m_flesh, cellar_pit,
+			Vector3(cos(a) * 1.3, -2.9 + sin(a) * 0.9, 8.4 - absf(sin(a * 2.0)) * 0.6))
+		root.rotation = Vector3(rng.randf_range(-1.2, 1.2), rng.randf() * TAU, rng.randf_range(-1.4, 1.4))
+	# 爬上樓梯的根
+	for k in 9:
+		var L := rng.randf_range(1.5, 3.2)
+		var root := _mi(_cyl(0.015, 0.06, L, 6), m_flesh, cellar_pit,
+			Vector3(rng.randf_range(-0.6, 0.6), -3.6 + rng.randf() * 1.4, 3.4 - rng.randf() * 1.6))
+		root.rotation = Vector3(-0.9 + rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.4, 0.4))
+	# 一張對著它的椅子、桌上一本筆記和一根蠟燭：有人每天坐在這裡
+	var chair := Node3D.new()
+	chair.position = Vector3(0.9, -4.1, 6.1)
+	chair.rotation.y = 0.25
+	cellar_pit.add_child(chair)
+	_mi(_box(Vector3(0.5, 0.05, 0.5)), m_wood, chair, Vector3(0, 0.46, 0))
+	_mi(_box(Vector3(0.5, 0.6, 0.05)), m_wood, chair, Vector3(0, 0.78, -0.24))
+	for lx in [-0.22, 0.22]:
+		for lz in [-0.22, 0.22]:
+			_mi(_box(Vector3(0.04, 0.46, 0.04)), m_wood, chair, Vector3(lx, 0.23, lz))
+	var table := Node3D.new()
+	table.position = Vector3(-1.4, -4.1, 6.0)
+	cellar_pit.add_child(table)
+	_mi(_box(Vector3(0.8, 0.05, 0.6)), m_wood_dark, table, Vector3(0, 0.72, 0))
+	for lx in [-0.35, 0.35]:
+		for lz in [-0.25, 0.25]:
+			_mi(_box(Vector3(0.05, 0.72, 0.05)), m_wood_dark, table, Vector3(lx, 0.36, lz))
+	var paper := _mat(Color(0.6, 0.55, 0.45), 1.0)
+	_mi(_box(Vector3(0.3, 0.04, 0.22)), paper, table, Vector3(0.1, 0.77, 0), Vector3(0, 0.3, 0))
+	var wax := StandardMaterial3D.new()
+	wax.albedo_color = Color(0.8, 0.75, 0.65)
+	wax.emission_enabled = true
+	wax.emission = Color(1.0, 0.7, 0.4)
+	wax.emission_energy_multiplier = 0.3
+	_mi(_cyl(0.025, 0.025, 0.14, 8), wax, table, Vector3(-0.25, 0.82, 0.1))
+	var candle := OmniLight3D.new()
+	candle.light_color = Color(1.0, 0.65, 0.35)
+	candle.light_energy = 0.8
+	candle.omni_range = 3.0
+	candle.position = Vector3(-0.25, 0.98, 0.1)
+	table.add_child(candle)
 	var pit_light := OmniLight3D.new()
 	pit_light.light_color = Color(1.0, 0.15, 0.08)
 	pit_light.light_energy = 0.7
 	pit_light.omni_range = 7.0
 	pit_light.position = Vector3(0, -1.4, 1.0)
 	cellar_pit.add_child(pit_light)
-	# 從下面爬上樓梯的根
-	for k in 7:
-		var L := rng.randf_range(1.5, 3.2)
-		var root := _mi(_cyl(0.015, 0.06, L, 6), m_flesh, cellar_pit,
-			Vector3(rng.randf_range(-0.6, 0.6), -2.6 + rng.randf() * 0.6, 2.2 - rng.randf() * 0.8))
-		root.rotation = Vector3(-0.9 + rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.4, 0.4))
+	var room_light := OmniLight3D.new()
+	room_light.light_color = Color(1.0, 0.12, 0.06)
+	room_light.light_energy = 1.0
+	room_light.omni_range = 6.0
+	room_light.position = Vector3(0, -2.0, 6.6)
+	cellar_pit.add_child(room_light)
 	cellar_pit.visible = false
 	cellar_glow = OmniLight3D.new()
 	cellar_glow.light_color = Color(1.0, 0.12, 0.06)
@@ -597,15 +693,7 @@ func _build_player() -> void:
 	col.position.y = 0.85
 	player.add_child(col)
 	add_child(player)
-	# 地面碰撞
-	var floor_body := StaticBody3D.new()
-	var fs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(200, 1, 200)
-	fs.shape = bs
-	fs.position.y = -0.5
-	floor_body.add_child(fs)
-	add_child(floor_body)
+	player.floor_max_angle = deg_to_rad(50)
 
 	cam = Camera3D.new()
 	cam.position.y = 1.62
@@ -810,6 +898,13 @@ func _build_hud() -> void:
 	help.text = "WASD 移動・按住左鍵 拔・Tab 帳本・E 地窖"
 
 	_build_ledger()
+	fade = ColorRect.new()
+	fade.color = Color(0, 0, 0, 0)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(fade)
+	end_label = _label(30, Color(0.8, 0.74, 0.62))
+	end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_label.modulate.a = 0.0
 
 
 func _label(size: int, col: Color) -> Label:
@@ -883,9 +978,9 @@ func _refresh_ledger() -> void:
 	var info := {
 		"tool": ["農具：" + tool_names[tool_lv], "一次拔更多" if tool_lv < 3 else "已經是最好的了"],
 		"scarecrow": ["稻草人 ×%d" % scarecrows, "會自己收成。收下來的東西，往土裡拉。"],
-		"fert": ["外婆的肥料 Lv.%d" % fert_lv, "價值 ×%.1f・變異機率 %d%%" % [value_mult(), int(mut_chance() * 100)]],
-		"grow": ["夜裡生長 Lv.%d" % grow_lv, "每 %.1f 秒長好一次" % regrow_time()],
-		"dig": ["挖地窖  %d / %d" % [depth, MAX_DEPTH], "下面有聲音。" if depth < MAX_DEPTH else "門已經開了。"],
+		"fert": ["外婆的肥料 Lv.%d" % fert_lv, "價值 ×%.2f・變異機率 %d%%" % [value_mult(), int(mut_chance() * 100)]],
+		"grow": ["夜裡生長 Lv.%d" % grow_lv, "每 %.1f 秒長好一次" % regrow_time() if grow_lv < MAX_GROW else "已經長得不能再快了"],
+		"dig": ["挖地窖  %d / %d" % [depth, MAX_DEPTH], "下面有聲音。" if depth < MAX_DEPTH else "門已經開了。下去吧。"],
 	}
 	for id in ledger_rows:
 		var r: Array = ledger_rows[id]
@@ -910,7 +1005,7 @@ func fmt(v: float) -> String:
 
 
 func value_mult() -> float:
-	return pow(1.6, fert_lv) * (1.0 + depth * 0.5)
+	return pow(1.4, fert_lv) * (1.0 + depth * 0.2)
 
 
 func mut_chance() -> float:
@@ -928,15 +1023,15 @@ func tool_radius() -> float:
 func cost(id: String) -> float:
 	match id:
 		"tool":
-			return [12.0, 140.0, 1600.0, -1.0][tool_lv]
+			return [30.0, 600.0, 9000.0, -1.0][tool_lv]
 		"scarecrow":
-			return -1.0 if scarecrows >= SCARECROW_SLOTS.size() else 40.0 * pow(2.1, scarecrows)
+			return -1.0 if scarecrows >= SCARECROW_SLOTS.size() else 150.0 * pow(2.6, scarecrows)
 		"fert":
-			return 25.0 * pow(2.4, fert_lv)
+			return 80.0 * pow(2.7, fert_lv)
 		"grow":
-			return 30.0 * pow(2.0, grow_lv)
+			return -1.0 if grow_lv >= MAX_GROW else 60.0 * pow(2.4, grow_lv)
 		"dig":
-			return -1.0 if depth >= MAX_DEPTH else [250.0, 1500.0, 7000.0, 30000.0, 120000.0][depth]
+			return -1.0 if depth >= MAX_DEPTH else [500.0, 3000.0, 12000.0, 40000.0, 120000.0][depth]
 	return -1.0
 
 
@@ -1041,6 +1136,8 @@ func _reset_crop(c: Crop) -> void:
 
 
 func _popup(p: Vector3, v: float, red: bool) -> void:
+	if player.position.y < -1.0:
+		return
 	var l := Label3D.new()
 	l.text = "+$" + fmt(v)
 	l.font_size = 72 if red else 54
@@ -1077,6 +1174,8 @@ func swing() -> void:
 
 # 用 _input：滑鼠鎖定時游標停在畫面中間，不能讓介面先把事件吃掉
 func _input(e: InputEvent) -> void:
+	if ending:
+		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= e.relative.x * 0.0025
 		pitch = clampf(pitch - e.relative.y * 0.0025, -1.4, 1.3)
@@ -1085,7 +1184,9 @@ func _input(e: InputEvent) -> void:
 			KEY_TAB:
 				toggle_ledger()
 			KEY_E:
-				if _near_cellar() and depth < MAX_DEPTH:
+				if _near_heart() and not ending:
+					start_ending()
+				elif _near_cellar() and depth < MAX_DEPTH:
 					buy("dig")
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1100,6 +1201,13 @@ func toggle_ledger() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ledger.visible else Input.MOUSE_MODE_CAPTURED
 
 
+func _near_heart() -> bool:
+	if depth < MAX_DEPTH or player.position.y > -3.0:
+		return false
+	var hp := cellar_heart.global_position
+	return Vector2(player.position.x - hp.x, player.position.z - hp.z).length() < 2.9
+
+
 func _near_cellar() -> bool:
 	return Vector2(player.position.x - CELLAR_POS.x, player.position.z - CELLAR_POS.z).length() < 3.2
 
@@ -1108,7 +1216,7 @@ func _physics_process(delta: float) -> void:
 	player.rotation.y = yaw
 	cam.rotation.x = pitch
 	var dir := Vector3.ZERO
-	if not ledger.visible:
+	if not ledger.visible and not ending:
 		var inp := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 		if Input.is_key_pressed(KEY_A): inp.x -= 1
 		if Input.is_key_pressed(KEY_D): inp.x += 1
@@ -1142,7 +1250,7 @@ func _process(delta: float) -> void:
 	# 收成（按住左鍵）
 	swing_cd -= delta
 	var interval := 0.32 - tool_lv * 0.04
-	if not ledger.visible and not shots_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and swing_cd <= 0.0:
+	if not ledger.visible and not ending and not shots_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and swing_cd <= 0.0:
 		swing_cd = interval
 		swing()
 	swing_t = maxf(0.0, swing_t - delta * 5.0)
@@ -1176,8 +1284,16 @@ func _process(delta: float) -> void:
 	# 瞄準提示
 	var p = _aim_point()
 	var prompt := ""
-	if _near_cellar():
-		prompt = "[E] 往下挖  $" + fmt(cost("dig")) if depth < MAX_DEPTH else "……"
+	if ending:
+		prompt = ""
+		aim_ring.visible = false
+	elif _near_heart():
+		prompt = "[E] 把手放上去"
+		aim_ring.visible = false
+	elif player.position.y < -1.0:
+		aim_ring.visible = false
+	elif _near_cellar():
+		prompt = "[E] 往下挖  $" + fmt(cost("dig")) if depth < MAX_DEPTH else "往下走"
 		aim_ring.visible = false
 	elif p != null:
 		var ts := _targets(p)
@@ -1199,6 +1315,9 @@ func _process(delta: float) -> void:
 	help_label.position = Vector2(vs.x - 470, vs.y - 36)
 	depth_label.position = Vector2(vs.x - 260, 34)
 	ledger.position = (vs - ledger.size) * 0.5
+	fade.size = vs
+	end_label.size = Vector2(vs.x, 200)
+	end_label.position = Vector2(0, vs.y * 0.5 - 100)
 	while earn_log.size() > 0 and now - earn_log[0][0] > 10.0:
 		earn_log.pop_front()
 	var sum := 0.0
@@ -1245,8 +1364,8 @@ func _apply_tension(now: float) -> void:
 	if depth >= MAX_DEPTH:
 		cellar_glow.light_energy = 0.5 + beat * 0.6
 		cellar_glow.omni_range = 4.0
-	if depth >= MAX_DEPTH:
-		cellar_heart.scale = Vector3(1.2, 0.85, 1.0) * (1.0 + beat * 0.05)
+	if depth >= MAX_DEPTH and not ending:
+		cellar_heart.scale = Vector3(1.3, 0.9, 1.0) * (1.0 + beat * 0.05)
 		m_flesh.emission_energy_multiplier = 0.05 + beat * 0.35
 
 
@@ -1260,12 +1379,27 @@ func _shake(amount: float) -> void:
 func _open_cellar() -> void:
 	cellar_pit.visible = true
 	cellar_cover.visible = false
+	hole_lid.queue_free()
 	cellar_chains.visible = false
 	cellar_glow.position = Vector3(0, -0.9, 2.4)
 	for i in cellar_doors.size():
 		var side := -1.0 if i == 0 else 1.0
 		var t := create_tween()
 		t.tween_property(cellar_doors[i], "rotation:z", side * -1.9, 1.6 if not shots_mode else 0.01).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+
+# 試玩版結尾：手放上去，它停止跳動，然後畫面變黑
+func start_ending() -> void:
+	ending = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	note_label.text = "它是溫的。它在等你。"
+	note_label.modulate.a = 1.0
+	var t := create_tween()
+	t.tween_property(cellar_heart, "scale", Vector3(1.3, 0.9, 1.0) * 1.15, 2.5).set_trans(Tween.TRANS_SINE)
+	t.parallel().tween_property(self, "pitch", 0.15, 2.5)
+	t.tween_property(fade, "color:a", 1.0, 2.5)
+	t.tween_callback(func(): end_label.text = "外婆：「歡迎回家。」\n\n\n試玩版到這裡結束")
+	t.tween_property(end_label, "modulate:a", 1.0, 2.0)
 
 
 func show_note(key: String) -> void:
