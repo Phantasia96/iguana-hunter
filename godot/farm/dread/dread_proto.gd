@@ -709,6 +709,7 @@ func _build_hud() -> void:
 	var dot := ColorRect.new()
 	dot.color = Color(0.9, 0.88, 0.8, 0.7)
 	dot.size = Vector2(4, 4)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(dot)
 	crosshair = dot
 
@@ -992,7 +993,8 @@ func swing() -> void:
 
 # ───────────────────────── 每格
 
-func _unhandled_input(e: InputEvent) -> void:
+# 用 _input：滑鼠鎖定時游標停在畫面中間，不能讓介面先把事件吃掉
+func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= e.relative.x * 0.0025
 		pitch = clampf(pitch - e.relative.y * 0.0025, -1.4, 1.3)
