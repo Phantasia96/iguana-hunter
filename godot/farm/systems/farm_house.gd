@@ -1,5 +1,5 @@
 ## 主角的小屋：Q 版木屋，前面有門（按 E 開關），裡面有床、地毯、小桌和暖光。
-## 主角走進屋裡時，屋頂和前牆會隱藏，鏡頭才看得到裡面。
+## 牆、屋頂、門都一直在；擋在鏡頭和主角之間的那一片會變半透明，屋裡還是有包覆感。
 class_name FarmHouse
 extends Node3D
 
@@ -9,7 +9,8 @@ extends Node3D
 
 var door: SwingDoor
 var bed: FarmBed
-var _hide_inside: Array[Node3D] = []    ## 進屋時隱藏的部分（屋頂、前牆）
+var _parts: Array[Node3D] = []          ## 會擋鏡頭的部分（每面牆、屋頂、門）
+var _fade := {}                         ## part -> 目前透明度
 var _inside := false
 
 const WALL := Color(0.97, 0.9, 0.8)
@@ -51,9 +52,9 @@ func _ready() -> void:
 	# 地板
 	_box(self, Vector3(size.x, 0.08, size.y), Vector3(0, 0.04, 0), _mat(FLOOR), false)
 	# 後牆、左右牆
-	_box(self, Vector3(size.x, h, t), Vector3(0, h / 2, -hz), wall)
-	_box(self, Vector3(t, h, size.y), Vector3(-hx, h / 2, 0), wall)
-	_box(self, Vector3(t, h, size.y), Vector3(hx, h / 2, 0), wall)
+	_parts.append(_box(self, Vector3(size.x, h, t), Vector3(0, h / 2, -hz), wall))
+	_parts.append(_box(self, Vector3(t, h, size.y), Vector3(-hx, h / 2, 0), wall))
+	_parts.append(_box(self, Vector3(t, h, size.y), Vector3(hx, h / 2, 0), wall))
 	# 前牆：門兩邊 + 門上方
 	var front := Node3D.new()
 	front.name = "Front"
@@ -62,7 +63,8 @@ func _ready() -> void:
 	_box(front, Vector3(side_w, h, t), Vector3(-hx + side_w / 2, h / 2, hz), wall)
 	_box(front, Vector3(side_w, h, t), Vector3(hx - side_w / 2, h / 2, hz), wall)
 	_box(front, Vector3(door_width, h - 2.15, t), Vector3(0, 2.15 + (h - 2.15) / 2, hz), wall)
-	_hide_inside.append(front)
+	for c in front.get_children():
+		_parts.append(c)
 	# 四角的圓木柱（Q 版感）
 	for cx in [-hx, hx]:
 		for cz in [-hz, hz]:
@@ -74,7 +76,8 @@ func _ready() -> void:
 			post.mesh = cm
 			post.material_override = trim
 			post.position = Vector3(cx, (h + 0.1) / 2, cz)
-			(front if cz > 0 else self).add_child(post)   # 前面兩根跟前牆一起隱藏
+			add_child(post)
+			_parts.append(post)
 	# 窗戶（左右牆各一）
 	var glass := _mat(Color(0.7, 0.85, 0.95), 0.3)
 	glass.emission_enabled = true
@@ -91,12 +94,14 @@ func _ready() -> void:
 	var pm := PrismMesh.new()
 	pm.size = Vector3(size.y + 0.9, 1.6, size.x + 0.9)
 	rm.mesh = pm
-	rm.material_override = _mat(ROOF)
+	var roof_mat := _mat(ROOF)
+	roof_mat.cull_mode = BaseMaterial3D.CULL_DISABLED   # 從屋裡往上看是天花板
+	rm.material_override = roof_mat
 	rm.rotation.y = PI / 2
 	rm.position.y = h + 0.8
 	roof.add_child(rm)
 	_box(roof, Vector3(0.5, 1.0, 0.5), Vector3(hx * 0.5, h + 1.3, -hz * 0.3), _mat(Color(0.75, 0.55, 0.45)), false)
-	_hide_inside.append(roof)
+	_parts.append(roof)
 	# 門
 	door = SwingDoor.new()
 	door.name = "Door"
@@ -104,7 +109,7 @@ func _ready() -> void:
 	door.width = door_width
 	door.position = Vector3(0, 0, hz)
 	add_child(door)
-	_hide_inside.append(door)   # 進屋時門也藏起來（碰撞還在），才不會擋鏡頭
+	_parts.append(door)
 	# 門口的小台階和門牌
 	_box(self, Vector3(door_width + 0.5, 0.12, 0.6), Vector3(0, 0.06, hz + 0.35), trim, false)
 	# 屋內：床、地毯、小桌、檯燈
@@ -163,8 +168,40 @@ func _ready() -> void:
 
 func _set_inside(v: bool) -> void:
 	_inside = v
-	for n in _hide_inside:
-		n.visible = not v
+
+## 每一格：鏡頭到主角的視線穿過哪片牆／屋頂，那片就淡成半透明；其他恢復
+func _process(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	if cam == null or pl == null:
+		return
+	var from := cam.global_position
+	var to := pl.global_position + Vector3(0, 0.9, 0)
+	if from.distance_to(global_position) > 14.0 and not _inside:
+		return
+	for part in _parts:
+		var block := false
+		for mi: MeshInstance3D in _meshes(part):
+			var box := mi.global_transform * mi.get_aabb()
+			if box.grow(0.15).intersects_segment(from, to):
+				block = true
+				break
+		var want := 0.75 if block else 0.0
+		var cur: float = _fade.get(part, 0.0)
+		cur = move_toward(cur, want, delta * 4.0)
+		if not is_equal_approx(cur, _fade.get(part, 0.0)):
+			_fade[part] = cur
+			for mi: MeshInstance3D in _meshes(part):
+				mi.transparency = cur
+
+func _meshes(part: Node3D) -> Array:
+	if part is MeshInstance3D:
+		return [part] + part.find_children("*", "MeshInstance3D", true, false)
+	return part.find_children("*", "MeshInstance3D", true, false)
+
+## 現在半透明的部分（測試用）
+func faded_parts() -> Array:
+	return _parts.filter(func(p): return _fade.get(p, 0.0) > 0.4)
 
 func is_player_inside() -> bool:
 	return _inside

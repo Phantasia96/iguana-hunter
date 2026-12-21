@@ -125,8 +125,15 @@ func _process(delta: float) -> void:
 		_play("idle")
 		return
 	_wait -= delta
+	_keep_apart(delta)
 	var to := _target - position
 	to.y = 0
+	if to.length() > 0.08 and _wait <= 0 and _player_in_way(to):
+		# 主角擋在前面：換個方向，不要硬擠過去
+		_wait = randf_range(0.5, 1.5)
+		if pen and pen.has_method("random_point"):
+			_target = pen.random_point()
+		to = Vector3.ZERO
 	if to.length() > 0.08 and _wait <= 0:
 		var step: float = data().speed * delta
 		position += to.normalized() * minf(step, to.length())
@@ -139,6 +146,32 @@ func _process(delta: float) -> void:
 			_wait = randf_range(1.5, 5.0)
 			if pen and pen.has_method("random_point"):
 				_target = pen.to_local_point(pen.random_point()) if pen.has_method("to_local_point") else pen.random_point()
+
+## 同一圈的動物太靠近時互相推開一點，不會疊在一起卡住
+func _keep_apart(delta: float) -> void:
+	if not pen:
+		return
+	var r: float = 0.9 * data().scale
+	for o in pen.get_children():
+		if o == self or not (o is FarmAnimal):
+			continue
+		var d: Vector3 = position - o.position
+		d.y = 0
+		var dist := d.length()
+		if dist < r and dist > 0.001:
+			position += d / dist * (r - dist) * minf(1.0, delta * 4.0)
+		elif dist <= 0.001:
+			position.x += 0.01
+	if pen.has_method("clamp_point"):
+		position = pen.clamp_point(position)
+
+func _player_in_way(to: Vector3) -> bool:
+	for p in get_tree().get_nodes_in_group("player"):
+		var d: Vector3 = (p as Node3D).global_position - global_position
+		d.y = 0
+		if d.length() < 1.3 and d.normalized().dot(to.normalized()) > 0.5:
+			return true
+	return false
 
 # ---------- 互動 ----------
 
