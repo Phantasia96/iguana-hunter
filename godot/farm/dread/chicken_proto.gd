@@ -45,6 +45,7 @@ const BOONS := [
 class Chicken:
 	var node: Node3D
 	var head: Node3D
+	var waddle: Node3D
 	var target := Vector3.ZERO
 	var speed := 0.6
 	var peck := 0.0
@@ -157,13 +158,12 @@ func _make_chicken_materials() -> void:
 	m_coat = _mat(Color(0.16, 0.17, 0.14), 0.6, 0.2, Color(0.08, 0.09, 0.07), 3.0)
 
 
-# 幾種常見的毛色：[主色, 翅膀尾巴的深色, 出現機率]
+# 毛色：[主色, 翅膀尾巴的顏色, 出現機率]；大多是白雞
 const PALETTES := [
-	[Color(0.36, 0.18, 0.08), Color(0.16, 0.07, 0.03), 0.45],   # 紅褐
-	[Color(0.5, 0.31, 0.16), Color(0.27, 0.14, 0.07), 0.2],     # 淺褐
-	[Color(0.6, 0.56, 0.48), Color(0.4, 0.36, 0.3), 0.2],       # 髒白
-	[Color(0.07, 0.065, 0.06), Color(0.03, 0.035, 0.03), 0.1],  # 黑
-	[Color(0.34, 0.33, 0.31), Color(0.14, 0.14, 0.13), 0.05],   # 灰斑
+	[Color(0.93, 0.91, 0.86), Color(0.85, 0.83, 0.78), 0.65],   # 白
+	[Color(0.62, 0.36, 0.16), Color(0.45, 0.24, 0.1), 0.2],     # 褐
+	[Color(0.85, 0.7, 0.45), Color(0.72, 0.56, 0.32), 0.1],     # 米黃
+	[Color(0.12, 0.11, 0.1), Color(0.07, 0.07, 0.07), 0.05],    # 黑
 ]
 var _palette_mats := {}
 
@@ -181,62 +181,64 @@ func _feather_mats(i: int) -> Array:
 	if not _palette_mats.has(i):
 		var main: Color = PALETTES[i][0]
 		var dark: Color = PALETTES[i][1]
-		var a := _mat(main, 0.95, 0.9, main.darkened(0.45), 6.0)
-		var b := _mat(dark, 0.85, 0.9, dark.darkened(0.5), 6.0)
+		var a := _mat(main, 0.8, 0.5, main.darkened(0.12), 3.0)
+		var b := _mat(dark, 0.8, 0.5, dark.darkened(0.15), 3.0)
 		b.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_palette_mats[i] = [a, b]
 	return _palette_mats[i]
 
 
+# 憨憨的雞：胖胖的身體、大大的眼白配小瞳孔、嘴巴張開、紅色大雞冠、粗粗的橘腳
 func _make_chicken(plucked := false) -> Node3D:
 	var c := Node3D.new()
 	var pal := _feather_mats(_pick_palette())
 	var fm: StandardMaterial3D = m_skin_raw if plucked else pal[0]
 	var dm: StandardMaterial3D = pal[1]
-	var leg := _mat(Color(0.5, 0.44, 0.28), 0.6)
 	var skin: Array = []
-	# 身體：後面翹起、胸口往前下
-	var body := _mi(_sphere(0.15, 16), fm, c, Vector3(0, 0.27, 0.02), Vector3(-0.25, 0, 0), Vector3(0.78, 0.82, 1.25))
-	skin.append(body)
-	skin.append(_mi(_sphere(0.11, 12), fm, c, Vector3(0, 0.25, -0.1), Vector3.ZERO, Vector3(0.85, 1.0, 1.0)))
-	# 脖子往前傾
-	skin.append(_mi(_cyl(0.038, 0.062, 0.17, 10), fm, c, Vector3(0, 0.39, -0.13), Vector3(-0.35, 0, 0)))
-	# 腿：有羽毛的大腿、細細的小腿、腳趾
+	var waddle := Node3D.new()   # 走路時整隻左右搖
+	waddle.name = "Waddle"
+	c.add_child(waddle)
+	# 腳：粗粗的橘色腿和大腳掌
 	for side in [-1.0, 1.0]:
-		skin.append(_mi(_sphere(0.05, 8), fm, c, Vector3(side * 0.05, 0.16, 0.03), Vector3.ZERO, Vector3(0.9, 1.3, 1.0)))
-		_mi(_cyl(0.009, 0.012, 0.13, 6), leg, c, Vector3(side * 0.05, 0.07, 0.03))
+		_mi(_cyl(0.018, 0.02, 0.12, 8), m_beak, c, Vector3(side * 0.06, 0.07, 0.0))
 		for t in 3:
-			var toe := _mi(_box(Vector3(0.008, 0.006, 0.065)), leg, c, Vector3(side * 0.05, 0.004, 0.0), Vector3(0, (t - 1) * 0.45, 0))
-			toe.position += toe.basis.z * -0.03
-		_mi(_box(Vector3(0.007, 0.006, 0.035)), leg, c, Vector3(side * 0.05, 0.004, 0.05))
-	var feathers := Node3D.new()
-	feathers.name = "Feathers"
-	c.add_child(feathers)
-	# 翅膀貼在兩側，尾羽往後上翹開成一把扇子
-	for side in [-1.0, 1.0]:
-		_mi(_sphere(0.1, 10), dm, feathers, Vector3(side * 0.105, 0.29, 0.03), Vector3(-0.2, 0, side * 0.08), Vector3(0.28, 0.62, 1.15))
-	for k in 7:
-		var f := Node3D.new()
-		f.position = Vector3(0, 0.33, 0.15)
-		f.rotation = Vector3(0.55 + rng.randf_range(-0.1, 0.1), 0, (k - 3) * 0.16)
-		feathers.add_child(f)
-		var L := 0.16 + 0.05 * (1.0 - absf(k - 3) / 3.0)
-		_mi(_box(Vector3(0.012, L, 0.045)), dm, f, Vector3(0, L * 0.5, 0), Vector3(-0.25, 0, 0))
-	feathers.visible = not plucked
-	# 頭
+			var toe := _mi(_box(Vector3(0.022, 0.012, 0.075)), m_beak, c, Vector3(side * 0.06, 0.006, 0.0), Vector3(0, (t - 1) * 0.5, 0))
+			toe.position += toe.basis.z * -0.035
+	# 身體：一顆胖胖的蛋，胸口往前凸
+	skin.append(_mi(_sphere(0.17, 18), fm, waddle, Vector3(0, 0.28, 0.0), Vector3(-0.1, 0, 0), Vector3(1.0, 1.08, 1.05)))
+	skin.append(_mi(_sphere(0.12, 14), fm, waddle, Vector3(0, 0.3, -0.08)))
+	# 頭和身體連在一起，粗脖子
 	var head := Node3D.new()
 	head.name = "Head"
-	head.position = Vector3(0, 0.48, -0.175)
-	c.add_child(head)
-	skin.append(_mi(_sphere(0.045, 12), fm, head, Vector3.ZERO, Vector3.ZERO, Vector3(0.82, 1.0, 1.18)))
-	_mi(_cyl(0.0, 0.013, 0.045, 6), m_beak, head, Vector3(0, -0.006, -0.06), Vector3(-PI * 0.5 - 0.25, 0, 0))
+	head.position = Vector3(0, 0.5, -0.06)
+	waddle.add_child(head)
+	skin.append(_mi(_cyl(0.075, 0.11, 0.16, 12), fm, waddle, Vector3(0, 0.41, -0.05)))
+	skin.append(_mi(_sphere(0.085, 14), fm, head, Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.05, 1.0)))
+	# 大眼睛：眼白往外凸，瞳孔小小的，有時候兩邊不太對稱
+	var eye_white := _mat(Color(0.97, 0.97, 0.95), 0.3)
 	for side in [-1.0, 1.0]:
-		_mi(_sphere(0.0065, 6), _black(), head, Vector3(side * 0.033, 0.012, -0.02))
-	# 鋸齒狀的雞冠、下巴兩片肉垂
-	for k in 5:
-		_mi(_box(Vector3(0.007, 0.028 - absf(k - 2) * 0.006, 0.014)), m_comb, head, Vector3(0, 0.05, -0.04 + k * 0.014), Vector3(0.15 * (k - 2), 0, 0))
+		var e := Vector3(side * 0.05, 0.025, -0.06)
+		_mi(_sphere(0.032, 12), eye_white, head, e)
+		var look := Vector3(rng.randf_range(-0.008, 0.008), rng.randf_range(-0.006, 0.008), -0.027)
+		_mi(_sphere(0.011, 8), _black(), head, e + look + Vector3(side * 0.006, 0, 0))
+	# 張開的嘴：上下兩片
+	_mi(_cyl(0.0, 0.03, 0.065, 8), m_beak, head, Vector3(0, -0.005, -0.105), Vector3(-PI * 0.5 + 0.25, 0, 0), Vector3(1.0, 1.0, 0.75))
+	_mi(_cyl(0.0, 0.024, 0.05, 8), m_beak, head, Vector3(0, -0.035, -0.095), Vector3(-PI * 0.5 - 0.35, 0, 0), Vector3(1.0, 1.0, 0.7))
+	_mi(_sphere(0.012, 6), m_comb, head, Vector3(0, -0.022, -0.1))
+	# 雞冠（三瓣）和下巴的肉垂
+	for k in 3:
+		_mi(_sphere(0.034 - absf(k - 1) * 0.006, 10), m_comb, head, Vector3(0, 0.085 + (0.012 if k == 1 else 0.0), -0.04 + k * 0.035), Vector3(0.3 * (k - 1), 0, 0), Vector3(0.55, 1.25, 0.9))
 	for side in [-1.0, 1.0]:
-		_mi(_sphere(0.012, 6), m_comb, head, Vector3(side * 0.009, -0.045, -0.045), Vector3.ZERO, Vector3(0.6, 1.5, 0.8))
+		_mi(_sphere(0.02, 8), m_comb, head, Vector3(side * 0.012, -0.075, -0.075), Vector3.ZERO, Vector3(0.7, 1.4, 0.8))
+	var feathers := Node3D.new()
+	feathers.name = "Feathers"
+	waddle.add_child(feathers)
+	# 圓圓的翅膀稍微張開、短短翹起來的尾巴
+	for side in [-1.0, 1.0]:
+		_mi(_sphere(0.1, 12), dm, feathers, Vector3(side * 0.165, 0.29, 0.02), Vector3(-0.15, 0, side * 0.35), Vector3(0.3, 0.75, 1.0))
+	for k in 3:
+		_mi(_sphere(0.05, 10), dm, feathers, Vector3((k - 1) * 0.045, 0.42, 0.15), Vector3(-0.4, 0, (k - 1) * 0.4), Vector3(0.5, 1.4, 0.6))
+	feathers.visible = not plucked
 	c.set_meta("skin", skin)
 	return c
 
@@ -260,7 +262,7 @@ func _black() -> StandardMaterial3D:
 func _set_plucked(c: Node3D) -> void:
 	for mi in c.get_meta("skin"):
 		mi.material_override = m_skin_raw
-	c.get_node("Feathers").visible = false
+	c.get_node("Waddle/Feathers").visible = false
 
 
 func _fence_line(a: Vector3, b: Vector3) -> void:
@@ -337,14 +339,12 @@ func _build_flock() -> void:
 	# 遠處的雞群：簡化過的雞（身體、脖子、頭、尾巴），毛色混著，頭會一下一下低下去啄
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(_sphere(0.15, 8), 0, Transform3D(Basis.from_euler(Vector3(-0.25, 0, 0)).scaled(Vector3(0.78, 0.82, 1.25)), Vector3(0, 0.27, 0.02)))
-	st.append_from(_cyl(0.035, 0.06, 0.17, 6), 0, Transform3D(Basis.from_euler(Vector3(-0.35, 0, 0)), Vector3(0, 0.39, -0.13)))
-	st.append_from(_sphere(0.045, 6), 0, Transform3D(Basis(), Vector3(0, 0.48, -0.175)))
-	var tail := PrismMesh.new()
-	tail.size = Vector3(0.03, 0.2, 0.14)
-	st.append_from(tail, 0, Transform3D(Basis.from_euler(Vector3(0.5, 0, 0)), Vector3(0, 0.38, 0.16)))
-	st.append_from(_cyl(0.01, 0.01, 0.16, 4), 0, Transform3D(Basis(), Vector3(0.05, 0.08, 0.03)))
-	st.append_from(_cyl(0.01, 0.01, 0.16, 4), 0, Transform3D(Basis(), Vector3(-0.05, 0.08, 0.03)))
+	st.append_from(_sphere(0.17, 10), 0, Transform3D(Basis.from_euler(Vector3(-0.1, 0, 0)).scaled(Vector3(1.0, 1.08, 1.05)), Vector3(0, 0.28, 0)))
+	st.append_from(_cyl(0.075, 0.11, 0.16, 8), 0, Transform3D(Basis(), Vector3(0, 0.41, -0.05)))
+	st.append_from(_sphere(0.085, 8), 0, Transform3D(Basis(), Vector3(0, 0.5, -0.06)))
+	st.append_from(_sphere(0.05, 6), 0, Transform3D(Basis.from_euler(Vector3(-0.4, 0, 0)).scaled(Vector3(0.6, 1.4, 0.6)), Vector3(0, 0.42, 0.15)))
+	st.append_from(_cyl(0.018, 0.018, 0.12, 4), 0, Transform3D(Basis(), Vector3(0.06, 0.07, 0)))
+	st.append_from(_cyl(0.018, 0.018, 0.12, 4), 0, Transform3D(Basis(), Vector3(-0.06, 0.07, 0)))
 	var mesh := st.commit()
 	flock = MultiMesh.new()
 	flock.transform_format = MultiMesh.TRANSFORM_3D
@@ -382,7 +382,8 @@ void vertex() {
 	// 有的在走、有的低頭啄；每隻的節奏不一樣
 	float ph = float(INSTANCE_ID) * 1.731;
 	float peck = clamp(sin(TIME * 1.1 + ph) * 2.0 - 1.0, 0.0, 1.0) * (0.5 + 0.5 * sin(TIME * 7.0 + ph));
-	float h = smoothstep(0.34, 0.47, VERTEX.y) * step(VERTEX.z, -0.08);
+	float h = smoothstep(0.38, 0.55, VERTEX.y) * step(VERTEX.z, -0.01);
+	VERTEX.x += sin(TIME * 9.0 + ph) * 0.02 * smoothstep(0.1, 0.5, VERTEX.y);
 	VERTEX.y -= peck * 0.2 * h;
 	VERTEX.z -= peck * 0.06 * h;
 	col = COLOR.rgb;
@@ -572,7 +573,8 @@ func _layout_hud() -> void:
 func _spawn_chicken(anywhere: bool) -> void:
 	var ch := Chicken.new()
 	ch.node = _make_chicken()
-	ch.head = ch.node.get_node("Head")
+	ch.head = ch.node.get_node("Waddle/Head")
+	ch.waddle = ch.node.get_node("Waddle")
 	add_child(ch.node)
 	if anywhere:
 		ch.node.position = _yard_point()
@@ -603,6 +605,7 @@ func _update_chickens(delta: float) -> void:
 			ch.target = _yard_point()
 			ch.peck = rng.randf_range(1.0, 3.5)
 		if ch.peck > 0.0:
+			ch.waddle.rotation.z = move_toward(ch.waddle.rotation.z, 0.0, delta)
 			ch.peck -= delta
 			ch.head.rotation.x = -0.6 * maxf(0.0, sin(ch.peck * 9.0))
 			continue
@@ -612,7 +615,9 @@ func _update_chickens(delta: float) -> void:
 		n.position.x = clampf(n.position.x, YARD.position.x + 0.3, YARD.end.x - 0.3)
 		n.position.z = clampf(n.position.z, YARD.position.y + 0.3, YARD.end.y - 0.3)
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(-v.x, -v.z), delta * 6.0)
-		n.position.y = absf(sin(Time.get_ticks_msec() / 90.0 + n.position.x)) * 0.025
+		var tt := Time.get_ticks_msec() / 1000.0 * 11.0 + n.position.x * 3.0
+		n.position.y = absf(sin(tt)) * 0.03
+		ch.waddle.rotation.z = sin(tt) * 0.18
 
 
 func _aimed_chicken() -> Chicken:

@@ -34,6 +34,22 @@ func _ready() -> void:
 		p.debug_pose(Vector3(0.5, 0, -12.2), 0.1, -0.16)
 		await frames(20)
 		await shot("c8_pasture")
+		# 近看一隻的臉
+		p.debug_pose(Vector3(-2.0, 0, -4.0), 0.0, -0.45)
+		var poses := [Vector3(-2.0, 0, -5.0), Vector3(-1.55, 0, -5.25), Vector3(-2.5, 0, -5.4)]
+		for k in 3:
+			var ch = p.chickens[k]
+			ch.node.position = poses[k]
+			ch.node.rotation.y = [0.0, -0.5, 0.6][k] + PI
+			ch.speed = 0.0
+			ch.target = poses[k]
+			ch.peck = 1000.0
+		await frames(3)
+		for k in 3:
+			p.chickens[k].node.rotation.y = [0.0, -0.5, 0.6][k] + PI
+			p.chickens[k].head.rotation.x = 0.0
+			p.chickens[k].peck = 0.001
+		await shot("c9_face")
 		get_tree().quit()
 		return
 	# 1. 開場：院子裡的雞、後面一大片雞群、100,000
