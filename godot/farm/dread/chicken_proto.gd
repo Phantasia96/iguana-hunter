@@ -72,6 +72,9 @@ var event_i := 0
 var boon_i := 0
 var stare_t := 0.0
 var finished := false
+var daylight := 1.0                  # 1 = 白天，一切正常；雞抓完、找到母體時才變成 0
+var work_lights: Array[OmniLight3D] = []
+var work_glass: Array[StandardMaterial3D] = []
 
 var chickens: Array[Chicken] = []
 var helper_nodes: Array[Node3D] = []
@@ -102,6 +105,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_ground()
 	_build_surroundings()
+	_daytime_colors()
 	_build_cellar()
 	_build_feeding_pipe()
 	_build_yard()
@@ -129,6 +133,18 @@ func _ready() -> void:
 
 # ───────────────────────── 外觀
 
+# 白天看起來要像一座普通的農場：草地是綠的，遠處的樹是深綠的松樹
+func _daytime_colors() -> void:
+	var ramp: Gradient = m_ground.albedo_texture.color_ramp
+	ramp.set_color(0, Color(0.2, 0.25, 0.1))
+	ramp.set_color(1, Color(0.09, 0.12, 0.05))
+	m_grass.albedo_color = Color(0.7, 0.9, 0.5)
+	var pine := _mat(Color(0.1, 0.2, 0.08), 0.95, 0.2, Color(0.04, 0.09, 0.03), 2.0)
+	for ch in get_children():
+		if ch is MeshInstance3D and ch.mesh is CylinderMesh and ch.mesh.top_radius == 0.0:
+			ch.material_override = pine
+
+
 func _make_chicken_materials() -> void:
 	m_feather = _mat(Color(0.68, 0.64, 0.56), 0.95, 0.35, Color(0.42, 0.37, 0.3), 5.0)
 	m_skin_raw = _mat(Color(0.82, 0.62, 0.55), 0.45, 0.3, Color(0.62, 0.42, 0.38), 6.0)
@@ -141,32 +157,87 @@ func _make_chicken_materials() -> void:
 	m_coat = _mat(Color(0.16, 0.17, 0.14), 0.6, 0.2, Color(0.08, 0.09, 0.07), 3.0)
 
 
+# 幾種常見的毛色：[主色, 翅膀尾巴的深色, 出現機率]
+const PALETTES := [
+	[Color(0.36, 0.18, 0.08), Color(0.16, 0.07, 0.03), 0.45],   # 紅褐
+	[Color(0.5, 0.31, 0.16), Color(0.27, 0.14, 0.07), 0.2],     # 淺褐
+	[Color(0.6, 0.56, 0.48), Color(0.4, 0.36, 0.3), 0.2],       # 髒白
+	[Color(0.07, 0.065, 0.06), Color(0.03, 0.035, 0.03), 0.1],  # 黑
+	[Color(0.34, 0.33, 0.31), Color(0.14, 0.14, 0.13), 0.05],   # 灰斑
+]
+var _palette_mats := {}
+
+
+func _pick_palette() -> int:
+	var r := rng.randf()
+	for i in PALETTES.size():
+		r -= PALETTES[i][2]
+		if r <= 0.0:
+			return i
+	return 0
+
+
+func _feather_mats(i: int) -> Array:
+	if not _palette_mats.has(i):
+		var main: Color = PALETTES[i][0]
+		var dark: Color = PALETTES[i][1]
+		var a := _mat(main, 0.95, 0.9, main.darkened(0.45), 6.0)
+		var b := _mat(dark, 0.85, 0.9, dark.darkened(0.5), 6.0)
+		b.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_palette_mats[i] = [a, b]
+	return _palette_mats[i]
+
+
 func _make_chicken(plucked := false) -> Node3D:
 	var c := Node3D.new()
-	var body_m := m_skin_raw if plucked else m_feather
-	var body := _mi(_sphere(0.16, 14), body_m, c, Vector3(0, 0.27, 0), Vector3(-0.15, 0, 0), Vector3(0.8, 0.8, 1.35))
-	body.name = "Body"
+	var pal := _feather_mats(_pick_palette())
+	var fm: StandardMaterial3D = m_skin_raw if plucked else pal[0]
+	var dm: StandardMaterial3D = pal[1]
+	var leg := _mat(Color(0.5, 0.44, 0.28), 0.6)
+	var skin: Array = []
+	# 身體：後面翹起、胸口往前下
+	var body := _mi(_sphere(0.15, 16), fm, c, Vector3(0, 0.27, 0.02), Vector3(-0.25, 0, 0), Vector3(0.78, 0.82, 1.25))
+	skin.append(body)
+	skin.append(_mi(_sphere(0.11, 12), fm, c, Vector3(0, 0.25, -0.1), Vector3.ZERO, Vector3(0.85, 1.0, 1.0)))
+	# 脖子往前傾
+	skin.append(_mi(_cyl(0.038, 0.062, 0.17, 10), fm, c, Vector3(0, 0.39, -0.13), Vector3(-0.35, 0, 0)))
+	# 腿：有羽毛的大腿、細細的小腿、腳趾
+	for side in [-1.0, 1.0]:
+		skin.append(_mi(_sphere(0.05, 8), fm, c, Vector3(side * 0.05, 0.16, 0.03), Vector3.ZERO, Vector3(0.9, 1.3, 1.0)))
+		_mi(_cyl(0.009, 0.012, 0.13, 6), leg, c, Vector3(side * 0.05, 0.07, 0.03))
+		for t in 3:
+			var toe := _mi(_box(Vector3(0.008, 0.006, 0.065)), leg, c, Vector3(side * 0.05, 0.004, 0.0), Vector3(0, (t - 1) * 0.45, 0))
+			toe.position += toe.basis.z * -0.03
+		_mi(_box(Vector3(0.007, 0.006, 0.035)), leg, c, Vector3(side * 0.05, 0.004, 0.05))
 	var feathers := Node3D.new()
 	feathers.name = "Feathers"
 	c.add_child(feathers)
-	for k in 3:
-		_mi(_box(Vector3(0.03, 0.2, 0.08)), _dark_feather(), feathers, Vector3((k - 1) * 0.03, 0.4, 0.2), Vector3(-0.5 - k * 0.1, 0, (k - 1) * 0.3))
+	# 翅膀貼在兩側，尾羽往後上翹開成一把扇子
 	for side in [-1.0, 1.0]:
-		_mi(_sphere(0.1, 10), m_feather, feathers, Vector3(side * 0.13, 0.28, 0.02), Vector3.ZERO, Vector3(0.35, 0.7, 1.2))
+		_mi(_sphere(0.1, 10), dm, feathers, Vector3(side * 0.105, 0.29, 0.03), Vector3(-0.2, 0, side * 0.08), Vector3(0.28, 0.62, 1.15))
+	for k in 7:
+		var f := Node3D.new()
+		f.position = Vector3(0, 0.33, 0.15)
+		f.rotation = Vector3(0.55 + rng.randf_range(-0.1, 0.1), 0, (k - 3) * 0.16)
+		feathers.add_child(f)
+		var L := 0.16 + 0.05 * (1.0 - absf(k - 3) / 3.0)
+		_mi(_box(Vector3(0.012, L, 0.045)), dm, f, Vector3(0, L * 0.5, 0), Vector3(-0.25, 0, 0))
 	feathers.visible = not plucked
+	# 頭
 	var head := Node3D.new()
 	head.name = "Head"
-	head.position = Vector3(0, 0.42, -0.16)
+	head.position = Vector3(0, 0.48, -0.175)
 	c.add_child(head)
-	var hm := _mi(_sphere(0.055, 10), body_m, head, Vector3.ZERO, Vector3.ZERO, Vector3(0.85, 1.0, 1.1))
-	hm.name = "HeadMesh"
-	for k in 4:
-		_mi(_box(Vector3(0.008, 0.035 - absf(k - 1.5) * 0.008, 0.02)), m_comb, head, Vector3(0, 0.06, -0.035 + k * 0.02))
-	_mi(_sphere(0.02, 6), m_comb, head, Vector3(0, -0.06, -0.05), Vector3.ZERO, Vector3(0.8, 1.4, 0.8))
-	_mi(_cyl(0.0, 0.022, 0.06, 6), m_beak, head, Vector3(0, -0.005, -0.08), Vector3(-PI * 0.5, 0, 0))
+	skin.append(_mi(_sphere(0.045, 12), fm, head, Vector3.ZERO, Vector3.ZERO, Vector3(0.82, 1.0, 1.18)))
+	_mi(_cyl(0.0, 0.013, 0.045, 6), m_beak, head, Vector3(0, -0.006, -0.06), Vector3(-PI * 0.5 - 0.25, 0, 0))
 	for side in [-1.0, 1.0]:
-		_mi(_sphere(0.006, 6), _black(), head, Vector3(side * 0.04, 0.015, -0.035))
-		_mi(_cyl(0.008, 0.008, 0.16, 5), m_beak, c, Vector3(side * 0.05, 0.08, 0))
+		_mi(_sphere(0.0065, 6), _black(), head, Vector3(side * 0.033, 0.012, -0.02))
+	# 鋸齒狀的雞冠、下巴兩片肉垂
+	for k in 5:
+		_mi(_box(Vector3(0.007, 0.028 - absf(k - 2) * 0.006, 0.014)), m_comb, head, Vector3(0, 0.05, -0.04 + k * 0.014), Vector3(0.15 * (k - 2), 0, 0))
+	for side in [-1.0, 1.0]:
+		_mi(_sphere(0.012, 6), m_comb, head, Vector3(side * 0.009, -0.045, -0.045), Vector3.ZERO, Vector3(0.6, 1.5, 0.8))
+	c.set_meta("skin", skin)
 	return c
 
 
@@ -187,8 +258,8 @@ func _black() -> StandardMaterial3D:
 
 
 func _set_plucked(c: Node3D) -> void:
-	c.get_node("Body").material_override = m_skin_raw
-	c.get_node("Head/HeadMesh").material_override = m_skin_raw
+	for mi in c.get_meta("skin"):
+		mi.material_override = m_skin_raw
 	c.get_node("Feathers").visible = false
 
 
@@ -251,7 +322,9 @@ func _work_light(p: Vector3) -> void:
 	glass.emission = Color(1.0, 0.62, 0.3)
 	glass.emission_energy_multiplier = 2.5
 	_mi(_cyl(0.07, 0.09, 0.18, 8), glass, self, p + Vector3(0.5, 2.3, 0))
+	work_glass.append(glass)
 	var l := OmniLight3D.new()
+	work_lights.append(l)
 	l.light_color = Color(1.0, 0.62, 0.32)
 	l.light_energy = 1.8
 	l.omni_range = 8.0
@@ -261,34 +334,66 @@ func _work_light(p: Vector3) -> void:
 
 
 func _build_flock() -> void:
-	# 遠處的雞群：一個身體加一個頭的簡化模型，數量跟著計數器減少
+	# 遠處的雞群：簡化過的雞（身體、脖子、頭、尾巴），毛色混著，頭會一下一下低下去啄
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(_sphere(0.16, 8), 0, Transform3D(Basis().scaled(Vector3(0.9, 0.85, 1.25)), Vector3(0, 0.27, 0)))
-	st.append_from(_sphere(0.07, 6), 0, Transform3D(Basis(), Vector3(0, 0.42, -0.16)))
-	st.append_from(_sphere(0.035, 4), 0, Transform3D(Basis(), Vector3(0, 0.49, -0.16)))
+	st.append_from(_sphere(0.15, 8), 0, Transform3D(Basis.from_euler(Vector3(-0.25, 0, 0)).scaled(Vector3(0.78, 0.82, 1.25)), Vector3(0, 0.27, 0.02)))
+	st.append_from(_cyl(0.035, 0.06, 0.17, 6), 0, Transform3D(Basis.from_euler(Vector3(-0.35, 0, 0)), Vector3(0, 0.39, -0.13)))
+	st.append_from(_sphere(0.045, 6), 0, Transform3D(Basis(), Vector3(0, 0.48, -0.175)))
+	var tail := PrismMesh.new()
+	tail.size = Vector3(0.03, 0.2, 0.14)
+	st.append_from(tail, 0, Transform3D(Basis.from_euler(Vector3(0.5, 0, 0)), Vector3(0, 0.38, 0.16)))
+	st.append_from(_cyl(0.01, 0.01, 0.16, 4), 0, Transform3D(Basis(), Vector3(0.05, 0.08, 0.03)))
+	st.append_from(_cyl(0.01, 0.01, 0.16, 4), 0, Transform3D(Basis(), Vector3(-0.05, 0.08, 0.03)))
 	var mesh := st.commit()
 	flock = MultiMesh.new()
 	flock.transform_format = MultiMesh.TRANSFORM_3D
 	flock.use_colors = true
 	flock.mesh = mesh
 	flock.instance_count = FLOCK_N
+	# 一群一群聚在一起，中間留空地；圍籬邊擠得最多
+	var centers: Array[Vector3] = []
+	for k in 70:
+		centers.append(Vector3(rng.randf_range(PASTURE.position.x, PASTURE.end.x), 0, rng.randf_range(PASTURE.position.y, PASTURE.end.y - 1.0)))
+	for k in 14:
+		centers.append(Vector3(rng.randf_range(PASTURE.position.x + 2, PASTURE.end.x - 2), 0, PASTURE.end.y - rng.randf_range(0.8, 2.5)))
 	var pts: Array[Vector3] = []
 	while pts.size() < FLOCK_N:
-		var p := Vector3(rng.randf_range(PASTURE.position.x, PASTURE.end.x), 0, rng.randf_range(PASTURE.position.y, PASTURE.end.y))
+		var c := centers[rng.randi() % centers.size()]
+		var p := c + Vector3(rng.randfn(0.0, 1.8), 0, rng.randfn(0.0, 1.4))
+		if not PASTURE.grow(-0.3).has_point(Vector2(p.x, p.z)):
+			continue
 		if p.distance_to(Vector3(-15, 0, -19)) < 6.0:
 			continue
 		pts.append(p)
-	# 先畫遠的，數量減少時近的先消失（剛好從圍籬邊開始空出來）
+	# 先畫遠的；數量減少時，靠圍籬的先空出來
 	pts.sort_custom(func(a, b): return a.z < b.z)
 	for i in FLOCK_N:
-		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.15))
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.88, 1.12))
 		flock.set_instance_transform(i, Transform3D(b, pts[i]))
-		var k := rng.randf()
-		flock.set_instance_color(i, Color(0.78, 0.75, 0.68).lerp(Color(0.55, 0.42, 0.3), k * k))
-	var fm := StandardMaterial3D.new()
-	fm.vertex_color_use_as_albedo = true
-	fm.roughness = 1.0
+		var main: Color = PALETTES[_pick_palette()][0]
+		flock.set_instance_color(i, main.darkened(rng.randf_range(0.0, 0.25)))
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode cull_back;
+varying vec3 col;
+void vertex() {
+	// 有的在走、有的低頭啄；每隻的節奏不一樣
+	float ph = float(INSTANCE_ID) * 1.731;
+	float peck = clamp(sin(TIME * 1.1 + ph) * 2.0 - 1.0, 0.0, 1.0) * (0.5 + 0.5 * sin(TIME * 7.0 + ph));
+	float h = smoothstep(0.34, 0.47, VERTEX.y) * step(VERTEX.z, -0.08);
+	VERTEX.y -= peck * 0.2 * h;
+	VERTEX.z -= peck * 0.06 * h;
+	col = COLOR.rgb;
+}
+void fragment() {
+	ALBEDO = col;
+	ROUGHNESS = 0.95;
+}
+"""
+	var fm := ShaderMaterial.new()
+	fm.shader = sh
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = flock
 	mmi.material_override = fm
@@ -752,11 +857,15 @@ func _finish() -> void:
 	remaining = 0
 	show_text("雞都抓完了。通道還在叫。")
 	var t := create_tween()
-	t.tween_interval(0.01 if shots_mode else 5.0)
+	# 太陽一下子就沉下去了
+	t.tween_property(self, "daylight", 0.35, 0.01 if shots_mode else 6.0).set_trans(Tween.TRANS_SINE)
+	t.tween_interval(0.01 if shots_mode else 1.0)
 	t.tween_callback(_break_chains)
 
 
 func _break_chains() -> void:
+	var t := create_tween()
+	t.tween_property(self, "daylight", 0.0, 0.01 if shots_mode else 3.0)
 	depth = MAX_DEPTH
 	_open_cellar()
 	show_text("地窖的鎖鏈斷了。")
@@ -928,6 +1037,44 @@ func _process(delta: float) -> void:
 	tension = target_t if shots_mode else move_toward(tension, target_t, delta * 0.05)
 	chute_glow.light_energy = 0.4 + minf(fed / 5000.0, 1.0) * 1.2 + pow(maxf(0.0, sin(now * 3.2)), 8.0) * 0.6
 	_apply_tension(now)
+
+
+# 白天：藍天、太陽、幾乎沒有霧，煤油燈收起來，看起來就是一座普通的養雞場
+func _apply_tension(now: float) -> void:
+	super._apply_tension(now)
+	var d := daylight
+	var night := 1.0 - d
+	var sm: ProceduralSkyMaterial = env.sky.sky_material
+	sm.sky_top_color = Color(0.02, 0.025, 0.04).lerp(Color(0.3, 0.48, 0.78), d)
+	sm.sky_horizon_color = Color(0.11, 0.12, 0.13).lerp(Color(0.72, 0.77, 0.82), d)
+	sm.ground_horizon_color = Color(0.05, 0.055, 0.06).lerp(Color(0.5, 0.52, 0.5), d)
+	sm.ground_bottom_color = Color(0.01, 0.01, 0.01).lerp(Color(0.2, 0.2, 0.18), d)
+	env.ambient_light_color = Color(0.2, 0.23, 0.3).lerp(Color(0.55, 0.6, 0.68), d)
+	env.tonemap_exposure = lerpf(1.5, 1.0, d)
+	env.fog_light_color = env.fog_light_color.lerp(Color(0.62, 0.68, 0.75), d)
+	env.fog_density = lerpf(0.03, 0.006, d)
+	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0, d)
+	env.volumetric_fog_enabled = d < 0.98
+	env.adjustment_saturation = lerpf(0.72, 1.0, d)
+	env.glow_intensity = lerpf(0.9, 0.3, d)
+	moon.light_color = moon.light_color.lerp(Color(1.0, 0.94, 0.82), d)
+	moon.light_energy = lerpf(0.55, 2.4, d)
+	moon.rotation_degrees = Vector3(lerpf(-38, -50, d), -35, 0)
+	post_mat.set_shader_parameter("vignette", lerpf(0.9 + tension * 0.8, 0.35, d))
+	post_mat.set_shader_parameter("grain", lerpf(0.06 + tension * 0.03, 0.012, d))
+	post_mat.set_shader_parameter("shadow_tint", Color(0.85, 0.95, 1.0).lerp(Color.WHITE, d))
+	post_mat.set_shader_parameter("high_tint", Color(1.05, 1.0, 0.9).lerp(Color.WHITE, d))
+	lantern_light.get_parent().visible = d < 0.5
+	for l in work_lights:
+		l.light_energy = 1.8 * night
+	for g in work_glass:
+		g.emission_energy_multiplier = 2.5 * night
+	machine_lamp.light_energy = lerpf(2.2, 0.4, d)
+	house_light.visible = house_light.visible and d < 0.5
+	if d > 0.5:
+		house_window.material_override.emission_energy_multiplier = 0.0
+	chute_glow.light_energy *= lerpf(1.0, 0.25, d)
+	cellar_glow.light_energy *= lerpf(1.0, 0.1, d)
 
 
 func _commas(n: int) -> String:

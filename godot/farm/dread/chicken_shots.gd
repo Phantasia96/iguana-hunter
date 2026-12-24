@@ -23,6 +23,19 @@ func _ready() -> void:
 		out = args[i + 1]
 	p = get_parent()
 	await frames(2)
+	if "--chickens" in args:
+		p.calm = true
+		p.debug_pose(Vector3(-1.2, 0, -3.6), 0.15, -0.42)
+		await frames(40)
+		await shot("c0_yard")
+		p.debug_pose(Vector3(-1.0, 0, 0.5), 0.05, -0.12)
+		await frames(20)
+		await shot("c1_start")
+		p.debug_pose(Vector3(0.5, 0, -12.2), 0.1, -0.16)
+		await frames(20)
+		await shot("c8_pasture")
+		get_tree().quit()
+		return
 	# 1. 開場：院子裡的雞、後面一大片雞群、100,000
 	p.debug_pose(Vector3(-1.0, 0, 0.5), 0.05, -0.12)
 	p.show_text("外婆的筆記：雞要抓完。通道每天都要餵。")

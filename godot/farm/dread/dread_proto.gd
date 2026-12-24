@@ -100,6 +100,8 @@ var m_stone: StandardMaterial3D
 var m_metal: StandardMaterial3D
 var m_eye: StandardMaterial3D
 var m_flesh: StandardMaterial3D
+var m_ground: StandardMaterial3D
+var m_grass: StandardMaterial3D
 
 # 介面
 var hud: CanvasLayer
@@ -318,6 +320,7 @@ func _build_environment() -> void:
 func _build_ground() -> void:
 	# 地面留一個洞給地窖（x 7.7–9.5、z 0.15–2.25）
 	var g := _mat(Color(0.09, 0.1, 0.06), 1.0, 0.05, Color(0.035, 0.035, 0.025), 0.15)
+	m_ground = g
 	# 地窖的洞（地窖節點轉了 -90°：它的 z 往世界的 -x）
 	var hole := Rect2(CELLAR_POS.x - HOLE_FAR, CELLAR_POS.z - 1.05, HOLE_FAR + HOLE_NEAR, 2.1)
 	var big := Rect2(-80, -80, 160, 160)
@@ -378,6 +381,7 @@ func _build_grass(center: Vector3) -> void:
 		placed += 1
 	mm.visible_instance_count = placed
 	var gm := StandardMaterial3D.new()
+	m_grass = gm
 	gm.vertex_color_use_as_albedo = true
 	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	gm.roughness = 1.0
