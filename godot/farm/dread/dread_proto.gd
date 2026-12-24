@@ -110,11 +110,14 @@ var prompt_label: Label
 var note_label: Label
 var ledger: PanelContainer
 var ledger_rows := {}
+var ledger_ids: Array = ["tool", "scarecrow", "fert", "grow", "dig"]
+var ending_text := "外婆：「歡迎回家。」\n\n\n試玩版到這裡結束"
 var note_tween: Tween
 var crosshair: ColorRect
 var help_label: Label
 
 var shots_mode := false
+var has_field := true   # 雞的版本沒有田
 var rng := RandomNumberGenerator.new()
 
 
@@ -125,6 +128,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_ground()
 	_build_field()
+	_build_field_fence()
 	_build_surroundings()
 	_build_cellar()
 	_build_player()
@@ -331,15 +335,24 @@ func _build_ground() -> void:
 	# 地窖門打開前，洞口是封住的
 	hole_lid = _collider(Vector3(hole.size.x, 0.2, hole.size.y), Vector3(hole.get_center().x, -0.1, hole.get_center().y), self)
 	# 田：一塊比較濕、比較黑的泥地，加上一條條田埂
+	var center := FIELD_ORIGIN + Vector3((FIELD_W - 1) * SPACING * 0.5, 0.015, (FIELD_H - 1) * SPACING * 0.5)
+	if has_field:
+		_build_field_soil(center)
+	_build_grass(center)
+
+
+func _build_field_soil(center: Vector3) -> void:
 	var fp := PlaneMesh.new()
 	fp.size = Vector2(FIELD_W * SPACING + 1.2, FIELD_H * SPACING + 1.2)
-	var center := FIELD_ORIGIN + Vector3((FIELD_W - 1) * SPACING * 0.5, 0.015, (FIELD_H - 1) * SPACING * 0.5)
 	_mi(fp, m_soil, self, center)
 	for z in FIELD_H:
 		var ridge := _mi(_cyl(0.22, 0.22, FIELD_W * SPACING + 0.4, 8), m_soil, self,
 			FIELD_ORIGIN + Vector3((FIELD_W - 1) * SPACING * 0.5, 0.0, z * SPACING),
 			Vector3(0, 0, PI * 0.5), Vector3(1, 1, 0.55))
 		ridge.scale = Vector3(0.5, 1, 1)
+
+
+func _build_grass(center: Vector3) -> void:
 	# 草：一叢叢深色的草葉
 	var blade := _blade_mesh()
 	var mm := MultiMesh.new()
@@ -353,7 +366,7 @@ func _build_ground() -> void:
 		var a := rng.randf() * TAU
 		var r := 1.0 + sqrt(rng.randf()) * 34.0
 		var pos := Vector3(cos(a) * r, 0, sin(a) * r)
-		if absf(pos.x - center.x) < 6.3 and absf(pos.z - center.z) < 4.4:
+		if has_field and absf(pos.x - center.x) < 6.3 and absf(pos.z - center.z) < 4.4:
 			pos.x += signf(pos.x - center.x + 0.01) * 7.0
 		if pos.x > CELLAR_POS.x - HOLE_FAR - 0.8 and pos.x < CELLAR_POS.x + HOLE_NEAR + 0.8 and absf(pos.z - CELLAR_POS.z) < 1.9:
 			continue
@@ -437,7 +450,7 @@ func _apply_crop_visual(c: Crop) -> void:
 	c.bulb.material_override = m_bulb_mut if c.mutated else m_bulb
 
 
-func _build_surroundings() -> void:
+func _build_field_fence() -> void:
 	# 圍籬：歪掉的木樁，幾段斷掉的橫木
 	var post := _cyl(0.06, 0.07, 1.2, 6)
 	var rail := _box(Vector3(0.06, 0.08, 2.0))
@@ -467,6 +480,9 @@ func _build_surroundings() -> void:
 		var r := _mi(rail, m_wood, self, p + (Vector3(1, 0.75, 0) if along_x else Vector3(0, 0.75, 1)))
 		r.rotation = Vector3(rng.randf_range(-0.15, 0.15), (PI * 0.5 if along_x else 0.0), rng.randf_range(-0.2, 0.2))
 
+
+
+func _build_surroundings() -> void:
 	# 遠處的樹林：在霧裡只剩輪廓
 	for i in 90:
 		var a := rng.randf() * TAU
@@ -1073,7 +1089,7 @@ func _build_ledger() -> void:
 	title.add_theme_color_override("font_color", Color(0.85, 0.78, 0.62))
 	title.add_theme_font_override("font", load("res://fonts/NotoSansTC_900Black.ttf"))
 	vb.add_child(title)
-	for id in ["tool", "scarecrow", "fert", "grow", "dig"]:
+	for id in ledger_ids:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
 		var txt := VBoxContainer.new()
@@ -1443,24 +1459,8 @@ func _process(delta: float) -> void:
 		aim_ring.visible = false
 	prompt_label.text = prompt
 
-	# 介面（直接按畫面大小擺）
-	var vs := get_viewport().get_visible_rect().size
-	crosshair.position = vs * 0.5 - Vector2(2, 2)
-	prompt_label.position = Vector2(vs.x * 0.5 - 300, vs.y * 0.5 + 60)
-	note_label.position = Vector2(40, vs.y - 100)
-	help_label.position = Vector2(vs.x - 470, vs.y - 36)
-	depth_label.position = Vector2(vs.x - 260, 34)
-	ledger.position = (vs - ledger.size) * 0.5
-	fade.size = vs
-	end_label.size = Vector2(vs.x, 200)
-	end_label.position = Vector2(0, vs.y * 0.5 - 100)
-	while earn_log.size() > 0 and now - earn_log[0][0] > 10.0:
-		earn_log.pop_front()
-	var sum := 0.0
-	for e in earn_log:
-		sum += e[1]
-	money_label.text = "$ " + fmt(money)
-	rate_label.text = "每秒 $%s" % fmt(sum / 10.0) if sum > 0 else ""
+	_layout_hud()
+	_update_money_labels()
 	depth_label.text = "地窖  " + "■".repeat(depth) + "□".repeat(MAX_DEPTH - depth)
 	if ledger.visible:
 		_refresh_ledger()
@@ -1474,6 +1474,31 @@ func _process(delta: float) -> void:
 	var target_t := clampf(depth / float(MAX_DEPTH) * 0.8 + mut_share * 0.6, 0.0, 1.0)
 	tension = target_t if shots_mode else move_toward(tension, target_t, delta * 0.1)
 	_apply_tension(now)
+
+
+# 介面（直接按畫面大小擺）
+func _layout_hud() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	crosshair.position = vs * 0.5 - Vector2(2, 2)
+	prompt_label.position = Vector2(vs.x * 0.5 - 300, vs.y * 0.5 + 60)
+	note_label.position = Vector2(40, vs.y - 100)
+	help_label.position = Vector2(vs.x - 470, vs.y - 36)
+	depth_label.position = Vector2(vs.x - 260, 34)
+	ledger.position = (vs - ledger.size) * 0.5
+	fade.size = vs
+	end_label.size = Vector2(vs.x, 200)
+	end_label.position = Vector2(0, vs.y * 0.5 - 100)
+
+
+func _update_money_labels() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	while earn_log.size() > 0 and now - earn_log[0][0] > 10.0:
+		earn_log.pop_front()
+	var sum := 0.0
+	for e in earn_log:
+		sum += e[1]
+	money_label.text = "$ " + fmt(money)
+	rate_label.text = "每秒 $%s" % fmt(sum / 10.0) if sum > 0 else ""
 
 
 func _apply_tension(now: float) -> void:
@@ -1537,7 +1562,7 @@ func start_ending() -> void:
 	t.tween_property(cellar_heart, "scale", Vector3.ONE * 1.08, 2.5).set_trans(Tween.TRANS_SINE)
 	t.parallel().tween_property(self, "pitch", 0.15, 2.5)
 	t.tween_property(fade, "color:a", 1.0, 2.5)
-	t.tween_callback(func(): end_label.text = "外婆：「歡迎回家。」\n\n\n試玩版到這裡結束")
+	t.tween_callback(func(): end_label.text = ending_text)
 	t.tween_property(end_label, "modulate:a", 1.0, 2.0)
 
 
@@ -1545,7 +1570,11 @@ func show_note(key: String) -> void:
 	if not NOTES.has(key):
 		return
 	seen_notes[key] = true
-	note_label.text = NOTES[key]
+	show_text(NOTES[key])
+
+
+func show_text(text: String) -> void:
+	note_label.text = text
 	if shots_mode:
 		note_label.modulate.a = 1.0
 		return

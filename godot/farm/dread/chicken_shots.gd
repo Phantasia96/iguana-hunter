@@ -1,0 +1,103 @@
+# 雞版本截圖：godot --path . res://farm/dread/chicken_proto.tscn -- --shots <輸出資料夾>
+extends Node
+
+var p
+var out := "/tmp"
+
+
+func shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out + "/" + name + ".png")
+	print("SHOT ", name)
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--shots")
+	if i >= 0 and args.size() > i + 1:
+		out = args[i + 1]
+	p = get_parent()
+	await frames(2)
+	# 1. 開場：院子裡的雞、後面一大片雞群、100,000
+	p.debug_pose(Vector3(-1.0, 0, 0.5), 0.05, -0.12)
+	p.show_text("外婆的筆記：雞要抓完。通道每天都要餵。")
+	await frames(40)
+	await shot("c1_start")
+
+	# 2. 手上抓著一隻在拔毛
+	p.calm = true
+	var best = p.chickens[0]
+	for ch in p.chickens:
+		if ch.node.position.distance_to(Vector3(-1, 0, -5)) < best.node.position.distance_to(Vector3(-1, 0, -5)):
+			best = ch
+	p.debug_pose(best.node.position + Vector3(0.2, 0, 1.3), 0.1, -0.55)
+	await frames(2)
+	p.grab()
+	p.pluck()
+	p.pluck()
+	p.pluck()
+	Engine.time_scale = 0.05
+	await frames(4)
+	p.debug_pose(p.player.position, 0.1, -0.35)
+	await frames(3)
+	await shot("c2_pluck")
+	Engine.time_scale = 1.0
+	for k in 6:
+		p.pluck()
+
+	# 3. 帳本
+	p.money = 2350
+	p.buy("basket", true)
+	p.buy("pluck", true)
+	p.buy("helper", true)
+	p.debug_pose(Vector3(0.0, 0, 0.5), 0.0, -0.2)
+	p.toggle_ledger()
+	await frames(10)
+	await shot("c3_ledger")
+	p.toggle_ledger()
+
+	# 4. 中期：幫手、產線、數字少了一大半
+	for k in 5:
+		p.buy("helper", true)
+	for k in 3:
+		p.buy("line", true)
+	p.buy("machine", true)
+	p.remaining = 41200
+	p.event_i = 4
+	p.money = 186400
+	p._refill_real()
+	p.basket = 3
+	p.debug_pose(Vector3(2.5, 0, -2.0), -0.85, -0.1)
+	await frames(50)
+	await shot("c4_midgame")
+
+	# 5. 通道：餵了很多以後
+	p.fed = 12480
+	p.boon_i = 5
+	p.debug_pose(p.CHUTE_POS + Vector3(0.6, 0, 2.6), 0.2, -0.45)
+	p.show_text("通道裡傳出雞叫聲。是從很深的地方傳上來的。")
+	await frames(40)
+	await shot("c5_chute")
+
+	# 6. 全部抓完：地窖打開，下面的管子一直通到她嘴上
+	p.remaining = 0
+	p.event_i = p.EVENTS.size()
+	p._refill_real()
+	p._finish()
+	await frames(30)
+	p.debug_pose(Vector3(4.3, -4.1, 1.5), PI * 0.5, 0.16)
+	p.tool_holder.visible = false
+	await frames(40)
+	await shot("c6_mother")
+
+	# 7. 結尾
+	p.debug_pose(Vector3(2.0, -4.1, 1.2), PI * 0.5, -0.05)
+	p.start_ending()
+	await frames(60)
+	await shot("c7_ending")
+	get_tree().quit()
