@@ -33,16 +33,18 @@ const LANE_X := [-9.0, -7.4, -5.8]       # 雞寮裡三道樓梯（往二、三�
 const RAMP_Z := Vector2(-22.6, -28.6)    # 樓梯從前面往後爬
 const RUN_GATE_X := Vector2(2.0, 4.0)
 const DOOR_X := Vector2(5.0, 8.0)        # 雞寮大門（一樓正面的一格）
-# 傳輸帶的路線：加工機 → 院子邊 → 圍欄 → 雞寮門口 → 升降機往上
-const BELT_PATH := [Vector3(8.4, 0, -7.7), Vector3(5.4, 0, -8.6), Vector3(5.0, 0, -17.6),
-	Vector3(8.0, 0, -23.6), Vector3(8.0, 2.4, -23.6), Vector3(8.0, 4.8, -23.6), Vector3(8.0, 7.2, -23.6)]
-const BIN_POS := [Vector3.ZERO, Vector3(5.0, 0, -18.6), Vector3(9.3, 0, -23.6),
-	Vector3(9.3, 2.4, -23.6), Vector3(9.3, 4.8, -23.6), Vector3(9.3, 7.2, -23.6)]
-const BELT_COSTS := [120.0, 800.0, 5000.0, 25000.0, 120000.0]
+# 傳輸帶：玩家自己一格一格蓋（1 公尺一格），一格一個價錢
+enum { P_STRAIGHT, P_LEFT, P_RIGHT, P_LIFT, P_BIN }
+const PIECE_NAMES := ["直的", "左彎", "右彎", "升降機（往下一層）", "投入口"]
+const PIECE_COST := [6.0, 6.0, 6.0, 60.0, 40.0]
+const DIRS := [Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0)]   # 北東南西
+const BELT_H := 0.55          # 皮帶面的高度
+const BELT_SPEED := 2.2       # 雞在皮帶上走的速度（公尺／秒）
+const BUILD_REACH := 7.0
+
+
 const MACHINE_POS := Vector3(9.5, 0, -7.5)
 const CHUTE_POS := Vector3(-6.5, 0, 2.5)
-const BELT_START := Vector3(5.4, 0, -8.6)
-const BELT_END := Vector3(8.4, 0, -7.7)
 const HELPER_SLOTS := [
 	Vector3(5.8, 0, -4.2), Vector3(5.8, 0, -11.0), Vector3(-9.6, 0, -6.0), Vector3(-9.6, 0, -11.0),
 	Vector3(-3.0, 0, -13.6), Vector3(1.5, 0, -13.6), Vector3(5.8, 0, -6.4), Vector3(-9.6, 0, -8.5),
@@ -83,11 +85,17 @@ class Chicken:
 var remaining := TOTAL
 var pool: Array[int] = []
 var unlocked: Array[bool] = []
-var belt_lv := 0
+var pieces := {}                      # Vector3i 格子 → {"kind", "dir", "node"}
+var bins: Array = []                  # 投入口：{"cell", "path", "dest", "zone", "label", "acc"}
+var building := false
+var build_kind := P_STRAIGHT
+var build_dir := 0
+var ghost: Node3D
+var ghost_mat: StandardMaterial3D
+var belt_flow: Array = []             # 皮帶上走的雞：{"node", "path", "t", "len"}
 var gates: Array = []                 # gates[k]：擋住第 k 區的門（Dictionary），打開後是 null
 var zone_flocks: Array = []           # 每一區自己的雞群 MultiMesh
 var flock_mat: ShaderMaterial
-var belt_parts: Array = []            # belt_parts[k]：接到第 k 區的那段傳輸帶和投入口
 var fed := 0
 var sold := 0
 var pluck_lv := 0
@@ -116,7 +124,6 @@ var work_glass: Array[StandardMaterial3D] = []
 
 var chickens: Array[Chicken] = []
 var helper_nodes: Array[Node3D] = []
-var belt_items: Array[Node3D] = []
 var machine_lamp: OmniLight3D
 var chute_glow: OmniLight3D
 var m_feather: StandardMaterial3D
@@ -135,7 +142,7 @@ func _ready() -> void:
 	rng.seed = 11
 	has_field = false
 	shots_mode = "--shots" in OS.get_cmdline_user_args()
-	ledger_ids = ["pluck", "basket", "helper", "belt", "line", "machine", "route"]
+	ledger_ids = ["pluck", "basket", "helper", "line", "machine", "route"]
 	for k in ZONE_POOL.size():
 		pool.append(ZONE_POOL[k])
 		unlocked.append(k == 0)
@@ -152,7 +159,7 @@ func _ready() -> void:
 	_build_yard()
 	_build_big_coop()
 	_build_flock()
-	_build_belts()
+	_build_ghost()
 	_build_machine()
 	_build_chute()
 	_build_player()
@@ -831,6 +838,7 @@ func _build_big_coop() -> void:
 	lbl.modulate = Color(0.95, 0.92, 0.84)
 	lbl.outline_size = 0
 	lbl.shaded = true
+	lbl.render_priority = 120
 	lbl.position = Vector3(cx, top - 0.7, fz + 0.46)
 	lbl.rotation.z = 0.02
 	add_child(lbl)
@@ -990,76 +998,343 @@ func _build_machine() -> void:
 	sign.position = Vector3(0, 1.75, -0.76)
 	sign.rotation.y = PI
 	m.add_child(sign)
-	# 輸送帶：從院子邊到加工機
-	var d := BELT_END - BELT_START
-	var belt := Node3D.new()
-	belt.position = (BELT_START + BELT_END) * 0.5
-	add_child(belt)
-	belt.look_at(belt.position + d, Vector3.UP)
-	_mi(_box(Vector3(0.7, 0.08, d.length())), _mat(Color(0.08, 0.08, 0.08), 0.8), belt, Vector3(0, 0.62, 0))
-	for k in int(d.length() / 0.5):
-		_mi(_cyl(0.05, 0.05, 0.75, 8), m_metal, belt, Vector3(0, 0.55, -d.length() * 0.5 + k * 0.5), Vector3(0, 0, PI * 0.5))
-	for side in [-1.0, 1.0]:
-		for k in 3:
-			_mi(_box(Vector3(0.05, 0.6, 0.05)), m_metal, belt, Vector3(side * 0.32, 0.3, -d.length() * 0.5 + k * d.length() * 0.5))
-	belt.visible = false
-	belt.name = "Belt"
-	for k in 28:
-		var c := _make_chicken(true)
-		c.scale = Vector3.ONE * 0.8
-		add_child(c)
-		c.visible = false
-		belt_items.append(c)
 
 
-# 傳輸帶：一段一段買，接到哪一區，那一區就有投入口；幫手和產線也只拿得到接上的地方的雞
-func _build_belts() -> void:
-	belt_parts.append(null)
-	for k in range(1, ZONE_POOL.size()):
-		var a: Vector3 = BELT_PATH[k]
-		var b: Vector3 = BELT_PATH[k + 1]
-		var seg := Node3D.new()
-		add_child(seg)
-		if absf(a.y - b.y) < 0.01:
-			_belt_segment(seg, a, b)
-		else:
-			# 升降機：一根直的鐵架，木板一格一格往下送
-			var h := b.y - a.y
-			for cx in [-0.4, 0.4]:
-				for cz in [-0.4, 0.4]:
-					_mi(_box(Vector3(0.07, h + 0.9, 0.07)), m_rust, seg, Vector3(a.x + cx, a.y + (h + 0.9) * 0.5, a.z + cz))
-			for yy in int(h / 0.5):
-				_mi(_box(Vector3(0.85, 0.05, 0.85)), m_metal, seg, Vector3(a.x, a.y + 0.6 + yy * 0.5, a.z))
-		var bin := Node3D.new()
-		bin.position = BIN_POS[k]
-		add_child(bin)
-		_mi(_box(Vector3(0.9, 0.75, 0.9)), m_wood, bin, Vector3(0, 0.38, 0))
-		_mi(_box(Vector3(0.95, 0.1, 0.95)), m_teal, bin, Vector3(0, 0.78, 0))
+# ───────────────────────── 自己蓋的傳輸帶
+# 一格 1 公尺。地上是第 0 層，雞寮二、三、四樓是第 1、2、3 層。
+# 每一格有一個「出去的方向」；直的從後面進來，左彎／右彎從側邊進來轉個彎；
+# 升降機把雞往下送一層；投入口是起點。路線的最後一格對著加工機或通道才會動。
+
+func set_building(on: bool) -> void:
+	building = on and not ending
+	if ghost:
+		ghost.visible = building
+	if building and held == null:
+		show_text("蓋傳輸帶：1–5 或滾輪換零件、R 轉方向、左鍵放、右鍵拆（全額退錢）、B 離開")
+
+
+func cell_level(y: float) -> int:
+	return clampi(roundi(y / TIER_H), 0, TIERS - 1)
+
+
+func aim_cell() -> Variant:
+	var lv := cell_level(player.position.y)
+	var y := lv * TIER_H
+	var o := cam.global_position
+	var f := -cam.global_basis.z
+	if f.y > -0.05:
+		return null
+	var t := (y - o.y) / f.y
+	if t <= 0.0 or t > BUILD_REACH:
+		return null
+	var hit := o + f * t
+	return Vector3i(floori(hit.x), lv, floori(hit.z))
+
+
+func _piece_pos(c: Vector3i) -> Vector3:
+	return Vector3(c.x + 0.5, c.y * TIER_H, c.z + 0.5)
+
+
+func _cell_ok(c: Vector3i, kind: int) -> String:
+	if pieces.has(c):
+		return "這格已經有東西了"
+	var p := _piece_pos(c)
+	if c.y > 0 and not COOP.grow(-0.2).has_point(Vector2(p.x, p.z)):
+		return "樓上只能蓋在雞寮裡"
+	if kind == P_LIFT and c.y == 0:
+		return "升降機要蓋在樓上，往下送"
+	if _sink_of(c) != "":
+		return "這格是加工機／通道的位置"
+	return ""
+
+
+func place_piece(c: Vector3i, kind: int, dir: int, free := false) -> bool:
+	if _cell_ok(c, kind) != "":
+		return false
+	var cost_v: float = PIECE_COST[kind]
+	if not free:
+		if money < cost_v:
+			return false
+		money -= cost_v
+	var n := _make_piece(kind, dir)
+	n.position = _piece_pos(c)
+	add_child(n)
+	pieces[c] = {"kind": kind, "dir": dir, "node": n}
+	_relink()
+	return true
+
+
+func remove_piece(c: Vector3i) -> bool:
+	if not pieces.has(c):
+		return false
+	var pc: Dictionary = pieces[c]
+	money += PIECE_COST[pc["kind"]]
+	pc["node"].queue_free()
+	pieces.erase(c)
+	_relink()
+	return true
+
+
+# 這一格是不是加工機或通道的入口
+func _sink_of(c: Vector3i) -> String:
+	if c.y != 0:
+		return ""
+	var p := _piece_pos(c)
+	if Vector2(p.x - MACHINE_POS.x, p.z - MACHINE_POS.z).length() < 1.3:
+		return "machine"
+	if Vector2(p.x - CHUTE_POS.x, p.z - CHUTE_POS.z).length() < 1.1:
+		return "chute"
+	return ""
+
+
+# 雞以「移動方向 m」走進這一格時，這一格收不收
+func _accepts(pc: Dictionary, m: int, from_above: bool) -> bool:
+	if from_above:
+		return true   # 升降機送下來的，下面那一格不管是什麼都接
+	match pc["kind"]:
+		P_STRAIGHT:
+			return m != (pc["dir"] + 2) % 4   # 從後面或兩側（併線）都可以
+		P_BIN:
+			return m == pc["dir"]
+		P_LEFT:
+			return m == (pc["dir"] + 1) % 4
+		P_RIGHT:
+			return m == (pc["dir"] + 3) % 4
+		P_LIFT:
+			return true
+	return false
+
+
+# 重新算每個投入口的路線：一格一格往下走，直到加工機／通道，或斷掉
+func _relink() -> void:
+	for b in bins:
+		if is_instance_valid(b["label"]):
+			b["label"].queue_free()
+	bins.clear()
+	for c in pieces:
+		var pc: Dictionary = pieces[c]
+		if pc["kind"] != P_BIN:
+			continue
+		var b := {"cell": c, "path": [], "dest": "", "zone": _zone_of(c), "acc": 0, "cd": 0.0}
+		var path: Array = [_piece_pos(c) + Vector3(0, BELT_H + 0.25, 0)]
+		var cur: Vector3i = c
+		var seen := {c: true}
+		for step in 600:
+			var here: Dictionary = pieces[cur]
+			var nxt: Vector3i
+			var m := -1
+			if here["kind"] == P_LIFT:
+				nxt = cur + Vector3i(0, -1, 0)
+			else:
+				m = here["dir"]
+				nxt = cur + DIRS[m]
+			var sink := _sink_of(nxt)
+			if sink != "":
+				path.append(_piece_pos(nxt) + Vector3(0, 1.4 if sink == "machine" else 0.9, 0))
+				b["dest"] = sink
+				break
+			if not pieces.has(nxt) or seen.has(nxt) or not _accepts(pieces[nxt], m, m < 0):
+				break
+			seen[nxt] = true
+			path.append(_piece_pos(nxt) + Vector3(0, BELT_H + 0.1, 0))
+			cur = nxt
+		b["path"] = path
+		# 投入口上面的牌子：有沒有接上
 		var lbl := Label3D.new()
-		lbl.text = "投入口"
-		lbl.font_size = 56
+		lbl.font_size = 44
 		lbl.pixel_size = 0.004
-		lbl.modulate = Color(0.95, 0.9, 0.78)
-		lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		lbl.position = Vector3(0, 1.15, 0)
-		bin.add_child(lbl)
-		seg.visible = false
-		bin.visible = false
-		belt_parts.append([seg, bin])
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.position = Vector3(0, 1.45, 0)
+		lbl.outline_size = 8
+		lbl.render_priority = 120
+		lbl.outline_render_priority = 119
+		if b["dest"] == "":
+			lbl.text = "投入口\n沒接上"
+			lbl.modulate = Color(1.0, 0.5, 0.4)
+		else:
+			var zn: String = ZONE_NAMES[b["zone"]] if b["zone"] >= 0 else ""
+			lbl.text = "投入口\n→ %s\n%s" % ["通道" if b["dest"] == "chute" else "加工機", zn]
+			lbl.modulate = Color(0.75, 1.0, 0.7)
+		pc["node"].add_child(lbl)
+		b["label"] = lbl
+		bins.append(b)
 
 
-func _belt_segment(parent: Node3D, a: Vector3, b: Vector3) -> void:
-	var d := b - a
-	var belt := Node3D.new()
-	belt.position = (a + b) * 0.5
-	parent.add_child(belt)
-	belt.look_at(belt.position + d, Vector3.UP)
-	_mi(_box(Vector3(0.7, 0.08, d.length())), _mat(Color(0.08, 0.08, 0.08), 0.8), belt, Vector3(0, 0.62, 0))
-	for k in int(d.length() / 0.6):
-		_mi(_cyl(0.05, 0.05, 0.75, 8), m_metal, belt, Vector3(0, 0.55, -d.length() * 0.5 + k * 0.6), Vector3(0, 0, PI * 0.5))
-	for side in [-1.0, 1.0]:
-		for k in int(d.length() / 2.5) + 1:
-			_mi(_box(Vector3(0.05, 0.6, 0.05)), m_metal, belt, Vector3(side * 0.32, 0.3, -d.length() * 0.5 + k * 2.5))
+func _zone_of(c: Vector3i) -> int:
+	var p := _piece_pos(c)
+	var v := Vector2(p.x, p.z)
+	if c.y > 0:
+		return c.y + 2 if COOP.has_point(v) else -1
+	if YARD.has_point(v):
+		return 0
+	if zone_rect(1).grow(0.6).has_point(v):
+		return 1
+	if COOP.has_point(v):
+		return 2
+	return -1
+
+
+func _send_on_belt(b: Dictionary, delay: float) -> void:
+	var path: Array = b["path"]
+	if path.size() < 2:
+		return
+	var c := _make_chicken(true)
+	c.scale = Vector3.ONE * 0.7
+	add_child(c)
+	c.position = path[0]
+	c.visible = delay <= 0.0
+	var L := 0.0
+	for i in path.size() - 1:
+		L += (path[i] as Vector3).distance_to(path[i + 1])
+	belt_flow.append({"node": c, "path": path, "t": -delay * BELT_SPEED, "len": L})
+
+
+func _update_belt_flow(delta: float) -> void:
+	var sp := 0.0 if stare_t > 0.0 else BELT_SPEED
+	for i in range(belt_flow.size() - 1, -1, -1):
+		var f: Dictionary = belt_flow[i]
+		f["t"] += sp * delta
+		var c: Node3D = f["node"]
+		if f["t"] >= f["len"]:
+			c.queue_free()
+			belt_flow.remove_at(i)
+			continue
+		if f["t"] < 0.0:
+			continue
+		c.visible = true
+		var d: float = f["t"]
+		var path: Array = f["path"]
+		var j := 0
+		var seg: float = (path[0] as Vector3).distance_to(path[1])
+		while j < path.size() - 2 and d > seg:
+			d -= seg
+			j += 1
+			seg = (path[j] as Vector3).distance_to(path[j + 1])
+		var a: Vector3 = path[j]
+		var bb: Vector3 = path[j + 1]
+		c.position = a.lerp(bb, clampf(d / maxf(seg, 0.001), 0.0, 1.0))
+		var dir := bb - a
+		dir.y = 0.0
+		if dir.length() > 0.01:
+			c.look_at(c.position + dir, Vector3.UP)
+
+
+var m_belt: StandardMaterial3D
+var m_arrow: StandardMaterial3D
+
+
+func _make_piece(kind: int, dir: int, mat_override: Material = null) -> Node3D:
+	if m_belt == null:
+		m_belt = _mat(Color(0.09, 0.09, 0.08), 0.75)
+		m_arrow = _mat(Color(0.95, 0.75, 0.25), 0.6)
+		m_arrow.emission_enabled = true
+		m_arrow.emission = Color(0.95, 0.7, 0.2)
+		m_arrow.emission_energy_multiplier = 0.3
+	var root := Node3D.new()
+	var n := Node3D.new()
+	n.rotation.y = -dir * PI * 0.5
+	root.add_child(n)
+	var mb: Material = mat_override if mat_override else m_belt
+	var mf: Material = mat_override if mat_override else m_metal
+	var mw: Material = mat_override if mat_override else m_wood
+	var ma: Material = mat_override if mat_override else m_arrow
+	var h := BELT_H
+	match kind:
+		P_STRAIGHT, P_LEFT, P_RIGHT:
+			if kind == P_STRAIGHT:
+				_mi(_box(Vector3(0.7, 0.08, 1.0)), mb, n, Vector3(0, h, 0))
+				for side in [-1.0, 1.0]:
+					_mi(_box(Vector3(0.05, 0.12, 1.0)), mf, n, Vector3(side * 0.38, h + 0.04, 0))
+			else:
+				# 從側邊進來：進來的那半格加上出去的那半格
+				var s := -1.0 if kind == P_LEFT else 1.0
+				_mi(_box(Vector3(0.7, 0.08, 0.85)), mb, n, Vector3(0, h, -0.075))
+				_mi(_box(Vector3(0.5, 0.08, 0.7)), mb, n, Vector3(-s * 0.25, h, 0), Vector3(0, PI * 0.5, 0))
+				_mi(_box(Vector3(0.05, 0.12, 1.0)), mf, n, Vector3(s * 0.38, h + 0.04, 0))
+				_mi(_box(Vector3(0.05, 0.12, 0.5)), mf, n, Vector3(-s * 0.25, h + 0.04, 0.38), Vector3(0, PI * 0.5, 0))
+			for side in [-1.0, 1.0]:
+				_mi(_box(Vector3(0.05, h, 0.05)), mf, n, Vector3(side * 0.33, h * 0.5, 0))
+			# 方向箭頭
+			var ar := PrismMesh.new()
+			ar.size = Vector3(0.32, 0.3, 0.03)
+			_mi(ar, ma, n, Vector3(0, h + 0.05, -0.1), Vector3(-PI * 0.5, 0, 0))
+		P_LIFT:
+			for cx in [-0.35, 0.35]:
+				for cz in [-0.35, 0.35]:
+					_mi(_box(Vector3(0.06, TIER_H + h, 0.06)), mf, n, Vector3(cx, h - (TIER_H) * 0.5, cz))
+			for k in 6:
+				_mi(_box(Vector3(0.75, 0.04, 0.75)), mb, n, Vector3(0, h - k * TIER_H / 6.0, 0))
+			var ar := PrismMesh.new()
+			ar.size = Vector3(0.35, 0.35, 0.03)
+			_mi(ar, ma, n, Vector3(0, h + 0.35, 0), Vector3(0, 0, PI))
+		P_BIN:
+			_mi(_box(Vector3(0.85, 0.7, 0.85)), mw, n, Vector3(0, 0.35, 0))
+			_mi(_box(Vector3(0.9, 0.08, 0.9)), mat_override if mat_override else m_teal, n, Vector3(0, 0.72, 0))
+			_mi(_box(Vector3(0.6, 0.08, 0.5)), mb, n, Vector3(0, h, -0.5))
+			var ar := PrismMesh.new()
+			ar.size = Vector3(0.3, 0.28, 0.03)
+			_mi(ar, ma, n, Vector3(0, 0.78, -0.15), Vector3(-PI * 0.5, 0, 0))
+	return root
+
+
+# 截圖和測試用：圍欄、雞寮一樓、二樓各一個投入口，全部接到加工機
+func debug_build_demo() -> void:
+	place_piece(Vector3i(5, 0, -18), P_BIN, 2, true)
+	for z in range(-17, -8):
+		place_piece(Vector3i(5, 0, z), P_STRAIGHT, 2, true)
+	place_piece(Vector3i(5, 0, -8), P_LEFT, 1, true)
+	place_piece(Vector3i(6, 0, -8), P_STRAIGHT, 1, true)
+	place_piece(Vector3i(7, 0, -8), P_STRAIGHT, 1, true)
+	place_piece(Vector3i(7, 1, -25), P_BIN, 1, true)
+	place_piece(Vector3i(8, 1, -25), P_LIFT, 2, true)
+	for z in range(-25, -8):
+		place_piece(Vector3i(8, 0, z), P_STRAIGHT, 2, true)
+	place_piece(Vector3i(9, 0, -24), P_BIN, 3, true)
+
+
+func _build_ghost() -> void:
+	if ghost_mat == null:
+		ghost_mat = StandardMaterial3D.new()
+		ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ghost_mat.albedo_color = Color(0.4, 1.0, 0.5, 0.45)
+		ghost_mat.render_priority = 120   # 畫在後處理之後，不然半透明的東西會被蓋掉
+	if ghost:
+		ghost.queue_free()
+	ghost = _make_piece(build_kind, 0, ghost_mat)
+	add_child(ghost)
+	ghost.visible = building
+
+
+func _update_ghost() -> void:
+	if not building or ghost == null:
+		return
+	var c = aim_cell()
+	if c == null:
+		ghost.visible = false
+		return
+	ghost.visible = true
+	ghost.position = _piece_pos(c)
+	ghost.get_child(0).rotation.y = -build_dir * PI * 0.5
+	var ok: bool = _cell_ok(c, build_kind) == "" and money >= PIECE_COST[build_kind]
+	ghost_mat.albedo_color = Color(0.4, 1.0, 0.5, 0.45) if ok else Color(1.0, 0.35, 0.3, 0.45)
+
+
+func _build_prompt() -> String:
+	var dir_name: String = ["北", "東", "南", "西"][build_dir]
+	var s := "蓋：%s（$%s）　朝%s　" % [PIECE_NAMES[build_kind], fmt(PIECE_COST[build_kind]), dir_name]
+	var c = aim_cell()
+	if c != null:
+		var why := _cell_ok(c, build_kind)
+		if why != "" and not pieces.has(c):
+			s += why
+		elif pieces.has(c):
+			s += "[右鍵] 拆掉"
+		elif money < PIECE_COST[build_kind]:
+			s += "錢不夠"
+		else:
+			s += "[左鍵] 放"
+	return s + "\n1 直　2 左彎　3 右彎　4 升降機　5 投入口　R 轉向　B 離開"
 
 
 func _build_chute() -> void:
@@ -1153,7 +1428,7 @@ func _build_chicken_hud() -> void:
 	basket_label = _label(20, Color(0.82, 0.78, 0.68))
 	basket_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	basket_label.size = Vector2(400, 30)
-	help_label.text = "WASD 移動・左鍵 抓／拔毛・E 送出・Tab 帳本"
+	help_label.text = "WASD 移動・左鍵 抓／拔毛・E 送出・B 蓋傳輸帶・Tab 帳本"
 
 
 func _layout_hud() -> void:
@@ -1354,27 +1629,32 @@ func deliver(into_chute: bool) -> void:
 		_fly_to(MACHINE_POS + Vector3(0, 1.8, 0), n)
 
 
-# 放上傳輸帶：照帳本裡的設定送去加工機或通道
-func deliver_bin(k: int) -> void:
-	if basket <= 0:
+# 放上投入口：跟著傳輸帶走到加工機或通道
+func deliver_bin(b: Dictionary) -> void:
+	if basket <= 0 or b["dest"] == "":
 		return
 	var n := basket
 	basket = 0
-	if to_chute:
+	_pay(n, b["dest"] == "chute", _piece_pos(b["cell"]) + Vector3(0, 1.4, 0))
+	for k in mini(n, 6):
+		_send_on_belt(b, k * 0.35)
+
+
+func _pay(n: int, into_chute: bool, popup_at: Vector3) -> void:
+	if into_chute:
 		_feed(n)
 	else:
 		sold += n
 		earn(n * price())
-		_popup(BIN_POS[k] + Vector3(0, 1.6, 0), n * price(), false)
-	_fly_to(BIN_POS[k] + Vector3(0, 0.8, 0), n)
+		_popup(popup_at, n * price(), false)
 
 
-func _bin_near() -> int:
-	for k in range(1, belt_lv + 1):
-		var b: Vector3 = BIN_POS[k]
-		if Vector2(player.position.x - b.x, player.position.z - b.z).length() < 2.0 and absf(player.position.y - b.y) < 1.0:
-			return k
-	return 0
+func _bin_near() -> Dictionary:
+	for b in bins:
+		var c := _piece_pos(b["cell"])
+		if Vector2(player.position.x - c.x, player.position.z - c.z).length() < 1.6 and absf(player.position.y - c.y) < 1.0:
+			return b
+	return {}
 
 
 func _gate_near() -> int:
@@ -1411,8 +1691,17 @@ func basket_size() -> int:
 
 # ───────────────────────── 自動化
 
+# 院子：幫手用手拿；其他區：要有接上的投入口
 func _reachable(k: int) -> bool:
-	return unlocked[k] and k <= belt_lv
+	return unlocked[k] and (k == 0 or not _zone_bins(k).is_empty())
+
+
+func _zone_bins(k: int) -> Array:
+	var out := []
+	for b in bins:
+		if b["zone"] == k and b["dest"] != "":
+			out.append(b)
+	return out
 
 
 func auto_has_chickens() -> bool:
@@ -1450,13 +1739,31 @@ func _run_automation(delta: float) -> void:
 	var want := int(auto_acc)
 	if want > 0:
 		auto_acc -= want
-		var k := _auto_take(want)
-		if k > 0:
-			if to_chute:
-				_feed(k)
+		var changed := false
+		# 越裡面的區先拿；院子以外的雞從投入口放上傳輸帶
+		for k in range(ZONE_POOL.size() - 1, -1, -1):
+			if want <= 0:
+				break
+			if not _reachable(k):
+				continue
+			var t := mini(want, pool[k])
+			if t <= 0:
+				continue
+			pool[k] -= t
+			want -= t
+			changed = true
+			if k == 0:
+				_pay(t, to_chute, (CHUTE_POS if to_chute else MACHINE_POS) + Vector3(0, 2.2, 0))
 			else:
-				sold += k
-				earn(k * price())
+				var zb := _zone_bins(k)
+				var share := t / zb.size()
+				for i in zb.size():
+					var n := share + (t % zb.size() if i == 0 else 0)
+					if n <= 0:
+						continue
+					_pay(n, zb[i]["dest"] == "chute", _piece_pos(zb[i]["cell"]) + Vector3(0, 1.4, 0))
+					zb[i]["acc"] += n
+		if changed:
 			_counts_changed()
 	# 幫手的動作：彎腰撿、偶爾丟一隻出去
 	var now := Time.get_ticks_msec() / 1000.0
@@ -1470,7 +1777,7 @@ func _run_automation(delta: float) -> void:
 		else:
 			body.rotation.x = 0.35 * maxf(0.0, sin(now * 2.2 + i * 1.7))
 	fly_cd -= delta
-	if rate > 0.0 and fly_cd <= 0.0 and helper_nodes.size() > 0 and remaining > 0:
+	if rate > 0.0 and fly_cd <= 0.0 and helper_nodes.size() > 0 and pool[0] > 0:
 		fly_cd = maxf(0.25, 1.5 / maxf(rate, 0.5))
 		var h := helper_nodes[rng.randi() % helper_nodes.size()]
 		var c := _make_chicken(true)
@@ -1483,42 +1790,16 @@ func _run_automation(delta: float) -> void:
 		t.tween_property(c, "position", mid, 0.5).set_ease(Tween.EASE_OUT)
 		t.tween_property(c, "position", dest, 0.5).set_ease(Tween.EASE_IN)
 		t.tween_callback(c.queue_free)
-	# 傳輸帶：從最遠的投入口一路送到加工機
-	var path: Array = [BELT_PATH[0], BELT_PATH[1]]
-	for k in range(1, belt_lv + 1):
-		path.append(BELT_PATH[k + 1])
-	path.reverse()
-	var lens: Array[float] = []
-	var total := 0.0
-	for i in path.size() - 1:
-		var l: float = (path[i] as Vector3).distance_to(path[i + 1])
-		lens.append(l)
-		total += l
-	var belt: Node3D = get_node("Belt")
-	var on := line_lv > 0 or belt_lv > 0
-	belt.visible = on
-	for k in range(1, belt_parts.size()):
-		belt_parts[k][0].visible = k <= belt_lv
-		belt_parts[k][1].visible = k <= belt_lv
-	var speed := 0.0 if stare_t > 0.0 else 0.6 + line_lv * 0.3
-	var n_show := mini(belt_items.size(), int(total / 0.9))
-	for i in belt_items.size():
-		var c := belt_items[i]
-		c.visible = on and remaining > 0 and i < n_show
-		if not c.visible:
-			continue
-		var dist := fmod(now * speed + total * float(i) / n_show, total)
-		var j := 0
-		while j < lens.size() - 1 and dist > lens[j]:
-			dist -= lens[j]
-			j += 1
-		var a: Vector3 = path[j]
-		var b: Vector3 = path[j + 1]
-		c.position = a.lerp(b, clampf(dist / lens[j], 0.0, 1.0)) + Vector3(0, 0.66, 0)
-		var dir := b - a
-		dir.y = 0.0
-		if dir.length() > 0.01:
-			c.look_at(c.position + dir, Vector3.UP)
+	# 傳輸帶上的雞（畫面上最多同時幾十隻）
+	for b in bins:
+		if b["acc"] > 0 and belt_flow.size() < 60:
+			var gap: float = b.get("cd", 0.0) - delta
+			b["cd"] = gap
+			if gap <= 0.0:
+				b["cd"] = 0.45
+				b["acc"] = maxi(0, b["acc"] - maxi(1, b["acc"] / 20))
+				_send_on_belt(b, 0.0)
+	_update_belt_flow(delta)
 
 
 func _check_events() -> void:
@@ -1603,8 +1884,6 @@ func cost(id: String) -> float:
 			return 40.0 * pow(2.5, machine_lv)
 		"route":
 			return 0.0
-		"belt":
-			return -1.0 if belt_lv >= BELT_COSTS.size() else BELT_COSTS[belt_lv]
 	return -1.0
 
 
@@ -1612,8 +1891,7 @@ func buy(id: String, free := false) -> bool:
 	var c := cost(id)
 	if c < 0 or (not free and money < c):
 		return false
-	if id == "belt" and not unlocked[belt_lv + 1]:
-		return false
+
 	if not free:
 		money -= c
 	match id:
@@ -1630,9 +1908,6 @@ func buy(id: String, free := false) -> bool:
 			machine_lv += 1
 		"route":
 			to_chute = not to_chute
-		"belt":
-			belt_lv += 1
-			show_text("傳輸帶接到%s了。" % ZONE_NAMES[belt_lv])
 	_refresh_ledger()
 	return true
 
@@ -1644,8 +1919,7 @@ func _refresh_ledger() -> void:
 		"helper": ["幫手 ×%d" % helpers, "每人每秒處理 %.1f 隻。沒有人看過他們的臉。" % (HELPER_RATE * helper_mult)],
 		"line": ["產線 Lv.%d" % line_lv, "每秒 %s 隻" % fmt(LINE_RATES[mini(line_lv + 1, 5)] * line_mult) if line_lv < 5 else "已經是最快了"],
 		"machine": ["加工機 Lv.%d" % machine_lv, "每隻 $%.2f（丟通道只有三成）" % price()],
-		"route": ["幫手、產線、投入口送去：" + ("通道" if to_chute else "加工機"), "按一下切換"],
-		"belt": ["傳輸帶 → %s" % ZONE_NAMES[belt_lv], ("接到「%s」：那裡會有投入口，幫手和產線也拿得到那裡的雞" % ZONE_NAMES[belt_lv + 1]) if belt_lv < BELT_COSTS.size() else "已經接到最上面了"],
+		"route": ["院子裡的幫手送去：" + ("通道" if to_chute else "加工機"), "按一下切換。其他地方的雞跟著傳輸帶走（按 B 自己蓋）"],
 	}
 	for id in ledger_rows:
 		var r: Array = ledger_rows[id]
@@ -1656,10 +1930,7 @@ func _refresh_ledger() -> void:
 			r[2].text = "切換"
 			r[2].disabled = false
 			continue
-		if id == "belt" and belt_lv < BELT_COSTS.size() and not unlocked[belt_lv + 1]:
-			r[2].text = "還沒打開"
-			r[2].disabled = true
-			continue
+
 		r[2].text = ("$ " + fmt(c)) if c >= 0 else "—"
 		r[2].disabled = c < 0 or money < c
 
@@ -1677,12 +1948,38 @@ func _input(e: InputEvent) -> void:
 			KEY_TAB:
 				toggle_ledger()
 			KEY_E:
-				interact()
+				if not building:
+					interact()
+			KEY_B:
+				set_building(not building)
+			KEY_R:
+				if building:
+					build_dir = (build_dir + 1) % 4
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+				if building:
+					build_kind = e.keycode - KEY_1
+					_build_ghost()
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif e is InputEventMouseButton and e.pressed and not ledger.visible:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif building:
+			match e.button_index:
+				MOUSE_BUTTON_LEFT:
+					var c = aim_cell()
+					if c != null:
+						place_piece(c, build_kind, build_dir)
+				MOUSE_BUTTON_RIGHT:
+					var c = aim_cell()
+					if c != null:
+						remove_piece(c)
+				MOUSE_BUTTON_WHEEL_UP:
+					build_kind = (build_kind + 4) % 5
+					_build_ghost()
+				MOUSE_BUTTON_WHEEL_DOWN:
+					build_kind = (build_kind + 1) % 5
+					_build_ghost()
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			use()
 
@@ -1697,7 +1994,7 @@ func use() -> void:
 func interact() -> void:
 	if _near_heart() and not ending:
 		start_ending()
-	elif _bin_near() > 0:
+	elif not _bin_near().is_empty() and _bin_near()["dest"] != "":
 		deliver_bin(_bin_near())
 	elif _near(MACHINE_POS, 3.0):
 		deliver(false)
@@ -1712,8 +2009,13 @@ func _prompt() -> String:
 		return "[E] 握住她的手"
 	if player.position.y < -1.0:
 		return ""
-	if basket > 0 and _bin_near() > 0:
-		return "[E] 放上傳輸帶（%d 隻 → %s）" % [basket, "通道" if to_chute else "加工機"]
+	if building:
+		return _build_prompt()
+	var nb := _bin_near()
+	if basket > 0 and not nb.is_empty():
+		if nb["dest"] == "":
+			return "這個投入口還沒接到加工機或通道"
+		return "[E] 放上傳輸帶（%d 隻 → %s）" % [basket, "通道" if nb["dest"] == "chute" else "加工機"]
 	var g := _gate_near()
 	if g > 0:
 		return "鎖著：%s還剩 %s 隻，抓到剩 %s 隻就會打開" % [ZONE_NAMES[g - 1], _commas(pool[g - 1]), _commas(unlock_at(g - 1))]
@@ -1740,7 +2042,7 @@ func _process(delta: float) -> void:
 
 	# 按住左鍵：連續拔毛
 	pluck_cd -= delta
-	if held != null and not ledger.visible and not ending and not shots_mode \
+	if held != null and not building and not ledger.visible and not ending and not shots_mode \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and pluck_cd <= 0.0:
 		pluck_cd = 0.18
 		pluck()
@@ -1766,6 +2068,7 @@ func _process(delta: float) -> void:
 	elif (helpers > 0 or line_lv > 0) and remaining > 0 and stare_t <= 0.0:
 		rate_label.text += ("　" if rate_label.text != "" else "") + "幫手沒雞可拿：傳輸帶要接到有雞的地方"
 	flock_mat.set_shader_parameter("player_pos", player.global_position)
+	_update_ghost()
 	if ledger.visible:
 		_refresh_ledger()
 

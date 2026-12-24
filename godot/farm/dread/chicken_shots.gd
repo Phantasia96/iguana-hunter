@@ -23,6 +23,23 @@ func _ready() -> void:
 		out = args[i + 1]
 	p = get_parent()
 	await frames(2)
+	if "--build" in args:
+		# 建造模式：已經蓋好的線，加上手上正要放的那一格
+		for k in range(1, 6):
+			p._unlock(k)
+		p.debug_build_demo()
+		p.money = 500
+		p.debug_pose(Vector3(3.2, 0, -12.5), -0.5, -0.55)
+		p.build_kind = p.P_RIGHT
+		p.build_dir = 1
+		p._build_ghost()
+		p.set_building(true)
+		p.buy("helper", true)
+		p.buy("line", true)
+		await frames(40)
+		await shot("c13_build")
+		get_tree().quit()
+		return
 	if "--chickens" in args:
 		p.calm = true
 		p.debug_pose(Vector3(-1.2, 0, -3.6), 0.15, -0.42)
@@ -57,9 +74,9 @@ func _ready() -> void:
 		# 全部打開、傳輸帶接到四樓
 		for k in range(1, 6):
 			p._unlock(k)
-		for k in 5:
-			p.buy("belt", true)
+		p.debug_build_demo()
 		p.buy("line", true)
+		p.buy("helper", true)
 		p.debug_pose(Vector3(1.0, 0, -9.0), -0.35, 0.1)
 		await frames(40)
 		await shot("c11_belt")
@@ -116,7 +133,7 @@ func _ready() -> void:
 	p.event_i = 4
 	for k in range(1, 5):
 		p._unlock(k)
-	p.belt_lv = 4
+	p.debug_build_demo()
 	p.pool.assign([0, 0, 0, 1200, 10000, 30000])
 	p._counts_changed()
 	p.money = 186400

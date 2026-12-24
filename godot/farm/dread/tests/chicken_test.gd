@@ -64,7 +64,6 @@ func _process(_d: float) -> bool:
 		check(p.money > 0.99 and p.sold == 1, "machine pays for it")
 		p.money = 10000
 		check(p.buy("basket") and p.buy("pluck") and p.buy("helper"), "buy upgrades")
-		check(not p.buy("belt"), "belt can't reach a locked zone")
 		aim_at_nearest()
 	if frame == 10:
 		p.grab()
@@ -84,14 +83,33 @@ func _process(_d: float) -> bool:
 		catch_one()
 		check(p.unlocked[1] and p.gates[1] == null, "catching 90 opens the run gate")
 		check(p.chickens.size() == 10 + 30, "30 real chickens appear in the run")
-		check(p.buy("belt", true) and p.belt_lv == 1, "belt reaches the run")
+		# 自己蓋：投入口 → 直的 → 轉彎 → 加工機
+		var m0: float = p.money
+		check(p.place_piece(Vector3i(5, 0, -18), p.P_BIN, 2), "place a bin")
+		check(p.money == m0 - 40.0, "a bin costs $40")
+		check(p.bins.size() == 1 and p.bins[0]["dest"] == "", "a lone bin is not connected")
+		check(not p._reachable(1), "helpers can't reach the run without a belt")
+		for z in range(-17, -8):
+			p.place_piece(Vector3i(5, 0, z), p.P_STRAIGHT, 2)
+		p.place_piece(Vector3i(5, 0, -8), p.P_RIGHT, 1)
+		check(p.bins[0]["dest"] == "", "a wrong turn breaks the line")
+		var m1: float = p.money
+		check(p.remove_piece(Vector3i(5, 0, -8)) and p.money == m1 + 6.0, "removing refunds")
+		p.place_piece(Vector3i(5, 0, -8), p.P_LEFT, 1)
+		p.place_piece(Vector3i(6, 0, -8), p.P_STRAIGHT, 1)
+		p.place_piece(Vector3i(7, 0, -8), p.P_STRAIGHT, 1)
+		check(p.bins[0]["dest"] == "machine", "the line reaches the machine")
+		check(p.bins[0]["zone"] == 1 and p._reachable(1), "helpers can now reach the run")
+		check(not p.place_piece(Vector3i(5, 0, -12), p.P_STRAIGHT, 2), "can't build on an occupied cell")
+		check(not p.place_piece(Vector3i(0, 1, 0), p.P_STRAIGHT, 2), "can't build upstairs outside the coop")
 		# 投入口
 		p.basket = 3
-		p.debug_pose(p.BIN_POS[1] + Vector3(0, 0, 1.0), 0.0, 0.0)
+		p.debug_pose(Vector3(5.5, 0, -16.6), 0.0, 0.0)
 	if frame == 14:
 		var sold_before: int = p.sold
 		p.interact()
 		check(p.sold == sold_before + 3, "the run's bin sells the basket")
+		check(p.belt_flow.size() > 0, "chickens ride the belt")
 		# 直接打開到四樓，試走樓梯
 		for k in range(2, 6):
 			p._unlock(k)
@@ -106,9 +124,35 @@ func _process(_d: float) -> bool:
 			var col = p.player.get_slide_collision(i)
 			print("     hit ", col.get_collider(), " at ", col.get_position(), " n ", col.get_normal(), " shape pos ", col.get_collider().global_position)
 		check(p.player.position.y > 2.2, "can walk up the stairs to the second floor")
-		# 快轉：給一條很快的產線、接到最上面，全部送進通道
-		for k in 5:
-			p.buy("belt", true)
+		# 樓上的投入口：升降機往下，併進一樓那條線
+		p.place_piece(Vector3i(7, 1, -25), p.P_BIN, 1, true)
+		p.place_piece(Vector3i(8, 1, -25), p.P_LIFT, 2, true)
+		for z in range(-25, -8):
+			p.place_piece(Vector3i(8, 0, z), p.P_STRAIGHT, 2, true)
+		p.place_piece(Vector3i(9, 0, -24), p.P_BIN, 3, true)
+		var ok_all := true
+		for b in p.bins:
+			ok_all = ok_all and b["dest"] == "machine"
+		check(ok_all and p.bins.size() == 3, "lift and side-merge both reach the machine")
+		check(p._reachable(2) and p._reachable(3) and not p._reachable(4), "only zones with a connected bin are reachable")
+		# 三樓、四樓也接上，然後快轉
+		p.place_piece(Vector3i(10, 2, -25), p.P_BIN, 1, true)
+		p.place_piece(Vector3i(11, 2, -25), p.P_LIFT, 2, true)
+		p.place_piece(Vector3i(11, 1, -25), p.P_LIFT, 2, true)
+		p.place_piece(Vector3i(12, 3, -25), p.P_BIN, 3, true)
+		p.place_piece(Vector3i(11, 3, -25), p.P_LIFT, 2, true)
+		# 這條一路拉到通道（餵外婆）
+		for z in range(-25, 2):
+			p.place_piece(Vector3i(11, 0, z), p.P_STRAIGHT, 2, true)
+		p.place_piece(Vector3i(11, 0, 2), p.P_RIGHT, 3, true)
+		for x in range(-5, 11):
+			p.place_piece(Vector3i(x, 0, 2), p.P_STRAIGHT, 3, true)
+		check(p._reachable(4) and p._reachable(5), "upper floors reach down through stacked lifts")
+		var to_chute := 0
+		for b in p.bins:
+			if b["dest"] == "chute":
+				to_chute += 1
+		check(to_chute == 2, "a long belt can end at the chute")
 		p.buy("route", true)
 		for i in 5:
 			p.buy("line", true)
