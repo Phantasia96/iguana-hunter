@@ -7,9 +7,15 @@ extends "res://farm/dread/dread_proto.gd"
 
 const TOTAL := 100000
 const N_REAL := 34                   # 院子裡真的在走的雞
-const FLOCK_N := 4500                # 遠處雞群的點數，跟著計數器變少
+const FLOCK_N := 9000                # 雞寮裡和外面圍欄裡的雞群點數，跟著計數器變少
 const YARD := Rect2(-9.0, -13.0, 14.0, 10.0)
 const PASTURE := Rect2(-12.0, -52.0, 40.0, 36.0)
+# 大雞寮：四層的木棚，正面朝院子（世界座標 x -10..26、z -45..-21）
+const COOP := Rect2(-10.0, -45.0, 36.0, 24.0)
+const TIER_H := 2.4
+const TIERS := 4
+const RUN_Z := Vector2(-20.6, -16.4)    # 雞寮前面的圍欄區
+const TEX_DIR := "res://farm/dread/tex/"
 const MACHINE_POS := Vector3(9.5, 0, -7.5)
 const CHUTE_POS := Vector3(-6.5, 0, 2.5)
 const BELT_START := Vector3(5.4, 0, -8.6)
@@ -102,6 +108,7 @@ func _ready() -> void:
 	shots_mode = "--shots" in OS.get_cmdline_user_args()
 	ledger_ids = ["pluck", "basket", "helper", "line", "machine", "route"]
 	_make_materials()
+	_restyle_materials()
 	_make_chicken_materials()
 	_build_environment()
 	_build_ground()
@@ -110,6 +117,7 @@ func _ready() -> void:
 	_build_cellar()
 	_build_feeding_pipe()
 	_build_yard()
+	_build_big_coop()
 	_build_flock()
 	_build_machine()
 	_build_chute()
@@ -120,6 +128,8 @@ func _ready() -> void:
 	yaw = 0.0
 	pitch = -0.18
 	_build_hud()
+	post_mat.shader = load("res://farm/dread/paint_post.gdshader")
+	post_mat.set_shader_parameter("brush", 1.0)
 	_build_chicken_hud()
 	_refresh_ledger()
 	for i in N_REAL:
@@ -134,16 +144,205 @@ func _ready() -> void:
 
 # ───────────────────────── 外觀
 
-# 白天看起來要像一座普通的農場：草地是綠的，遠處的樹是深綠的松樹
+# ───────────────────────── 畫風
+# 手繪感：貼圖是 tex/make_textures.py 畫出來的（木板、掉漆、秋天的草地），
+# 再加上 paint_post.gdshader 的筆刷濾鏡和午後的暖光。
+
+var _tex_cache := {}
+var _mat_cache := {}
+var m_teal: StandardMaterial3D
+var m_redwood: StandardMaterial3D
+var m_whitewood: StandardMaterial3D
+var m_sheet: StandardMaterial3D
+var m_wire: StandardMaterial3D
+var m_bark: StandardMaterial3D
+var m_straw: StandardMaterial3D
+
+
+func _tex(tex_name: String) -> Texture2D:
+	if _tex_cache.has(tex_name):
+		return _tex_cache[tex_name]
+	var path := TEX_DIR + tex_name + ".png"
+	var t: Texture2D
+	if ResourceLoader.exists(path):
+		t = load(path)
+	else:
+		# 還沒被編輯器匯入時，直接讀 png
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		img.generate_mipmaps()
+		t = ImageTexture.create_from_image(img)
+	_tex_cache[tex_name] = t
+	return t
+
+
+func _pmat(tex_name: String, tint := Color.WHITE, uv := 1.0, world := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _tex(tex_name)
+	m.albedo_color = tint
+	m.roughness = 0.92
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = world
+	m.uv1_scale = Vector3(uv, uv, uv)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+func _restyle_materials() -> void:
+	m_wood = _pmat("wood_planks", Color(1.0, 0.95, 0.9), 0.6)
+	m_wood_dark = _pmat("wood_planks_dark", Color(0.9, 0.82, 0.75), 0.6)
+	m_teal = _pmat("wood_teal", Color.WHITE, 0.5)
+	m_redwood = _pmat("wood_red", Color.WHITE, 0.5)
+	m_whitewood = _pmat("wood_white", Color.WHITE, 0.5)
+	m_sheet = _pmat("metal_sheet", Color.WHITE, 0.3)
+	m_sheet.metallic = 0.35
+	m_sheet.roughness = 0.6
+	m_bark = _mat(Color(0.3, 0.24, 0.19), 0.95, 0.06, Color(0.16, 0.12, 0.1), 1.5)
+	m_straw = _pmat("dirt_painted", Color(1.0, 0.9, 0.62), 0.18, true)
+	m_wire = StandardMaterial3D.new()
+	m_wire.albedo_texture = _tex("wire")
+	m_wire.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m_wire.alpha_scissor_threshold = 0.4
+	m_wire.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m_wire.metallic = 0.5
+	m_wire.roughness = 0.5
+	m_wire.uv1_scale = Vector3(2.9 / 0.45, 2.0 / 0.45, 1)   # 一格雞網 2.9×2.0 公尺，每 0.45 公尺重複
+
+
+# 一片隨機的舊木板：大多是原木色，偶爾是褪色的藍綠、白、紅漆
+func _board_mat() -> StandardMaterial3D:
+	var r := rng.randf()
+	if r < 0.62:
+		return m_wood
+	if r < 0.74:
+		return m_wood_dark
+	if r < 0.86:
+		return m_teal
+	if r < 0.94:
+		return m_whitewood
+	return m_redwood
+
+
+# 白天看起來要像一座普通的農場：秋天午後，草地有綠有黃
 func _daytime_colors() -> void:
-	var ramp: Gradient = m_ground.albedo_texture.color_ramp
-	ramp.set_color(0, Color(0.2, 0.25, 0.1))
-	ramp.set_color(1, Color(0.09, 0.12, 0.05))
-	m_grass.albedo_color = Color(0.7, 0.9, 0.5)
-	var pine := _mat(Color(0.1, 0.2, 0.08), 0.95, 0.2, Color(0.04, 0.09, 0.03), 2.0)
-	for ch in get_children():
-		if ch is MeshInstance3D and ch.mesh is CylinderMesh and ch.mesh.top_radius == 0.0:
-			ch.material_override = pine
+	m_ground.albedo_texture = _tex("grass_painted")
+	m_ground.albedo_color = Color(0.95, 0.95, 0.9)
+	m_ground.normal_enabled = false
+	m_ground.uv1_world_triplanar = true
+	m_ground.uv1_scale = Vector3.ONE * 0.07
+	m_grass.vertex_color_use_as_albedo = false
+	m_grass.albedo_texture = _tex("grass_painted")
+	m_grass.albedo_color = Color(1.0, 1.0, 0.85)
+	m_grass.uv1_triplanar = true
+	m_grass.uv1_world_triplanar = true
+	m_grass.uv1_scale = Vector3.ONE * 0.07
+
+
+func _foliage_mat(col: Color) -> StandardMaterial3D:
+	var key := col.to_html()
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := _pmat("foliage", col, 0.9)
+	m.backlight_enabled = true
+	m.backlight = col.darkened(0.4)
+	_mat_cache[key] = m
+	return m
+
+
+const LEAF_COLORS := [
+	Color(0.98, 0.55, 0.2), Color(0.9, 0.35, 0.15), Color(0.98, 0.75, 0.28),
+	Color(0.8, 0.45, 0.18), Color(0.55, 0.6, 0.25), Color(0.38, 0.48, 0.22),
+]
+
+
+func _autumn_tree(p: Vector3, h: float, col: Color) -> void:
+	var t := Node3D.new()
+	t.position = p
+	t.rotation.y = rng.randf() * TAU
+	add_child(t)
+	_mi(_cyl(h * 0.025, h * 0.045, h * 0.62, 7), m_bark, t, Vector3(0, h * 0.31, 0), Vector3(rng.randf_range(-0.06, 0.06), 0, rng.randf_range(-0.06, 0.06)))
+	var fm := _foliage_mat(col)
+	var fm2 := _foliage_mat(col.lerp(LEAF_COLORS[rng.randi() % LEAF_COLORS.size()], 0.35))
+	for k in 7:
+		var r := h * rng.randf_range(0.15, 0.24)
+		var off := Vector3(rng.randf_range(-1, 1) * h * 0.2, h * rng.randf_range(0.55, 0.86), rng.randf_range(-1, 1) * h * 0.2)
+		_mi(_sphere(r, 10), fm if k % 3 else fm2, t, off, Vector3(rng.randf() * 3.0, rng.randf() * 3.0, 0), Vector3(1.0, rng.randf_range(0.7, 0.95), rng.randf_range(0.85, 1.1)))
+	# 掉在地上的葉子
+	var leaves := PlaneMesh.new()
+	leaves.size = Vector2(h * 0.7, h * 0.7)
+	var lm := _foliage_mat(col.darkened(0.15))
+	_mi(leaves, lm, t, Vector3(0, 0.02, 0))
+
+
+func _in_coop_zone(p: Vector3, margin: float) -> bool:
+	return p.x > COOP.position.x - margin and p.x < COOP.end.x + margin and p.z > COOP.position.y - margin and p.z < RUN_Z.y + margin
+
+
+# 高高的木板圍籬（院子後面的背景）
+func _plank_fence(a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var n := int(ceil(d.length() / 2.4))
+	for i in n:
+		var p := a + d * ((i + 0.5) / n)
+		var panel := _mi(_box(Vector3(0.08, rng.randf_range(1.8, 2.05), d.length() / n - 0.03)), m_wood_dark if rng.randf() < 0.7 else m_wood, self, p + Vector3(0, 0.95, 0))
+		panel.look_at(panel.position + Vector3(d.z, 0, -d.x), Vector3.UP)
+		panel.rotation.z = rng.randf_range(-0.03, 0.03)
+		panel.rotation.x = rng.randf_range(-0.02, 0.02)
+		var post := _mi(_box(Vector3(0.14, 2.15, 0.14)), m_wood_dark, self, a + d * (float(i) / n) + Vector3(0, 1.05, 0))
+		post.rotation.y = panel.rotation.y
+	var c := _collider(Vector3(0.3, 2.2, d.length()), (a + b) * 0.5 + Vector3(0, 1.1, 0), self)
+	c.look_at(c.position + d, Vector3.UP)
+
+
+func _build_surroundings() -> void:
+	# 秋天的樹林：橘、紅、黃，夾一些還綠的
+	for i in 110:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(20, 48)
+		var p := Vector3(cos(a) * r, 0, sin(a) * r)
+		if _in_coop_zone(p, 3.0):
+			continue
+		if p.distance_to(Vector3(-15, 0, -19)) < 7.0:
+			continue
+		_autumn_tree(p, rng.randf_range(8, 14), LEAF_COLORS[rng.randi() % LEAF_COLORS.size()])
+	for tp in [Vector3(-12.5, 0, 6.5), Vector3(13.5, 0, 6.0), Vector3(-17.0, 0, -6.0), Vector3(18.5, 0, -12.0), Vector3(30.0, 0, -30.0), Vector3(-14.0, 0, -40.0)]:
+		_autumn_tree(tp, rng.randf_range(9, 12), LEAF_COLORS[rng.randi() % 4])
+	# 院子後面的高木板圍籬
+	_plank_fence(Vector3(-14, 0, 9.5), Vector3(16, 0, 9.5))
+	_plank_fence(Vector3(16, 0, 9.5), Vector3(16, 0, -18.5))
+	_plank_fence(Vector3(-13.5, 0, 9.5), Vector3(-13.5, 0, -12.5))
+
+	# 外婆家：漆都褪了的木板屋，有門廊；遠遠的一扇窗
+	var house := Node3D.new()
+	house.position = Vector3(-15, 0, -19)
+	house.rotation.y = 0.5
+	add_child(house)
+	_mi(_box(Vector3(7, 4, 5.5)), m_whitewood, house, Vector3(0, 2, 0))
+	_mi(_box(Vector3(7.2, 0.5, 5.7)), m_stone, house, Vector3(0, 0.2, 0))
+	var roof := PrismMesh.new()
+	roof.size = Vector3(7.8, 2.6, 6.2)
+	_mi(roof, _pmat("wood_planks_dark", Color(0.55, 0.38, 0.33), 0.6), house, Vector3(0, 5.3, 0))
+	_mi(_box(Vector3(0.6, 1.4, 0.6)), m_stone, house, Vector3(2.2, 6.2, 0.8))
+	# 門廊
+	_mi(_box(Vector3(4.0, 0.15, 1.6)), m_wood, house, Vector3(0.6, 0.45, 3.5))
+	for px in [-1.3, 2.5]:
+		_mi(_box(Vector3(0.15, 2.6, 0.15)), m_whitewood, house, Vector3(px, 1.8, 4.2))
+	_mi(_box(Vector3(4.2, 0.12, 1.8)), m_redwood, house, Vector3(0.6, 3.15, 3.55), Vector3(0.15, 0, 0))
+	house_window = _mi(_box(Vector3(1.0, 1.1, 0.05)), null, house, Vector3(-1.6, 2.4, 2.77))
+	for fy in [-0.6, 0.6]:
+		_mi(_box(Vector3(1.25, 0.1, 0.1)), m_teal, house, Vector3(-1.6, 2.4 + fy, 2.8))
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.1, 0.06, 0.02)
+	wm.emission_enabled = true
+	wm.emission = Color(1.0, 0.62, 0.3)
+	wm.emission_energy_multiplier = 3.0
+	house_window.material_override = wm
+	house_light = OmniLight3D.new()
+	house_light.light_color = Color(1.0, 0.6, 0.3)
+	house_light.light_energy = 2.0
+	house_light.omni_range = 6.0
+	house_light.position = Vector3(-1.6, 2.4, 3.6)
+	house.add_child(house_light)
+	_mi(_box(Vector3(1.2, 2.2, 0.08)), m_redwood, house, Vector3(1.2, 1.1, 2.78))
 
 
 func _make_chicken_materials() -> void:
@@ -166,6 +365,8 @@ const PALETTES := [
 	[Color(0.12, 0.11, 0.1), Color(0.07, 0.07, 0.07), 0.05],    # 黑
 ]
 var _palette_mats := {}
+var _eye_white: StandardMaterial3D
+var _eye_rim: StandardMaterial3D
 
 
 func _pick_palette() -> int:
@@ -181,8 +382,11 @@ func _feather_mats(i: int) -> Array:
 	if not _palette_mats.has(i):
 		var main: Color = PALETTES[i][0]
 		var dark: Color = PALETTES[i][1]
-		var a := _mat(main, 0.8, 0.5, main.darkened(0.12), 3.0)
-		var b := _mat(dark, 0.8, 0.5, dark.darkened(0.15), 3.0)
+		# 手繪感的羽毛：筆觸貼圖染上毛色
+		var a := _pmat("feathers", main, 5.0)
+		var b := _pmat("feathers", dark, 5.0)
+		a.roughness = 0.85
+		b.roughness = 0.85
 		b.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_palette_mats[i] = [a, b]
 	return _palette_mats[i]
@@ -215,12 +419,19 @@ func _make_chicken(plucked := false) -> Node3D:
 	skin.append(_mi(_cyl(0.075, 0.11, 0.16, 12), fm, waddle, Vector3(0, 0.41, -0.05)))
 	skin.append(_mi(_sphere(0.085, 14), fm, head, Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.05, 1.0)))
 	# 大眼睛：眼白往外凸，瞳孔小小的，有時候兩邊不太對稱
-	var eye_white := _mat(Color(0.97, 0.97, 0.95), 0.3)
+	# 眼白微微自己發亮、外面一圈深色的邊，畫面變成筆刷感以後還是看得出凸凸的眼睛
+	if _eye_white == null:
+		_eye_white = _mat(Color(0.98, 0.98, 0.96), 0.3)
+		_eye_white.emission_enabled = true
+		_eye_white.emission = Color(1, 1, 0.97)
+		_eye_white.emission_energy_multiplier = 0.25
+		_eye_rim = _mat(Color(0.12, 0.08, 0.06), 0.8)
 	for side in [-1.0, 1.0]:
 		var e := Vector3(side * 0.05, 0.025, -0.06)
-		_mi(_sphere(0.032, 12), eye_white, head, e)
+		_mi(_sphere(0.035, 12), _eye_white, head, e)
+		_mi(_sphere(0.0365, 12), _eye_rim, head, e + Vector3(side * 0.002, 0, 0.007))
 		var look := Vector3(rng.randf_range(-0.008, 0.008), rng.randf_range(-0.006, 0.008), -0.027)
-		_mi(_sphere(0.011, 8), _black(), head, e + look + Vector3(side * 0.006, 0, 0))
+		_mi(_sphere(0.012, 8), _black(), head, e + look * 1.1 + Vector3(side * 0.007, 0, 0))
 	# 張開的嘴：上下兩片
 	_mi(_cyl(0.0, 0.03, 0.065, 8), m_beak, head, Vector3(0, -0.005, -0.105), Vector3(-PI * 0.5 + 0.25, 0, 0), Vector3(1.0, 1.0, 0.75))
 	_mi(_cyl(0.0, 0.024, 0.05, 8), m_beak, head, Vector3(0, -0.035, -0.095), Vector3(-PI * 0.5 - 0.35, 0, 0), Vector3(1.0, 1.0, 0.7))
@@ -282,7 +493,7 @@ func _fence_line(a: Vector3, b: Vector3) -> void:
 
 func _build_yard() -> void:
 	var y := YARD
-	var dirt := _mat(Color(0.17, 0.13, 0.1), 1.0, 0.08, Color(0.07, 0.05, 0.04), 0.4)
+	var dirt := _pmat("dirt_painted", Color(0.95, 0.9, 0.85), 0.12, true)
 	var pm := PlaneMesh.new()
 	pm.size = y.size
 	_mi(pm, dirt, self, Vector3(y.get_center().x, 0.01, y.get_center().y))
@@ -292,18 +503,26 @@ func _build_yard() -> void:
 	_fence_line(Vector3(y.end.x, 0, y.position.y), Vector3(y.end.x, 0, y.end.y))
 	_fence_line(Vector3(y.position.x, 0, y.end.y), Vector3(-3.0, 0, y.end.y))
 	_fence_line(Vector3(1.0, 0, y.end.y), Vector3(y.end.x, 0, y.end.y))
-	# 大牧場的圍籬
-	_fence_line(Vector3(PASTURE.position.x, 0, PASTURE.end.y), Vector3(PASTURE.end.x, 0, PASTURE.end.y))
+	# 雞寮前面圍欄區的圍籬（擋住大群雞）
+	_fence_line(Vector3(COOP.position.x, 0, RUN_Z.y), Vector3(COOP.end.x, 0, RUN_Z.y))
+	_collider(Vector3(COOP.size.x, 2.0, 0.2), Vector3(COOP.get_center().x, 1.0, RUN_Z.y), self)
+	for side in [COOP.position.x, COOP.end.x]:
+		_fence_line(Vector3(side, 0, RUN_Z.y), Vector3(side, 0, COOP.end.y))
+	var run := PlaneMesh.new()
+	run.size = Vector2(COOP.size.x, RUN_Z.y - COOP.end.y)
+	_mi(run, dirt, self, Vector3(COOP.get_center().x, 0.012, (RUN_Z.x + RUN_Z.y) * 0.5 - 0.2))
 	# 雞舍
 	var coop := Node3D.new()
 	coop.position = Vector3(-6.6, 0, -10.8)
 	coop.rotation.y = 0.2
 	add_child(coop)
-	_mi(_box(Vector3(2.6, 1.5, 1.8)), m_wood_dark, coop, Vector3(0, 0.95, 0))
+	_mi(_box(Vector3(2.6, 1.5, 1.8)), m_wood, coop, Vector3(0, 0.95, 0))
 	var roof := PrismMesh.new()
 	roof.size = Vector3(3.0, 0.8, 2.2)
-	_mi(roof, m_wood, coop, Vector3(0, 2.1, 0))
+	_mi(roof, m_sheet, coop, Vector3(0, 2.1, 0))
 	_mi(_box(Vector3(0.5, 0.5, 0.05)), _black(), coop, Vector3(0.5, 0.55, 0.91))
+	_mi(_box(Vector3(0.6, 1.1, 0.05)), m_teal, coop, Vector3(-0.6, 0.75, 0.92), Vector3(0, 0, 0.04))
+	_mi(_box(Vector3(0.25, 0.05, 1.6)), m_wood, coop, Vector3(0.5, 0.3, 1.5), Vector3(0.45, 0, 0))
 	for k in 4:
 		_mi(_cyl(0.05, 0.05, 0.25, 6), m_wood, coop, Vector3(-1.2 + k * 0.8, 0.12, 0.7))
 	# 院子的工作燈
@@ -313,6 +532,136 @@ func _build_yard() -> void:
 	_mi(_box(Vector3(1.6, 0.25, 0.4)), m_metal, self, Vector3(-1.5, 0.13, -6.0))
 	for k in 3:
 		_mi(_box(Vector3(0.5, 0.7, 0.3)), m_burlap, self, Vector3(3.8 + k * 0.1, 0.35, -3.6 - k * 0.45), Vector3(0, k * 0.4, 0.08))
+
+
+# 四層樓高的破木棚：正面是雞網和矮木板，側面和後面是一片片有縫的舊木板，
+# 陽光從板縫和屋頂的破洞透進去。一層 TIER_H 公尺，裡面擠滿了雞。
+func _build_big_coop() -> void:
+	var c := COOP
+	var top := TIER_H * TIERS
+	var fz := c.end.y                     # 正面的 z
+	var bz := c.position.y
+	var cx := c.get_center().x
+	var cz := c.get_center().y
+	# 地上鋪稻草；每層的樓板
+	var floor0 := PlaneMesh.new()
+	floor0.size = c.size
+	_mi(floor0, m_straw, self, Vector3(cx, 0.015, cz))
+	var straw_top := _pmat("dirt_painted", Color(1.0, 0.88, 0.6), 0.25, true)
+	for k in range(1, TIERS):
+		var y := k * TIER_H
+		_mi(_box(Vector3(c.size.x, 0.16, c.size.y)), m_wood_dark, self, Vector3(cx, y - 0.08, cz))
+		var sp := PlaneMesh.new()
+		sp.size = c.size - Vector2(0.2, 0.2)
+		_mi(sp, straw_top, self, Vector3(cx, y + 0.005, cz))
+		# 樓板的邊樑
+		_mi(_box(Vector3(c.size.x + 0.3, 0.3, 0.22)), m_wood, self, Vector3(cx, y - 0.1, fz + 0.05))
+	# 柱子：正面每 3 公尺一根，裡面兩排
+	var bays := int(c.size.x / 3.0)
+	for i in bays + 1:
+		var x := c.position.x + i * c.size.x / bays
+		_mi(_box(Vector3(0.26, top + 0.4, 0.26)), m_wood, self, Vector3(x, (top + 0.4) * 0.5, fz + 0.1), Vector3(0, 0, rng.randf_range(-0.012, 0.012)))
+		if i % 2 == 0:
+			for zz in [cz + 4.0, cz - 4.0]:
+				_mi(_box(Vector3(0.22, top, 0.22)), m_wood_dark, self, Vector3(x, top * 0.5, zz))
+	# 正面：每格下面一排矮木板、上面雞網；有幾格網子破了
+	for k in TIERS:
+		var y := k * TIER_H
+		for i in bays:
+			var x0 := c.position.x + i * c.size.x / bays
+			var w := c.size.x / bays
+			var kick := _mi(_box(Vector3(w - 0.1, 0.2, 0.06)), _board_mat(), self, Vector3(x0 + w * 0.5, y + 0.1, fz + 0.2))
+			kick.rotation.z = rng.randf_range(-0.03, 0.03)
+			if rng.randf() < 0.88:
+				var q := QuadMesh.new()
+				q.size = Vector2(w - 0.1, TIER_H - 0.4)
+				var wire := _mi(q, m_wire, self, Vector3(x0 + w * 0.5, y + 0.2 + (TIER_H - 0.4) * 0.5, fz + 0.22))
+				wire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# 釘上去補洞的板子
+			if rng.randf() < 0.18:
+				var patch := _mi(_box(Vector3(rng.randf_range(0.6, 1.4), 0.22, 0.05)), _board_mat(), self,
+					Vector3(x0 + rng.randf_range(0.5, w - 0.5), y + rng.randf_range(0.9, 1.9), fz + 0.25))
+				patch.rotation.z = rng.randf_range(-0.5, 0.5)
+	_collider(Vector3(c.size.x, top, 0.3), Vector3(cx, top * 0.5, fz + 0.2), self)
+	# 側面、後面：一片一片直立的舊木板，板縫透光；少數幾片掉了
+	var walls := [
+		[Vector3(c.position.x, 0, fz), Vector3(c.position.x, 0, bz)],
+		[Vector3(c.end.x, 0, fz), Vector3(c.end.x, 0, bz)],
+		[Vector3(c.position.x, 0, bz), Vector3(c.end.x, 0, bz)],
+	]
+	for wl in walls:
+		var a: Vector3 = wl[0]
+		var b: Vector3 = wl[1]
+		var d := b - a
+		var n := int(d.length() / 0.34)
+		var run_mat := _board_mat()
+		for i in n:
+			if rng.randf() < 0.2:
+				run_mat = _board_mat()
+			if rng.randf() < 0.05:
+				continue
+			var p := a + d * ((i + 0.5) / n)
+			var h := top + rng.randf_range(-0.25, 0.1)
+			var bd := _mi(_box(Vector3(0.05, h, 0.3)), run_mat, self, p + Vector3(0, h * 0.5, 0))
+			bd.look_at(bd.position + Vector3(d.z, 0, -d.x), Vector3.UP)
+			bd.rotate_object_local(Vector3.FORWARD, rng.randf_range(-0.01, 0.01))
+		_collider(Vector3(0.3, top, d.length()), (a + b) * 0.5 + Vector3(0, top * 0.5, 0), self).look_at((a + b) * 0.5 + Vector3(0, top * 0.5, 0) + d, Vector3.UP)
+		# 外面加幾條橫的補強木條
+		for yy in [1.2, top * 0.5, top - 0.8]:
+			var rail := _mi(_box(Vector3(0.08, 0.18, d.length())), m_wood, self, (a + b) * 0.5 + Vector3(0, yy, 0))
+			rail.look_at(rail.position + d, Vector3.UP)
+			rail.translate_object_local(Vector3(0.08 if wl != walls[0] else -0.08, 0, 0))
+	# 東邊的牆釘了幾片鐵皮
+	for k in 4:
+		var sh := _mi(_box(Vector3(0.03, rng.randf_range(1.6, 2.4), rng.randf_range(1.8, 3.0))), m_sheet, self,
+			Vector3(c.end.x + 0.12, rng.randf_range(1.5, top - 1.5), rng.randf_range(bz + 3, fz - 3)))
+		sh.rotation.x = rng.randf_range(-0.08, 0.08)
+	# 屋頂：兩面斜的，一段段鐵皮和木板拼起來，段跟段之間有縫
+	var rise := 4.6
+	var half := c.size.y * 0.5 + 1.0
+	var slope := atan2(rise, half)
+	var slab_len := sqrt(half * half + rise * rise)
+	var segs := 7
+	for side in [-1.0, 1.0]:
+		for i in segs:
+			var sw := (c.size.x + 1.6) / segs
+			var x := c.position.x - 0.8 + (i + 0.5) * sw
+			var m := m_sheet if (i + int(side > 0)) % 2 == 0 else m_wood_dark
+			var slab := _mi(_box(Vector3(sw - rng.randf_range(0.08, 0.35), 0.08, slab_len)), m, self,
+				Vector3(x, top + rise * 0.5 + 0.1, cz + side * half * 0.5))
+			slab.rotation.x = side * slope
+			slab.rotation.z = rng.randf_range(-0.015, 0.015)
+	_mi(_box(Vector3(c.size.x + 1.8, 0.3, 0.4)), m_wood, self, Vector3(cx, top + rise + 0.15, cz))
+	# 兩頭的山牆
+	for gx in [c.position.x, c.end.x]:
+		var gable := PrismMesh.new()
+		gable.size = Vector3(c.size.y, rise, 0.12)
+		_mi(gable, m_wood_dark, self, Vector3(gx, top + rise * 0.5, cz), Vector3(0, PI * 0.5, 0))
+	# 正面的斜坡道，雞從一層走到另一層
+	for k in TIERS - 1:
+		var x0 := c.position.x + 4.0 + k * 9.0
+		var y0 := k * TIER_H
+		var ramp := _mi(_box(Vector3(4.2, 0.06, 0.7)), m_wood, self, Vector3(x0 + 2.0, y0 + TIER_H * 0.5 + 0.15, fz + 0.75))
+		ramp.rotation.z = atan2(TIER_H, 4.0)
+		for sl in 8:
+			var t := (sl + 0.5) / 8.0
+			_mi(_box(Vector3(0.05, 0.05, 0.7)), m_wood_dark, self,
+				Vector3(x0 + t * 4.0, y0 + t * TIER_H + 0.21, fz + 0.75))
+		_mi(_box(Vector3(0.12, y0 + TIER_H * 0.5 + 0.2, 0.12)), m_wood_dark, self, Vector3(x0 + 2.0, (y0 + TIER_H * 0.5) * 0.5, fz + 1.05))
+	# 招牌
+	var sign_board := _mi(_box(Vector3(6.0, 1.3, 0.1)), m_teal, self, Vector3(cx, top - 0.7, fz + 0.4))
+	sign_board.rotation.z = 0.02
+	var lbl := Label3D.new()
+	lbl.text = "雞　寮"
+	lbl.font = load("res://fonts/NotoSansTC_900Black.ttf")
+	lbl.font_size = 160
+	lbl.pixel_size = 0.005
+	lbl.modulate = Color(0.95, 0.92, 0.84)
+	lbl.outline_size = 0
+	lbl.shaded = true
+	lbl.position = Vector3(cx, top - 0.7, fz + 0.46)
+	lbl.rotation.z = 0.02
+	add_child(lbl)
 
 
 func _work_light(p: Vector3) -> void:
@@ -339,9 +688,9 @@ func _build_flock() -> void:
 	# 遠處的雞群：簡化過的雞（身體、脖子、頭、尾巴），毛色混著，頭會一下一下低下去啄
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(_sphere(0.17, 10), 0, Transform3D(Basis.from_euler(Vector3(-0.1, 0, 0)).scaled(Vector3(1.0, 1.08, 1.05)), Vector3(0, 0.28, 0)))
+	st.append_from(_sphere(0.17, 8), 0, Transform3D(Basis.from_euler(Vector3(-0.1, 0, 0)).scaled(Vector3(1.0, 1.08, 1.05)), Vector3(0, 0.28, 0)))
 	st.append_from(_cyl(0.075, 0.11, 0.16, 8), 0, Transform3D(Basis(), Vector3(0, 0.41, -0.05)))
-	st.append_from(_sphere(0.085, 8), 0, Transform3D(Basis(), Vector3(0, 0.5, -0.06)))
+	st.append_from(_sphere(0.085, 6), 0, Transform3D(Basis(), Vector3(0, 0.5, -0.06)))
 	st.append_from(_sphere(0.05, 6), 0, Transform3D(Basis.from_euler(Vector3(-0.4, 0, 0)).scaled(Vector3(0.6, 1.4, 0.6)), Vector3(0, 0.42, 0.15)))
 	st.append_from(_cyl(0.018, 0.018, 0.12, 4), 0, Transform3D(Basis(), Vector3(0.06, 0.07, 0)))
 	st.append_from(_cyl(0.018, 0.018, 0.12, 4), 0, Transform3D(Basis(), Vector3(-0.06, 0.07, 0)))
@@ -351,23 +700,30 @@ func _build_flock() -> void:
 	flock.use_colors = true
 	flock.mesh = mesh
 	flock.instance_count = FLOCK_N
-	# 一群一群聚在一起，中間留空地；圍籬邊擠得最多
+	# 雞寮每一層都擠滿（靠正面的地方最多，從外面看得到），前面的圍欄區也有一大群。
+	# 數字減少時，先空出圍欄區，雞寮裡再慢慢變稀。
+	var n_run := 1400
+	var per_tier := (FLOCK_N - n_run) / TIERS
+	var inside: Array[Vector3] = []
+	for k in TIERS:
+		var y := k * TIER_H + (0.0 if k == 0 else 0.01)
+		for i in per_tier:
+			var z := COOP.end.y - 0.5 - absf(rng.randfn(0.0, 6.0))
+			if z < COOP.position.y + 0.5:
+				z = rng.randf_range(COOP.position.y + 0.5, COOP.end.y - 0.5)
+			inside.append(Vector3(rng.randf_range(COOP.position.x + 0.4, COOP.end.x - 0.4), y, z))
+	inside.shuffle()
+	var outside: Array[Vector3] = []
 	var centers: Array[Vector3] = []
-	for k in 70:
-		centers.append(Vector3(rng.randf_range(PASTURE.position.x, PASTURE.end.x), 0, rng.randf_range(PASTURE.position.y, PASTURE.end.y - 1.0)))
-	for k in 14:
-		centers.append(Vector3(rng.randf_range(PASTURE.position.x + 2, PASTURE.end.x - 2), 0, PASTURE.end.y - rng.randf_range(0.8, 2.5)))
-	var pts: Array[Vector3] = []
-	while pts.size() < FLOCK_N:
-		var c := centers[rng.randi() % centers.size()]
-		var p := c + Vector3(rng.randfn(0.0, 1.8), 0, rng.randfn(0.0, 1.4))
-		if not PASTURE.grow(-0.3).has_point(Vector2(p.x, p.z)):
+	for k in 30:
+		centers.append(Vector3(rng.randf_range(COOP.position.x + 1, COOP.end.x - 1), 0, rng.randf_range(RUN_Z.x, RUN_Z.y)))
+	while outside.size() < FLOCK_N - inside.size():
+		var cc := centers[rng.randi() % centers.size()]
+		var p := cc + Vector3(rng.randfn(0.0, 1.8), 0, rng.randfn(0.0, 0.9))
+		if p.x < COOP.position.x + 0.3 or p.x > COOP.end.x - 0.3 or p.z < RUN_Z.x or p.z > RUN_Z.y - 0.3:
 			continue
-		if p.distance_to(Vector3(-15, 0, -19)) < 6.0:
-			continue
-		pts.append(p)
-	# 先畫遠的；數量減少時，靠圍籬的先空出來
-	pts.sort_custom(func(a, b): return a.z < b.z)
+		outside.append(p)
+	var pts: Array[Vector3] = inside + outside
 	for i in FLOCK_N:
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.88, 1.12))
 		flock.set_instance_transform(i, Transform3D(b, pts[i]))
@@ -1050,25 +1406,36 @@ func _apply_tension(now: float) -> void:
 	var d := daylight
 	var night := 1.0 - d
 	var sm: ProceduralSkyMaterial = env.sky.sky_material
-	sm.sky_top_color = Color(0.02, 0.025, 0.04).lerp(Color(0.3, 0.48, 0.78), d)
-	sm.sky_horizon_color = Color(0.11, 0.12, 0.13).lerp(Color(0.72, 0.77, 0.82), d)
-	sm.ground_horizon_color = Color(0.05, 0.055, 0.06).lerp(Color(0.5, 0.52, 0.5), d)
-	sm.ground_bottom_color = Color(0.01, 0.01, 0.01).lerp(Color(0.2, 0.2, 0.18), d)
-	env.ambient_light_color = Color(0.2, 0.23, 0.3).lerp(Color(0.55, 0.6, 0.68), d)
-	env.tonemap_exposure = lerpf(1.5, 1.0, d)
-	env.fog_light_color = env.fog_light_color.lerp(Color(0.62, 0.68, 0.75), d)
-	env.fog_density = lerpf(0.03, 0.006, d)
-	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0, d)
-	env.volumetric_fog_enabled = d < 0.98
-	env.adjustment_saturation = lerpf(0.72, 1.0, d)
-	env.glow_intensity = lerpf(0.9, 0.3, d)
-	moon.light_color = moon.light_color.lerp(Color(1.0, 0.94, 0.82), d)
-	moon.light_energy = lerpf(0.55, 2.4, d)
-	moon.rotation_degrees = Vector3(lerpf(-38, -50, d), -35, 0)
-	post_mat.set_shader_parameter("vignette", lerpf(0.9 + tension * 0.8, 0.35, d))
-	post_mat.set_shader_parameter("grain", lerpf(0.06 + tension * 0.03, 0.012, d))
+	# 白天是秋天的午後：太陽低、金黃色，遠處有一點暖暖的霧，光從雞寮的板縫透進去
+	sm.sky_top_color = Color(0.02, 0.025, 0.04).lerp(Color(0.4, 0.56, 0.78), d)
+	sm.sky_horizon_color = Color(0.11, 0.12, 0.13).lerp(Color(0.96, 0.86, 0.7), d)
+	sm.ground_horizon_color = Color(0.05, 0.055, 0.06).lerp(Color(0.62, 0.52, 0.4), d)
+	sm.ground_bottom_color = Color(0.01, 0.01, 0.01).lerp(Color(0.25, 0.2, 0.15), d)
+	env.ambient_light_color = Color(0.2, 0.23, 0.3).lerp(Color(0.62, 0.58, 0.6), d)
+	env.tonemap_exposure = lerpf(1.5, 1.05, d)
+	env.fog_light_color = env.fog_light_color.lerp(Color(0.95, 0.82, 0.62), d)
+	env.fog_density = lerpf(0.03, 0.0035, d)
+	env.fog_sky_affect = lerpf(0.85, 0.25, d)
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0018, d)
+	env.volumetric_fog_albedo = Color(0.55, 0.6, 0.62).lerp(Color(1.0, 0.9, 0.75), d)
+	env.adjustment_saturation = lerpf(0.72, 1.12, d)
+	env.adjustment_contrast = lerpf(1.08, 1.04, d)
+	env.glow_intensity = lerpf(0.9, 0.55, d)
+	env.glow_bloom = lerpf(0.05, 0.12, d)
+	moon.light_color = moon.light_color.lerp(Color(1.0, 0.8, 0.56), d)
+	moon.light_energy = lerpf(0.55, 2.9, d)
+	moon.light_volumetric_fog_energy = lerpf(0.6, 3.0, d)
+	moon.shadow_blur = lerpf(1.0, 1.8, d)
+	moon.rotation_degrees = Vector3(lerpf(-38, -30, d), -35, 0)
+	post_mat.set_shader_parameter("vignette", lerpf(0.9 + tension * 0.8, 0.45, d))
+	post_mat.set_shader_parameter("grain", lerpf(0.06 + tension * 0.03, 0.01, d))
 	post_mat.set_shader_parameter("shadow_tint", Color(0.85, 0.95, 1.0).lerp(Color.WHITE, d))
 	post_mat.set_shader_parameter("high_tint", Color(1.05, 1.0, 0.9).lerp(Color.WHITE, d))
+	post_mat.set_shader_parameter("warmth", d)
+	# 地窖裡換回原本的色調：AgX 會把母體的暗紅洗成粉紅；筆刷感也收一點，讓她看得清楚
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX if d > 0.5 else Environment.TONE_MAPPER_ACES
+	post_mat.set_shader_parameter("paint", lerpf(0.35, 1.0, d))
 	lantern_light.get_parent().visible = d < 0.5
 	for l in work_lights:
 		l.light_energy = 1.8 * night
