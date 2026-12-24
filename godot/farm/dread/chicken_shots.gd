@@ -50,6 +50,23 @@ func _ready() -> void:
 			p.chickens[k].head.rotation.x = 0.0
 			p.chickens[k].peck = 0.001
 		await shot("c9_face")
+		# 圍欄門還鎖著
+		p.debug_pose(Vector3(3.0, 0, -14.6), 0.0, -0.1)
+		await frames(10)
+		await shot("c10_gate")
+		# 全部打開、傳輸帶接到四樓
+		for k in range(1, 6):
+			p._unlock(k)
+		for k in 5:
+			p.buy("belt", true)
+		p.buy("line", true)
+		p.debug_pose(Vector3(1.0, 0, -9.0), -0.35, 0.1)
+		await frames(40)
+		await shot("c11_belt")
+		# 雞寮二樓裡面
+		p.debug_pose(Vector3(12.0, 2.42, -22.4), 0.35, -0.12)
+		await frames(40)
+		await shot("c12_floor2")
 		get_tree().quit()
 		return
 	# 1. 開場：院子裡的雞、後面一大片雞群、100,000
@@ -96,10 +113,13 @@ func _ready() -> void:
 	for k in 3:
 		p.buy("line", true)
 	p.buy("machine", true)
-	p.remaining = 41200
 	p.event_i = 4
+	for k in range(1, 5):
+		p._unlock(k)
+	p.belt_lv = 4
+	p.pool.assign([0, 0, 0, 1200, 10000, 30000])
+	p._counts_changed()
 	p.money = 186400
-	p._refill_real()
 	p.basket = 3
 	p.debug_pose(Vector3(2.5, 0, -2.0), -0.85, -0.1)
 	await frames(50)
@@ -114,10 +134,9 @@ func _ready() -> void:
 	await shot("c5_chute")
 
 	# 6. 全部抓完：地窖打開，下面的管子一直通到她嘴上
-	p.remaining = 0
 	p.event_i = p.EVENTS.size()
-	p._refill_real()
-	p._finish()
+	p.pool.assign([0, 0, 0, 0, 0, 0])
+	p._counts_changed()
 	await frames(30)
 	p.debug_pose(Vector3(4.3, -4.1, 1.5), PI * 0.5, 0.16)
 	p.tool_holder.visible = false
