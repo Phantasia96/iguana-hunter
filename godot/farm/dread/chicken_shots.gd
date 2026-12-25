@@ -23,6 +23,10 @@ func _ready() -> void:
 		out = args[i + 1]
 	p = get_parent()
 	await frames(2)
+	if "--faces" in args or "--film" in args:
+		await new_chicken(args)
+		get_tree().quit()
+		return
 	if "--build" in args:
 		# 建造模式：已經蓋好的線，加上手上正要放的那一格
 		for k in range(1, 6):
@@ -319,7 +323,6 @@ func _ready() -> void:
 		await frames(3)
 		for k in 3:
 			p.chickens[k].node.rotation.y = [0.0, -0.5, 0.6][k] + PI
-			p.chickens[k].head.rotation.x = 0.0
 			p.chickens[k].peck = 0.001
 		await shot("c9_face")
 		# 圍欄門還鎖著
@@ -421,3 +424,124 @@ func _ready() -> void:
 	await frames(60)
 	await shot("c7_ending")
 	get_tree().quit()
+
+
+# ───────────────────────── 新雞的近拍和影片
+# 近拍：--faces breeds|naked|special|pluck|crowd
+# 影片：--film faces|yard|hand|naked，搭配 godot 的 --write-movie 檔名.avi --fixed-fps 24
+
+func look_from(from: Vector3, to: Vector3, fov := 45.0) -> void:
+	p.cam.fov = fov
+	p.cam.global_position = from
+	p.cam.look_at(to)
+
+
+func put(k: int, pos: Vector3, yaw: float, anim: String):
+	var c = p.ChickenModel.new()
+	c.setup(k % p.ChickenModel.BREEDS.size())
+	p.add_child(c)
+	c.position = pos
+	c.rotation.y = PI + yaw
+	c.play(anim, 0.0)
+	return c
+
+
+func new_chicken(args: PackedStringArray) -> void:
+	var film := "--film" in args
+	var kind: String = args[args.find("--film" if film else "--faces") + 1]
+	if kind == "crowd":
+		# 雞寮一樓的雞群：算成貼圖的那種
+		p.calm = true
+		for k in range(1, 3):
+			p._unlock(k)
+		for n in p.get_children():
+			if n is CanvasLayer:
+				n.visible = false
+		p.viewmodel.visible = false
+		p.debug_pose(Vector3(6.5, 0, -21.6), 0.0, -0.2)
+		p.cam.position.y = 0.95
+		await frames(3)
+		await shot("new_crowd")
+		return
+	var c0 := Vector3(1.0, 0, -5.6)      # 院子裡曬得到太陽的地方
+	p.calm = true
+	for n in p.get_children():
+		if n is MultiMeshInstance3D:
+			n.visible = false            # 這裡看不到雞群，關掉拍得比較快
+		elif n is CanvasLayer:
+			n.visible = false
+	if film:
+		p.set_quality(true)
+		get_viewport().scaling_3d_scale = 1.0
+		for ch in p.chickens:
+			ch.node.visible = ch.zone == 0
+	if kind == "hand":
+		await film_hand()
+		return
+	if kind == "yard":
+		await film_yard()
+		return
+	p.set_process(false)
+	p.viewmodel.visible = false
+	for ch in p.chickens:
+		ch.node.visible = ch.node.position.distance_to(c0) > 1.6 and ch.node.position.z < c0.z + 0.6
+	var row := []
+	match kind:
+		"breeds", "faces":
+			for k in 5:
+				row.append(put(k, c0 + Vector3(-1.0 + k * 0.5, 0, -0.12 * (k % 2)), [0.5, 0.25, -0.05, -0.75, -0.45][k],
+						["idle", "idle", "peck", "walk", "idle"][k] if film else "idle"))
+			look_from(c0 + Vector3(0.0, 0.5, 2.1), c0 + Vector3(0, 0.34, 0), 48.0)
+		"naked":
+			for k in 4:
+				var c = put(k, c0 + Vector3(-0.78 + k * 0.52, 0, -0.1 * (k % 2)), [0.45, 0.1, -0.2, -0.8][k],
+						["shiver", "shiver", "idle", "run"][k])
+				c.set_plucked()
+				row.append(c)
+			look_from(c0 + Vector3(0.0, 0.48, 1.8), c0 + Vector3(0, 0.33, 0), 48.0)
+		"special":
+			for k in 3:
+				var c = put(0, c0 + Vector3(-0.6 + k * 0.6, 0, 0), 0.4 - 0.4 * k, ["idle", "run", "peck"][k])
+				p._style_special(c, ["gold", "scream", "mud"][k])
+			look_from(c0 + Vector3(0.0, 0.5, 1.8), c0 + Vector3(0, 0.33, 0), 48.0)
+		"pluck":
+			for k in 5:
+				var c = put(1, c0 + Vector3(-1.0 + k * 0.5, 0, 0), 0.45 - 0.2 * k, "idle")
+				c.set_pluck(k / 4.0)
+			look_from(c0 + Vector3(0.0, 0.5, 2.1), c0 + Vector3(0, 0.34, 0), 48.0)
+	if film:
+		await frames(72)
+		return
+	await frames(6)
+	await shot("new_" + kind)
+
+
+# 走近雞群把牠們嚇跑
+func film_yard() -> void:
+	p.viewmodel.visible = false
+	p.player.set_physics_process(false)
+	p.debug_pose(Vector3(1.6, 0, -4.2), 0.2, -0.06)
+	p.cam.position.y = 0.62      # 鏡頭放低，跟雞差不多高
+	p.cam.fov = 60.0
+	for f in 100:
+		if f == 22:
+			p.calm = false
+		if f >= 22:
+			p.player.position += Vector3(-0.2, 0, -1.0).normalized() * 0.055
+		await frames(1)
+
+
+# 抓一隻、拔到光
+func film_hand() -> void:
+	p.debug_pose(Vector3(1.0, 0, -3.6), 0.0, -0.4)
+	await frames(6)
+	var best = p.chickens[0]
+	for ch in p.chickens:
+		if ch.node.position.distance_to(p.player.position) < best.node.position.distance_to(p.player.position):
+			best = ch
+	p.grab(best)
+	await frames(20)
+	while p.held != null and not p.held_naked:
+		p.pluck()
+		await frames(8)
+	await frames(44)

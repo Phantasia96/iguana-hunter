@@ -70,7 +70,7 @@ godot --path . res://farm/dread/dread_proto.tscn -- --shots <輸出資料夾>
 
 抓雞的時候是**白天**，看起來就是一座普通的養雞場；雞抓完時太陽一下子沉下去，地窖打開時全黑。
 
-畫面上院子裡一開始有 100 隻真的雞（憨憨的樣子：胖身體、凸凸的大眼睛小瞳孔、張著嘴，走路左右搖；大多是白雞，也有褐、米黃、黑），會走、會啄、會躲你。院子後面是一座四層樓高的大雞寮（36×24 公尺，破木板、褪色的藍綠和白漆、鐵皮屋頂），每一層和門前的圍欄區擠滿雞群（每一隻都有凸眼、張開的嘴、雞冠和橘色的腳，顏色各不相同），各區跟著自己剩下的數量變少；打開的區域裡，雞群中走得到、準心對得到的每一隻都能抓（抓的那一隻會換成真的雞到你手上）。雞寮左邊靠前有三道木板樓梯往上。
+畫面上院子裡一開始有 100 隻真的雞（憨憨的樣子：胖身體、凸凸的大眼睛小瞳孔，走路一伸一縮；大多是白雞，也有褐、米黃、蘆花、黑），會走、會啄、會躲你。院子後面是一座四層樓高的大雞寮（36×24 公尺，破木板、褪色的藍綠和白漆、鐵皮屋頂），每一層和門前的圍欄區擠滿雞群（每一隻都有凸眼、張開的嘴、雞冠和橘色的腳，顏色各不相同），各區跟著自己剩下的數量變少；打開的區域裡，雞群中走得到、準心對得到的每一隻都能抓（抓的那一隻會換成真的雞到你手上）。雞寮左邊靠前有三道木板樓梯往上。
 
 畫風是手繪感的秋天午後：`tex/` 裡的貼圖是 `tex/make_textures.py` 畫出來的（木板紋理、掉漆、草地、泥土、羽毛筆觸、鐵皮、雞網；改了以後重跑 `python3 tex/make_textures.py`），介面的木頭招牌、緞帶、按鈕和圖示是 `tex/make_ui.py` 畫的（輸出到 `tex/ui/`）。`paint_post.gdshader` 再把整個畫面做成筆刷感的色塊並調成暖色。進到地窖以後筆刷感會收掉一些、色調換回原本的暗紅。
 照模擬（每次先買最便宜的升級），抓完 10 萬隻大約 33 分鐘。數值在 `chicken_proto.gd` 的 `cost()` 和最上面的常數。
@@ -177,3 +177,15 @@ godot --path . res://farm/dread/chicken_proto.tscn -- --shots <資料夾>   # �
 腳程 80 / 1,500 / 40,000 / 250,000。模擬：玩家＋幫手約 86% 才全滿，整輪約 83 分鐘。
 
 `project.godot` 的 `config/features` 移到 `run/main_scene` 下一行：這才是 Godot 4.8 `ProjectSettings.save()` 實際寫出來的順序（用 headless 存一次核對過）。
+
+## 新的雞模型（`chicken_model.gd`）
+
+- 外形、骨架和動作由 `blender/farm/dread_chicken.py` 產生，輸出 `assets/farm/dread_chicken.glb`；改了以後重跑
+  `blender -b -P blender/farm/dread_chicken.py -- godot/assets/farm/dread_chicken.glb`（或 `pip install bpy` 後用 python 跑）。
+- 一個檔案裡有四個網格：有毛的外層、光溜溜的身體、共用的臉和腳、遠處雞群用的簡化版。
+- 動作：`idle` 發呆、`peck` 啄地、`walk`、`run` 逃跑、`panic` 驚跳拍翅、`held` 被抓著踢腳、`pluck` 被拔一下、
+  `dangle` 拔光後垂在手上、`shiver` 發抖、`stare` 歪頭盯著你。`play()` 換一直做的動作，`once()` 做一次就接回來。
+- `set_pluck(0 到 1)`：羽毛一塊一塊掉，露出底下的皮膚。每塊什麼時候掉寫在模型的 UV2.x。
+- 毛色在 `BREEDS`：白、褐、米黃、蘆花、黑。一種材質 `chicken.gdshader` 畫全部的雞。
+- 雞群（`make_flock`）在載入時把動作算成一張貼圖，`chicken_flock.gdshader` 用它讓幾千隻各自發呆、啄地，走近就拍翅讓開。
+- 近拍：`godot --path . res://farm/dread/chicken_proto.tscn -- --shots <資料夾> --faces breeds`（或 `naked`、`special`、`pluck`）。

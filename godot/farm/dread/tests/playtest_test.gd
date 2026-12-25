@@ -73,7 +73,7 @@ func chicken_nodes() -> int:
 		real[ch.node] = true
 	var n := 0
 	for c in p.get_children():
-		if c is Node3D and c.has_node("Waddle") and not real.has(c):
+		if c.has_method("set_plucked") and not real.has(c):
 			n += 1
 	return n
 
