@@ -194,6 +194,7 @@ var basket_label: Label
 func _ready() -> void:
 	rng.seed = 11
 	has_field = false
+	can_jump = true
 	shots_mode = "--shots" in OS.get_cmdline_user_args()
 	ledger_ids = ["pluck", "basket", "autograb", "helper", "worker", "machine", "line", "route"]
 	for k in ZONE_POOL.size():
@@ -342,6 +343,10 @@ func apply_save(d: Dictionary) -> void:
 	var pos: Array = d.get("pos", [])
 	if pos.size() == 3:
 		player.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+		# 舊存檔的傳輸帶沒有碰撞，人可能剛好站在格子裡：抬到皮帶上面，免得卡進去
+		var lv := cell_level(player.position.y + 0.3)
+		if pieces.has(Vector3i(floori(player.position.x), lv, floori(player.position.z))) and player.position.y < lv * TIER_H + BELT_H:
+			player.position.y = lv * TIER_H + BELT_H + 0.05
 	yaw = float(d.get("yaw", 0.0))
 	tension = float(d.get("tension", 0.0))
 	_counts_changed()
@@ -707,8 +712,13 @@ func _set_plucked(c: Node3D) -> void:
 	_mi(_sphere(0.035, 8), m_skin_raw, nubs, Vector3(0, 0.33, 0.17), Vector3(-0.3, 0, 0), Vector3(0.8, 0.6, 0.6))
 
 
+const LOW_FENCE_H := 0.95     # 矮圍欄的碰撞高度：跳得過去
+const WORLD_EDGE := 70.0
+var run_walls: Array = []      # 圍欄區四周的高牆：圍欄區打開後降成矮圍欄
+
+
 func _fence_line(a: Vector3, b: Vector3) -> void:
-	_wall(Vector2(a.x, a.z), Vector2(b.x, b.z), 1.3)
+	_wall(Vector2(a.x, a.z), Vector2(b.x, b.z), LOW_FENCE_H)
 	var post := _cyl(0.06, 0.07, 1.1, 6)
 	var d := b - a
 	var n := int(d.length() / 2.0)
@@ -743,11 +753,16 @@ func _build_yard() -> void:
 	var fz := RUN_Z.y
 	_fence_line(Vector3(COOP.position.x, 0, fz), Vector3(RUN_GATE_X.x, 0, fz))
 	_fence_line(Vector3(RUN_GATE_X.y, 0, fz), Vector3(COOP.end.x, 0, fz))
-	_wall(Vector2(COOP.position.x, fz), Vector2(RUN_GATE_X.x, fz), 2.0)
-	_wall(Vector2(RUN_GATE_X.y, fz), Vector2(COOP.end.x, fz), 2.0)
+	run_walls.append(_wall(Vector2(COOP.position.x, fz), Vector2(RUN_GATE_X.x, fz), 2.0))
+	run_walls.append(_wall(Vector2(RUN_GATE_X.y, fz), Vector2(COOP.end.x, fz), 2.0))
 	for side in [COOP.position.x, COOP.end.x]:
 		_fence_line(Vector3(side, 0, fz), Vector3(side, 0, COOP.end.y))
-		_wall(Vector2(side, fz), Vector2(side, COOP.end.y), 2.0)
+		run_walls.append(_wall(Vector2(side, fz), Vector2(side, COOP.end.y), 2.0))
+	# 地圖外圍：看不見的高牆，跳不出去
+	for k in 4:
+		var e := WORLD_EDGE
+		var pts := [Vector2(-e, -e), Vector2(e, -e), Vector2(e, e), Vector2(-e, e)]
+		_wall(pts[k], pts[(k + 1) % 4], 6.0)
 	var gate := Node3D.new()
 	gate.position = Vector3(RUN_GATE_X.x, 0, fz)
 	add_child(gate)
@@ -841,6 +856,13 @@ func _unlock(k: int) -> void:
 	if unlocked[k]:
 		return
 	unlocked[k] = true
+	if k == 1:
+		# 圍欄區打開了：四周的圍欄變成跳得過去的矮圍欄
+		for wb in run_walls:
+			var cs: CollisionShape3D = wb.get_child(0)
+			var bs: BoxShape3D = cs.shape
+			wb.position.y = LOW_FENCE_H * 0.5
+			bs.size.y = LOW_FENCE_H
 	if k == 2 and not boon_owed.is_empty():
 		_grant_owed_boons.call_deferred()
 	var g = gates[k]
@@ -1242,45 +1264,77 @@ void fragment() {
 		mmi.material_override = flock_mat
 
 
+# 加工機擺正對齊格子：佔 3×3 格。四面都有一個入口（黑色開口＋橡膠簾），
+# 傳輸帶從任何一面接過來，雞會滑過底下的鐵板、鑽進那一面的入口。
+const MACHINE_HALF := 1.0        # 機身半寬
+const MACHINE_APRON := 1.5       # 底下鐵板半寬（= 3×3 格的邊）
+
+
 func _build_machine() -> void:
 	var m := Node3D.new()
 	m.position = MACHINE_POS
-	m.rotation.y = -0.3
 	add_child(m)
-	_solid(Vector3(1.8, 1.7, 1.5), Vector3(0, 0.85, 0), m, m_rust)
+	var hazard_y := _mat(Color(0.95, 0.75, 0.15), 0.6)
+	# 底下的鐵板（跟傳輸帶一樣高）
+	_solid(Vector3(MACHINE_APRON * 2, BELT_H, MACHINE_APRON * 2), Vector3(0, BELT_H * 0.5, 0), m, m_metal)
+	for side in 4:
+		var rot := side * PI * 0.5
+		var edge := Node3D.new()
+		edge.rotation.y = rot
+		m.add_child(edge)
+		# 鐵板邊緣的黃黑警示條
+		for k in 6:
+			_mi(_box(Vector3(0.5, 0.03, 0.08)), hazard_y if k % 2 == 0 else _black(), edge,
+				Vector3(-1.25 + k * 0.5, BELT_H + 0.005, MACHINE_APRON - 0.06))
+		# 入口：黑色開口、上面的鐵罩、垂下來的橡膠簾
+		_mi(_box(Vector3(1.5, 0.55, 0.06)), _black(), edge, Vector3(0, BELT_H + 0.29, MACHINE_HALF + 0.01))
+		_mi(_box(Vector3(1.7, 0.08, 0.3)), m_rust, edge, Vector3(0, BELT_H + 0.6, MACHINE_HALF + 0.12))
+		for k in 7:
+			_mi(_box(Vector3(0.19, 0.46, 0.015)), _mat(Color(0.12, 0.11, 0.1), 0.9), edge,
+				Vector3(-0.6 + k * 0.2, BELT_H + 0.33, MACHINE_HALF + 0.05))
+		# 往入口的小箭頭（漆在鐵板上）
+		var ar := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.36, 0.3, 0.02)
+		ar.mesh = pm
+		ar.material_override = hazard_y
+		ar.position = Vector3(0, BELT_H + 0.012, MACHINE_HALF + 0.3)
+		ar.rotation = Vector3(-PI * 0.5, 0, 0)
+		edge.add_child(ar)
+	# 機身
+	_solid(Vector3(MACHINE_HALF * 2, 1.5, MACHINE_HALF * 2), Vector3(0, BELT_H + 0.75, 0), m, m_rust)
 	var hopper := CylinderMesh.new()
 	hopper.top_radius = 0.9
-	hopper.bottom_radius = 0.4
-	hopper.height = 0.7
+	hopper.bottom_radius = 0.45
+	hopper.height = 0.6
 	hopper.radial_segments = 4
-	_mi(hopper, m_rust, m, Vector3(-0.2, 2.05, 0), Vector3(0, PI * 0.25, 0))
-	_mi(_cyl(0.15, 0.15, 1.6, 10), m_metal, m, Vector3(0.6, 2.4, 0.4))
+	_mi(hopper, m_rust, m, Vector3(0, BELT_H + 1.8, 0), Vector3(0, PI * 0.25, 0))
+	_mi(_cyl(0.15, 0.15, 1.4, 10), m_metal, m, Vector3(0.65, BELT_H + 2.1, 0.65))
 	for k in 3:
 		var gear := TorusMesh.new()
-		gear.inner_radius = 0.12
-		gear.outer_radius = 0.22
-		_mi(gear, m_metal, m, Vector3(0.92, 0.6 + k * 0.4, -0.3 + k * 0.2), Vector3(0, 0, PI * 0.5))
-	_mi(_box(Vector3(0.5, 0.06, 0.6)), m_metal, m, Vector3(-1.1, 0.75, 0), Vector3(0, 0, 0.3))
+		gear.inner_radius = 0.1
+		gear.outer_radius = 0.19
+		_mi(gear, m_metal, m, Vector3(MACHINE_HALF + 0.02, BELT_H + 1.05 + (k % 2) * 0.12, -0.5 + k * 0.45), Vector3(0, 0, PI * 0.5))
 	# 錶和紅燈
-	_mi(_cyl(0.12, 0.12, 0.04, 14), _mat(Color(0.8, 0.78, 0.7), 0.4), m, Vector3(0.3, 1.3, -0.77), Vector3(PI * 0.5, 0, 0))
+	_mi(_cyl(0.12, 0.12, 0.04, 14), _mat(Color(0.8, 0.78, 0.7), 0.4), m, Vector3(0.45, BELT_H + 1.05, -MACHINE_HALF - 0.02), Vector3(PI * 0.5, 0, 0))
 	var lamp_m := StandardMaterial3D.new()
 	lamp_m.albedo_color = Color(0.3, 0.05, 0.03)
 	lamp_m.emission_enabled = true
 	lamp_m.emission = Color(1.0, 0.25, 0.1)
 	lamp_m.emission_energy_multiplier = 2.0
-	_mi(_sphere(0.07, 10), lamp_m, m, Vector3(-0.4, 1.45, -0.77))
+	_mi(_sphere(0.07, 10), lamp_m, m, Vector3(-0.45, BELT_H + 1.05, -MACHINE_HALF - 0.02))
 	machine_lamp = OmniLight3D.new()
 	machine_lamp.light_color = Color(1.0, 0.5, 0.25)
 	machine_lamp.light_energy = 2.2
 	machine_lamp.omni_range = 4.5
-	machine_lamp.position = Vector3(-0.2, 1.6, -1.2)
+	machine_lamp.position = Vector3(0, BELT_H + 1.3, -MACHINE_HALF - 0.6)
 	m.add_child(machine_lamp)
 	var sign := Label3D.new()
 	sign.text = "加工機"
 	sign.font_size = 64
 	sign.pixel_size = 0.004
 	sign.modulate = Color(0.75, 0.68, 0.55)
-	sign.position = Vector3(0, 1.75, -0.76)
+	sign.position = Vector3(0, BELT_H + 1.32, -MACHINE_HALF - 0.02)
 	sign.rotation.y = PI
 	m.add_child(sign)
 
@@ -1297,8 +1351,47 @@ func set_building(on: bool) -> void:
 	building = on and not ending
 	if ghost:
 		ghost.visible = building
+	_update_sink_hints()
 	if building and held == null:
 		show_text("蓋傳輸帶：1–5 或滾輪換零件、R 轉方向、左鍵放、右鍵拆（收進倉庫）、B 離開")
+
+
+# 建造模式時，在加工機和通道旁邊每個「可以接進去」的格子畫一個綠色箭頭
+var sink_hints: Node3D
+
+
+func _update_sink_hints() -> void:
+	if sink_hints:
+		sink_hints.queue_free()
+		sink_hints = null
+	if not building:
+		return
+	sink_hints = Node3D.new()
+	add_child(sink_hints)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.45, 1.0, 0.35, 0.55)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.render_priority = 119   # 跟建造的半透明預覽一樣，要畫在後處理之後才看得到
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.6, 0.55, 0.03)
+	for ctr in [MACHINE_POS, CHUTE_POS]:
+		var c0 := Vector3i(floori(ctr.x), 0, floori(ctr.z))
+		for dx in range(-3, 4):
+			for dz in range(-3, 4):
+				var c := c0 + Vector3i(dx, 0, dz)
+				if _sink_of(c) != "" or pieces.has(c):
+					continue
+				for mi in 4:
+					if _sink_of(c + DIRS[mi]) == "":
+						continue
+					var ar := MeshInstance3D.new()
+					ar.mesh = pm
+					ar.material_override = mat
+					ar.position = _piece_pos(c) + Vector3(0, 0.15, 0)
+					ar.rotation = Vector3(-PI * 0.5, -mi * PI * 0.5, 0)
+					ar.rotation_order = EULER_ORDER_YXZ
+					sink_hints.add_child(ar)
 
 
 func cell_level(y: float) -> int:
@@ -1333,9 +1426,15 @@ func _cell_ok(c: Vector3i, kind: int) -> String:
 		return "升降機要蓋在樓上，往下送"
 	if _sink_of(c) != "":
 		return "這格是加工機／通道的位置"
+	var pp := player.global_position
+	if not loading and absf(pp.y - p.y) < 1.2 and absf(pp.x - p.x) < 0.5 + PLAYER_R and absf(pp.z - p.z) < 0.5 + PLAYER_R:
+		return "你站在這格上，往旁邊站一點"
 	if kind == P_BIN and bin_count() >= MAX_BINS:
 		return "投入口最多 %d 個（空了的區，拆下來搬過去）" % MAX_BINS
 	return ""
+
+
+const PLAYER_R := 0.4
 
 
 func bin_count() -> int:
@@ -1367,6 +1466,8 @@ func place_piece(c: Vector3i, kind: int, dir: int, free := false) -> bool:
 	var n := _make_piece(kind, dir)
 	n.position = _piece_pos(c)
 	add_child(n)
+	# 傳輸帶有碰撞：可以跳過去、站上去
+	_collider(Vector3(0.98, BELT_H, 0.98), Vector3(0, BELT_H * 0.5, 0), n)
 	if not free:
 		sfx_at("belt_place", n.position, -2.0, 0.1)
 	pieces[c] = {"kind": kind, "dir": dir, "node": n}
@@ -1396,6 +1497,25 @@ func _sink_of(c: Vector3i) -> String:
 	if Vector2(p.x - CHUTE_POS.x, p.z - CHUTE_POS.z).length() < 1.4:
 		return "chute"
 	return ""
+
+
+# 雞從最後一格傳輸帶（here，往 m 的方向）進到加工機／通道時走的路：
+# 加工機：滑過鐵板、鑽進那一面的入口；通道：順著斜槽滑進洞裡。
+func _sink_entry(sink: String, here: Vector3, m: int) -> Array:
+	var ctr := MACHINE_POS if sink == "machine" else CHUTE_POS
+	var d := Vector3(DIRS[m]) if m >= 0 else (ctr - here).normalized()
+	d.y = 0
+	if absf(d.x) > absf(d.z):
+		d = Vector3(signf(d.x), 0, 0)
+	else:
+		d = Vector3(0, 0, signf(d.z))
+	var side := Vector3(-d.z, 0, d.x)
+	var lat := clampf((here - ctr).dot(side), -0.6, 0.6)
+	if sink == "machine":
+		var mouth := ctr - d * (MACHINE_HALF + 0.05) + side * lat
+		return [mouth + Vector3(0, BELT_H + 0.12, 0), ctr - d * (MACHINE_HALF - 0.5) + side * lat + Vector3(0, BELT_H + 0.12, 0)]
+	var lip := ctr - d * 0.55 + side * clampf(lat, -0.3, 0.3)
+	return [lip + Vector3(0, 0.2, 0), ctr + Vector3(0, -0.6, 0)]
 
 
 # 雞以「移動方向 m」走進這一格時，這一格收不收
@@ -1432,7 +1552,7 @@ func _trace(start: Vector3i) -> Array:
 			nxt = cur + DIRS[m]
 		var sink := _sink_of(nxt)
 		if sink != "":
-			path.append(_piece_pos(nxt) + Vector3(0, 1.4 if sink == "machine" else 0.9, 0))
+			path.append_array(_sink_entry(sink, _piece_pos(cur), m))
 			return [path, sink, cur]
 		if not pieces.has(nxt) or seen.has(nxt) or not _accepts(pieces[nxt], m, m < 0):
 			return [path, "", cur]
@@ -1689,25 +1809,35 @@ func _build_prompt() -> String:
 	return s + "\n1–5 換零件　R 轉向　右鍵 拆　B 離開"
 
 
+# 通道擺正對齊格子：中間的洞加上四個方向的石頭斜槽（各一格寬），
+# 傳輸帶從任何一個方向接過來，雞順著斜槽滑進洞裡。
 func _build_chute() -> void:
 	var c := Node3D.new()
 	c.position = CHUTE_POS
-	c.rotation.y = 0.4
 	add_child(c)
 	for side in [-1.0, 1.0]:
-		_mi(_box(Vector3(1.5, 0.25, 0.18)), m_stone, c, Vector3(0, 0.1, side * 0.66))
-		_mi(_box(Vector3(0.18, 0.25, 1.5)), m_stone, c, Vector3(side * 0.66, 0.1, 0))
-	_mi(_box(Vector3(1.15, 0.02, 1.15)), _black(), c, Vector3(0, 0.02, 0))
+		_mi(_box(Vector3(1.2, 0.25, 0.12)), m_stone, c, Vector3(0, 0.1, side * 0.56))
+		_mi(_box(Vector3(0.12, 0.25, 1.2)), m_stone, c, Vector3(side * 0.56, 0.1, 0))
+	_mi(_box(Vector3(1.0, 0.02, 1.0)), _black(), c, Vector3(0, 0.02, 0))
+	for k in 4:
+		var arm := Node3D.new()
+		arm.rotation.y = k * PI * 0.5
+		c.add_child(arm)
+		# 斜槽：從格子邊緣（傳輸帶高度）斜斜往下到洞口
+		var slope := atan2(BELT_H - 0.15, 0.95)
+		var plate := _mi(_box(Vector3(0.9, 0.06, 1.05)), m_stone, arm, Vector3(0, (BELT_H + 0.15) * 0.5, 1.0))
+		plate.rotation.x = slope
+		_collider(Vector3(1.0, BELT_H, 0.9), Vector3(0, BELT_H * 0.5 - 0.1, 1.05), arm)
 	# 半開的鐵柵
 	var grate := Node3D.new()
-	grate.position = Vector3(-0.57, 0.22, 0)
+	grate.position = Vector3(-0.5, 0.22, 0)
 	grate.rotation.z = 1.1
 	c.add_child(grate)
-	for k in 6:
-		_mi(_box(Vector3(1.1, 0.03, 0.03)), m_rust, grate, Vector3(0.55, 0, -0.5 + k * 0.2))
-	_mi(_box(Vector3(0.03, 0.03, 1.1)), m_rust, grate, Vector3(1.05, 0, 0))
+	for k in 5:
+		_mi(_box(Vector3(0.95, 0.03, 0.03)), m_rust, grate, Vector3(0.47, 0, -0.4 + k * 0.2))
+	_mi(_box(Vector3(0.03, 0.03, 0.95)), m_rust, grate, Vector3(0.93, 0, 0))
 	# 往地下去的管子
-	_mi(_cyl(0.25, 0.25, 1.0, 12), m_rust, c, Vector3(0.95, 0.15, 0.4), Vector3(0, 0, 1.2))
+	_mi(_cyl(0.22, 0.22, 0.9, 12), m_rust, c, Vector3(0.9, 0.12, 0.9), Vector3(0, 0, 1.2))
 	var sign := Label3D.new()
 	sign.text = "通道"
 	sign.font_size = 64
@@ -2004,17 +2134,29 @@ func _plan_delivery(w: Dictionary) -> void:
 
 func _step_toward(w: Dictionary, goal: Vector3, delta: float) -> bool:
 	var n: Node3D = w["node"]
+	# 走到傳輸帶上就踩上去（不會被自己蓋的線擋住）：高度另外記，不影響路線
+	var lift: float = w.get("lift", 0.0)
+	n.position.y -= lift
 	var to: Vector3 = goal - n.position
 	var flat := Vector2(to.x, to.z)
 	var stepv := worker_speed() * delta
+	var done := false
 	if to.length() <= stepv:
 		n.position = goal
-		return true
-	n.position += to.normalized() * stepv
-	if flat.length() > 0.01:
-		n.rotation.y = lerp_angle(n.rotation.y, atan2(-to.x, -to.z), delta * 10.0)
-	w["walk"] += delta * worker_speed() * 3.2
-	return false
+		done = true
+	else:
+		n.position += to.normalized() * stepv
+		if flat.length() > 0.01:
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(-to.x, -to.z), delta * 10.0)
+		w["walk"] += delta * worker_speed() * 3.2
+	lift = move_toward(lift, BELT_H if _piece_under(n.position) else 0.0, delta * 4.0)
+	w["lift"] = lift
+	n.position.y += lift
+	return done
+
+
+func _piece_under(p: Vector3) -> bool:
+	return pieces.has(Vector3i(floori(p.x), cell_level(p.y + 0.3), floori(p.z)))
 
 
 func _update_workers(delta: float) -> void:
@@ -3086,7 +3228,7 @@ func belts_ok() -> bool:
 
 # 右下角的操作說明：只列已經能用的
 func help_text() -> String:
-	var t := "WASD 移動・Shift 跑・左鍵 抓（按住連續拔毛"
+	var t := "WASD 移動・Shift 跑・空白鍵 跳・左鍵 抓（按住連續拔毛"
 	if autograb_lv > 0:
 		t += "，拔完自動抓下一隻"
 	t += "）・E 送出"

@@ -84,6 +84,36 @@ func _ready() -> void:
 		await shot("m3_pause")
 		get_tree().quit()
 		return
+	if "--r5" in args:
+		p.calm = true
+		p.pool[0] = p.unlock_at(0)
+		p._counts_changed()
+		p.pool[1] = p.unlock_at(1)
+		p._counts_changed()
+		await frames(2)
+		for x in range(4, 8):
+			p.place_piece(Vector3i(x, 0, -8), p.P_STRAIGHT, 1, true)
+		for z in range(-4, -5, -1):
+			pass
+		for z in [-4, -5, -6]:
+			p.place_piece(Vector3i(10, 0, z), p.P_STRAIGHT, 0, true)
+		for z in [-3, -2, -1, 0]:
+			p.place_piece(Vector3i(-7, 0, z), p.P_STRAIGHT, 2, true)
+		p.place_piece(Vector3i(4, 0, -7), p.P_BIN, 0, true)
+		p.line_lv = 2
+		p._relink()
+		p.debug_pose(Vector3(5.2, 0, -3.2), -0.75, -0.42)
+		await frames(40)
+		await shot("r5_machine")
+		p.set_building(true)
+		await frames(4)
+		await shot("r6_machine_build")
+		p.set_building(false)
+		p.debug_pose(Vector3(-4.6, 0, -2.0), 2.75, -0.55)
+		await frames(20)
+		await shot("r7_chute")
+		get_tree().quit()
+		return
 	if "--r4" in args:
 		p.calm = true
 		p.money = 420

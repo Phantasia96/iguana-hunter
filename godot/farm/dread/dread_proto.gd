@@ -58,6 +58,8 @@ var scarecrow_timers: Array[float] = []
 
 # 節點
 var player: CharacterBody3D
+var can_jump := false
+const JUMP_V := 4.8          # 大約跳 1.15 公尺高：過得了傳輸帶和矮圍欄，過不了 2 公尺的牆
 var cam: Camera3D
 var yaw := 0.0
 var pitch := 0.0
@@ -1384,6 +1386,9 @@ func _physics_process(delta: float) -> void:
 	player.velocity.x = dir.x * speed
 	player.velocity.z = dir.z * speed
 	player.velocity.y = 0.0 if player.is_on_floor() else player.velocity.y - 9.8 * delta
+	# 跳（只有雞版打開；作物版維持原樣）
+	if can_jump and player.is_on_floor() and Input.is_key_pressed(KEY_SPACE) and not ledger.visible and not ending:
+		player.velocity.y = JUMP_V
 	player.move_and_slide()
 
 

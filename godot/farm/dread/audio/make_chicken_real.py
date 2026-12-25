@@ -15,6 +15,7 @@ import make_audio as A
 
 SR = A.SR
 SRC = os.path.join(A.OUT, "real_src")
+PITCH = 0.88      # 整體壓低約 2 個半音（試玩回饋：原本太尖）
 
 
 def load(name):
@@ -23,6 +24,15 @@ def load(name):
                          capture_output=True, check=True).stdout
     x = np.frombuffer(raw, np.float32).astype(np.float64)
     return A.hp(x, 110)
+
+
+def load_low(name):
+    """讀進來就整體壓低音調；後面剪的秒數換算到壓低後的時間軸（÷PITCH）。"""
+    return repitch(load(name), PITCH)
+
+
+def T(sec):
+    return sec / PITCH
 
 
 def cut(x, a, b, fade_in=0.006, fade_out=0.04):
@@ -76,24 +86,24 @@ def flock_loop(house, lay, lay1):
 
 
 def main():
-    house = load("henhouse.ogg")
-    lay = load("hens_lay.ogg")
-    lay1 = load("hen_lays.ogg")
-    angry = load("hen_annoyed.ogg")
+    house = load_low("henhouse.ogg")
+    lay = load_low("hens_lay.ogg")
+    lay1 = load_low("hen_lays.ogg")
+    angry = load_low("hen_annoyed.ogg")
 
     A.save_ogg("loop_flock", flock_loop(house, lay, lay1), -2)
 
     # 「咯咯咯—咯！」：幾聲短咯接一聲長叫
     phrases = [(lay1, 1.90, 3.10), (lay, 1.55, 2.85), (lay, 5.50, 6.98), (lay1, 7.30, 8.70)]
     for i, (x, a, b) in enumerate(phrases):
-        A.save_wav("cluck_%d" % i, A.reverb(cut(x, a, b), 0.25, 0.08))
+        A.save_wav("cluck_%d" % i, A.reverb(cut(x, T(a), T(b)), 0.25, 0.08))
 
     # 單聲短咯
     for i, a in enumerate([1.07, 1.63, 4.66]):
-        A.save_wav("buk_%d" % i, cut(lay, a, a + 0.16, 0.004, 0.05))
+        A.save_wav("buk_%d" % i, cut(lay, T(a), T(a + 0.16), 0.004, 0.05))
 
-    # 被抓起來的驚叫：生氣母雞連叫幾聲，稍微調高、加快一點更慌張
-    sq = repitch(cut(angry, 0.0, 1.05, 0.003, 0.15), 1.08)
+    # 被抓起來的驚叫：生氣母雞連叫幾聲，稍微加快一點更慌張（音調仍比原錄音低）
+    sq = repitch(cut(angry, 0.0, T(1.05), 0.003, 0.15), 1.06)
     A.save_wav("squawk", A.reverb(sq, 0.2, 0.06))
 
 
