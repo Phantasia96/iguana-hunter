@@ -269,7 +269,8 @@ func _build() -> void:
 	_check_row(sv, "fullscreen", "全螢幕")
 	_check_row(sv, "bob", "手部晃動（會頭暈可以關掉）")
 	_check_row(sv, "low", "低畫質（電腦跑不動時打開）")
-	var keys := _label("WASD 移動　Shift 跑　左鍵 抓／按住拔毛　E 送出　B 蓋傳輸帶　Tab 升級　Esc 暫停", 16, Color(1, 0.93, 0.8), true, 6)
+	var keys := _label("", 16, Color(1, 0.93, 0.8), true, 6)
+	keys_label = keys
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys.custom_minimum_size = Vector2(620, 0)
 	sv.add_child(keys)
@@ -524,8 +525,13 @@ func _on_to_main() -> void:
 	get_tree().reload_current_scene()
 
 
+var keys_label: Label
+
+
 func _open_settings(from: String) -> void:
 	settings_back_to = from
+	if keys_label and is_instance_valid(game):
+		keys_label.text = game.help_text().replace("・", "　") + "　Esc 暫停"
 	_sync_settings_ui()
 	_show(settings_box, true)
 	_show(pause_box, false)

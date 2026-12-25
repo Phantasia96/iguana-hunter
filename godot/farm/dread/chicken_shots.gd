@@ -84,6 +84,31 @@ func _ready() -> void:
 		await shot("m3_pause")
 		get_tree().quit()
 		return
+	if "--r4" in args:
+		p.calm = true
+		p.money = 420
+		p.pluck_lv = 2
+		p.basket_lv = 3
+		for k in 4:
+			p.buy("helper", true)
+		p.change_feeders(2)
+		for k in 4:
+			var w = p.workers[k]
+			w["node"].position = Vector3(-1.0 + k * 0.8, 0, -3.2 - (k % 2) * 0.4)
+			w["state"] = "hold"
+			w["node"].rotation.y = PI + (k - 1.5) * 0.3
+		p.debug_pose(Vector3(0.2, 0, -0.6), 0.0, -0.22)
+		await frames(10)
+		await shot("r1_workers_split")
+		p.toggle_ledger()
+		p._set_ledger_tab(0)
+		await frames(6)
+		await shot("r2_ledger_player")
+		p._set_ledger_tab(1)
+		await frames(4)
+		await shot("r3_ledger_helpers")
+		get_tree().quit()
+		return
 	if "--ui2" in args:
 		p.calm = true
 		p.sold = 23

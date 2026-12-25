@@ -332,6 +332,19 @@ def i_bin(d, S):
     d.polygon(p(64, 86, 86, 60, 72, 60, 72, 14, 56, 14, 56, 60, 42, 60), fill=(255, 210, 80), outline=OUTLINE)
 
 
+def i_autograb(d, S):
+    # 兩隻雞＋一個大箭頭：抓完一隻自動接下一隻
+    p = lambda *a: [P(x, S) for x in a]
+    for (cx, cy, k) in [(30, 86, 0.9), (94, 86, 0.9)]:
+        d.ellipse(p(cx - 24 * k, cy - 18 * k, cx + 24 * k, cy + 22 * k), fill="white", outline=OUTLINE, width=ol(d, S))
+        d.polygon(p(cx - 4, cy - 18 * k - 2, cx + 2, cy - 30 * k, cx + 8, cy - 18 * k - 2), fill=(220, 40, 30), outline=OUTLINE)
+        d.ellipse(p(cx + 4, cy - 8, cx + 12, cy), fill="black")
+        d.polygon(p(cx + 20 * k, cy - 4, cx + 32 * k, cy, cx + 20 * k, cy + 4), fill=(245, 165, 40), outline=OUTLINE)
+    d.arc(p(22, 10, 104, 84), 200, 340, fill=OUTLINE, width=int(P(16, S)))
+    d.arc(p(22, 10, 104, 84), 200, 340, fill=(250, 200, 60), width=int(P(9, S)))
+    d.polygon(p(88, 18, 112, 30, 90, 44), fill=(250, 200, 60), outline=OUTLINE, width=ol(d, S))
+
+
 def main():
     board(512, 512, 40, (196, 132, 74), (132, 80, 40), (110, 62, 30), 22, "panel.png", plank_h=72)
     board(256, 160, 26, (236, 196, 140), (196, 146, 92), (150, 92, 48), 10, "card.png", plank_h=40)
@@ -344,7 +357,7 @@ def main():
     slot(128, "slot.png")
     for n, f in [("pluck", i_pluck), ("basket", i_basket), ("helper", i_helper), ("worker", i_boots),
                  ("machine", i_machine), ("line", i_line), ("route", i_route), ("coin", i_coin),
-                 ("straight", i_straight), ("left", i_turn(True)), ("right", i_turn(False)), ("lift", i_lift), ("bin", i_bin), ("chute", i_chute), ("player", i_tab("player"))]:
+                 ("straight", i_straight), ("left", i_turn(True)), ("right", i_turn(False)), ("lift", i_lift), ("bin", i_bin), ("chute", i_chute), ("player", i_tab("player")), ("autograb", i_autograb)]:
         icon(n, f)
 
 
