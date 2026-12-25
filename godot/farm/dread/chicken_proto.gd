@@ -2421,7 +2421,7 @@ func grab() -> bool:
 	held_special = ch.special
 	_remove_real(ch)
 	pool[ch.zone] -= 1
-	sfx("squawk", -3.0, 0.1)
+	sfx("squawk", 2.0, 0.06)
 	held = _make_chicken()
 	if held_special != "":
 		_style_special(held, held_special)
@@ -2441,7 +2441,7 @@ func pluck() -> void:
 	pluck_progress += 1
 	sfx("pluck_%d" % (rng.randi() % 4), 2.0, 0.12)
 	if rng.randf() < 0.3:
-		sfx("buk_%d" % (rng.randi() % 3), -8.0, 0.2)
+		sfx("buk_%d" % (rng.randi() % 3), -5.0, 0.1)
 	swing_t = 0.6
 	_feather_burst(held.global_position, 10 + 4 * pluck_lv)
 	# 羽毛一把一把變少
@@ -2544,7 +2544,7 @@ func _update_specials(delta: float) -> void:
 			# 一直尖叫，聽聲音就找得到
 			ch.speed = 1.8
 			if _ok_throttle("scream%d" % ch.get_instance_id(), 2.2):
-				sfx_at("squawk", ch.node.global_position + Vector3(0, 0.4, 0), 2.0, 0.15)
+				sfx_at("squawk", ch.node.global_position + Vector3(0, 0.4, 0), 7.0, 0.08)
 		if ch.life <= 0.0:
 			show_text("%s跑回雞群裡了。" % SPECIALS[ch.special]["name"])
 			chickens.erase(ch)
@@ -3213,7 +3213,7 @@ func _update_audio(delta: float) -> void:
 	# 雞群：跟著那一區剩下的數量變小聲（雞少了，就安靜了）
 	for k in range(1, loop_flocks.size()):
 		var f := float(pool[k]) / float(ZONE_POOL[k])
-		loop_flocks[k].volume_db = _vol(clampf(f, 0.0, 1.0) * (0.55 if stare_t <= 0.0 and watch_t <= 0.0 else 0.0))
+		loop_flocks[k].volume_db = _vol(clampf(f, 0.0, 1.0) * (0.88 if stare_t <= 0.0 and watch_t <= 0.0 else 0.0))
 	# 院子裡的雞偶爾叫一聲
 	cluck_cd -= delta
 	if cluck_cd <= 0.0 and not chickens.is_empty() and stare_t <= 0.0 and watch_t <= 0.0:
@@ -3221,9 +3221,9 @@ func _update_audio(delta: float) -> void:
 		var ch: Chicken = chickens[rng.randi() % chickens.size()]
 		if ch.node.global_position.distance_to(player.global_position) < 18.0:
 			if rng.randf() < 0.65:
-				sfx_at("buk_%d" % (rng.randi() % 3), ch.node.global_position + Vector3(0, 0.4, 0), -6.0, 0.15)
+				sfx_at("buk_%d" % (rng.randi() % 3), ch.node.global_position + Vector3(0, 0.4, 0), -3.0, 0.1)
 			else:
-				sfx_at("cluck_%d" % (rng.randi() % 4), ch.node.global_position + Vector3(0, 0.4, 0), -4.0, 0.12)
+				sfx_at("cluck_%d" % (rng.randi() % 4), ch.node.global_position + Vector3(0, 0.4, 0), 0.0, 0.08)
 	# 腳步：草地或泥土，雞寮裡是木板
 	var v := Vector2(player.velocity.x, player.velocity.z).length()
 	if player.is_on_floor() and v > 0.5:

@@ -698,11 +698,9 @@ def music_dark():
 
 
 def main():
-    for i in range(4):
-        save_wav("cluck_%d" % i, reverb(cluck_phrase(), 0.3, 0.1))
-    for i in range(3):
-        save_wav("buk_%d" % i, buk())
-    save_wav("squawk", squawk())
+    # 雞叫改用真實錄音，見 make_chicken_real.py 和 real_src/CREDITS.md
+    import make_chicken_real
+    make_chicken_real.main()
     for i in range(4):
         save_wav("pluck_%d" % i, pluck_sfx(i))
     save_wav("pluck_done", pluck_done())
@@ -724,7 +722,6 @@ def main():
     save_wav("stinger", horror_stinger())
     save_ogg("loop_machine", machine_loop(), -3)
     save_ogg("loop_chute", chute_loop(), -2)
-    save_ogg("loop_flock", flock_loop(), -2)
     save_ogg("amb_day", ambience_day(), -3)
     save_ogg("amb_dark", ambience_dark(), -3)
     L, Rr = music_day()
