@@ -195,14 +195,18 @@ def i_basket(d, S):
 
 def i_helper(d, S):
     p = lambda *a: [P(x, S) for x in a]
-    d.ellipse(p(36, 40, 92, 100), fill=(230, 175, 135), outline=OUTLINE, width=ol(d, S))
-    d.rectangle(p(36, 74, 92, 92), fill=(200, 40, 35))
-    d.ellipse(p(36, 40, 92, 100), outline=OUTLINE, width=ol(d, S))
-    d.ellipse(p(8, 38, 120, 62), fill=(230, 190, 100), outline=OUTLINE, width=ol(d, S))
-    d.rounded_rectangle(p(38, 10, 90, 50), radius=P(10, S), fill=(235, 198, 110), outline=OUTLINE, width=ol(d, S))
-    d.rectangle(p(39, 36, 89, 44), fill=(90, 50, 25))
-    d.ellipse(p(50, 62, 58, 70), fill=OUTLINE)
-    d.ellipse(p(70, 62, 78, 70), fill=OUTLINE)
+    d.polygon(p(40, 98, 88, 98, 76, 120, 52, 120), fill=(200, 40, 35), outline=OUTLINE)
+    d.ellipse(p(28, 34, 100, 104), fill=(240, 195, 150), outline=OUTLINE, width=ol(d, S))
+    d.ellipse(p(4, 34, 124, 58), fill=(230, 190, 100), outline=OUTLINE, width=ol(d, S))
+    d.rounded_rectangle(p(38, 6, 90, 46), radius=P(12, S), fill=(235, 198, 110), outline=OUTLINE, width=ol(d, S))
+    d.rectangle(p(39, 32, 89, 40), fill=(200, 50, 40))
+    d.ellipse(p(46, 62, 56, 76), fill=OUTLINE)
+    d.ellipse(p(72, 62, 82, 76), fill=OUTLINE)
+    d.ellipse(p(49, 64, 53, 68), fill="white")
+    d.ellipse(p(75, 64, 79, 68), fill="white")
+    d.ellipse(p(34, 78, 48, 88), fill=(245, 140, 130))
+    d.ellipse(p(80, 78, 94, 88), fill=(245, 140, 130))
+    d.ellipse(p(58, 74, 70, 84), fill=(225, 165, 125), outline=OUTLINE, width=int(P(2, S)))
 
 
 def i_boots(d, S):
@@ -254,6 +258,30 @@ def i_coin(d, S):
     d.rectangle(p(58, 34, 70, 94), fill=(200, 140, 30))
     d.rectangle(p(44, 46, 84, 58), fill=(200, 140, 30))
     d.rectangle(p(44, 70, 84, 82), fill=(200, 140, 30))
+
+
+def i_chute(d, S):
+    p = lambda *a: [P(x, S) for x in a]
+    d.ellipse(p(8, 30, 120, 110), fill=(120, 115, 105), outline=OUTLINE, width=ol(d, S))
+    d.ellipse(p(22, 42, 106, 98), fill=(40, 10, 10), outline=OUTLINE, width=ol(d, S))
+    d.ellipse(p(42, 56, 86, 86), fill=(150, 30, 25))
+    for k in range(4):
+        x = 34 + k * 18
+        d.line(p(x, 44, x + 6, 96), fill=(150, 80, 40), width=int(P(5, S)))
+    d.polygon(p(56, 4, 72, 4, 72, 18, 82, 18, 64, 34, 46, 18, 56, 18), fill=(240, 90, 70), outline=OUTLINE)
+
+
+def i_tab(kind):
+    def f(d, S):
+        p = lambda *a: [P(x, S) for x in a]
+        if kind == "player":
+            d.ellipse(p(30, 50, 98, 120), fill=(90, 140, 200), outline=OUTLINE, width=ol(d, S))
+            d.ellipse(p(38, 10, 90, 62), fill=(240, 195, 150), outline=OUTLINE, width=ol(d, S))
+            d.ellipse(p(50, 30, 58, 38), fill=OUTLINE)
+            d.ellipse(p(70, 30, 78, 38), fill=OUTLINE)
+        elif kind == "gear":
+            i_machine(d, S)
+    return f
 
 
 def belt_base(d, S):
@@ -316,7 +344,7 @@ def main():
     slot(128, "slot.png")
     for n, f in [("pluck", i_pluck), ("basket", i_basket), ("helper", i_helper), ("worker", i_boots),
                  ("machine", i_machine), ("line", i_line), ("route", i_route), ("coin", i_coin),
-                 ("straight", i_straight), ("left", i_turn(True)), ("right", i_turn(False)), ("lift", i_lift), ("bin", i_bin)]:
+                 ("straight", i_straight), ("left", i_turn(True)), ("right", i_turn(False)), ("lift", i_lift), ("bin", i_bin), ("chute", i_chute), ("player", i_tab("player"))]:
         icon(n, f)
 
 

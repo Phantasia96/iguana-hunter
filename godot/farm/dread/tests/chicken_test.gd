@@ -96,7 +96,9 @@ func _process(_d: float) -> bool:
 		p.place_piece(Vector3i(5, 0, -8), p.P_RIGHT, 1)
 		check(p.bins[0]["dest"] == "", "a wrong turn breaks the line")
 		var m1: float = p.money
-		check(p.remove_piece(Vector3i(5, 0, -8)) and p.money == m1 + 6.0, "removing refunds")
+		check(p.remove_piece(Vector3i(5, 0, -8)) and p.money == m1 and p.stock[p.P_RIGHT] == 1, "removing puts the piece in storage")
+		check(p.place_piece(Vector3i(5, 0, -8), p.P_RIGHT, 1) and p.money == m1 and p.stock[p.P_RIGHT] == 0, "placing from storage is free")
+		p.remove_piece(Vector3i(5, 0, -8))
 		p.place_piece(Vector3i(5, 0, -8), p.P_LEFT, 1)
 		p.place_piece(Vector3i(6, 0, -8), p.P_STRAIGHT, 1)
 		p.place_piece(Vector3i(7, 0, -8), p.P_STRAIGHT, 1)
@@ -169,6 +171,7 @@ func _process(_d: float) -> bool:
 		check(p.worker_delivered > 0, "helpers walk, catch, pluck and deliver on their own (%d)" % p.worker_delivered)
 		check(p.event_i == p.EVENTS.size(), "all strange events happened")
 		check(p.boon_i == p.BOONS.size(), "all feeding boons happened")
+		check(p.sell_i > 0, "selling milestones paid out (%d)" % p.sell_i)
 		check(p.cellar_pit.visible, "cellar opens after the last chicken")
 		p.debug_pose(Vector3(2.0, -4.1, 1.2), PI * 0.5, 0.0)
 		frame = 9000

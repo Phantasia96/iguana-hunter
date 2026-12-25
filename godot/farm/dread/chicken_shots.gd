@@ -40,6 +40,34 @@ func _ready() -> void:
 		await shot("c13_build")
 		get_tree().quit()
 		return
+	if "--ui2" in args:
+		p.calm = true
+		p.sold = 23
+		p.sell_i = 1
+		p.fed = 6
+		p.money = 180
+		for k in 3:
+			p.buy("helper", true)
+		for k in 3:
+			var w = p.workers[k]
+			w["node"].position = Vector3(-0.6 + k * 0.9, 0, -3.2 - (k % 2) * 0.4)
+			w["state"] = "hold"
+			w["node"].rotation.y = PI + (k - 1) * 0.35
+		p.debug_pose(Vector3(0.3, 0, -0.6), 0.0, -0.22)
+		await frames(10)
+		await shot("u7_hud_workers")
+		p.money = 2350
+		p.toggle_ledger()
+		p._set_ledger_tab(1)
+		await frames(6)
+		await shot("u8_ledger_helpers")
+		p.buy("machine", true)
+		p._set_ledger_tab(2)
+		await frames(4)
+		await shot("u9_ledger_machine")
+		p.toggle_ledger()
+		get_tree().quit()
+		return
 	if "--ui" in args:
 		p.calm = true
 		# 1. 拔光的雞拿在手上

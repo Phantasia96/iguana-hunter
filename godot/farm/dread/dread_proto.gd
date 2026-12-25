@@ -1496,13 +1496,15 @@ func _layout_hud() -> void:
 
 func _update_money_labels() -> void:
 	var now := Time.get_ticks_msec() / 1000.0
-	while earn_log.size() > 0 and now - earn_log[0][0] > 10.0:
+	while earn_log.size() > 0 and now - earn_log[0][0] > 30.0:
 		earn_log.pop_front()
 	var sum := 0.0
 	for e in earn_log:
 		sum += e[1]
 	money_label.text = "$ " + fmt(money)
-	rate_label.text = "每秒 $%s" % fmt(sum / 10.0) if sum > 0 else ""
+	# 最近 30 秒的平均；小於 10 時顯示小數（不然幫手剛開始的收入會被捨成 0）
+	var r := sum / 30.0
+	rate_label.text = ("每秒 $%s" % (("%.2f" % r) if r < 10.0 else fmt(r))) if sum > 0 else ""
 
 
 func _apply_tension(now: float) -> void:
