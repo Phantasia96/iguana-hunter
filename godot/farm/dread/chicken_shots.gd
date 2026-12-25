@@ -40,6 +40,28 @@ func _ready() -> void:
 		await shot("c13_build")
 		get_tree().quit()
 		return
+	if "--menu" in args:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		p.debug_pose(Vector3(-1.0, 0, 1.5), -0.35, -0.05)
+		await frames(3)
+		var m := CanvasLayer.new()
+		m.set_script(load("res://farm/dread/chicken_menu.gd"))
+		m.game = p
+		p.menu = m
+		p.add_child(m)
+		await frames(20)
+		await shot("m1_main")
+		m._open_settings("main")
+		await frames(4)
+		await shot("m2_settings")
+		m._close_settings()
+		m._start_play()
+		await frames(6)
+		m.open_pause()
+		await frames(4)
+		await shot("m3_pause")
+		get_tree().quit()
+		return
 	if "--ui2" in args:
 		p.calm = true
 		p.sold = 23

@@ -202,6 +202,104 @@ func _ready() -> void:
 		var shots := Node.new()
 		shots.set_script(load("res://farm/dread/chicken_shots.gd"))
 		add_child(shots)
+	_setup_menu.call_deferred()
+
+
+# ───────────────────────── 選單、存檔、設定
+# 主選單和暫停選單在 chicken_menu.gd。只有直接執行這個場景時才有選單和存檔（測試、截圖時沒有）。
+
+var menu: Node = null
+var loading := false                  # 讀檔中：不跳標題、不出聲
+var play_time := 0.0
+var mouse_sens := 0.0025
+var hand_bob := true
+var low_quality := false
+
+
+func _setup_menu() -> void:
+	if shots_mode or get_tree().current_scene != self:
+		return
+	menu = CanvasLayer.new()
+	menu.set_script(load("res://farm/dread/chicken_menu.gd"))
+	menu.game = self
+	add_child(menu)
+
+
+# 存檔：遊戲進度全部變成一個 Dictionary（存成 JSON）
+func save_data() -> Dictionary:
+	var pcs := []
+	for c in pieces:
+		pcs.append([c.x, c.y, c.z, pieces[c]["kind"], pieces[c]["dir"]])
+	var pl := pool.duplicate()
+	if held != null and not held_naked:
+		pl[0] += 1   # 還沒拔完的那隻放回院子
+	return {
+		"v": 1, "money": money, "pool": pl, "unlocked": unlocked.duplicate(), "fed": fed, "sold": sold,
+		"pluck_lv": pluck_lv, "basket_lv": basket_lv, "helpers": helpers, "worker_speed_lv": worker_speed_lv,
+		"line_lv": line_lv, "machine_lv": machine_lv, "to_chute": to_chute,
+		"price_mult": price_mult, "line_mult": line_mult, "helper_mult": helper_mult, "calm": calm,
+		"basket": basket, "event_i": event_i, "boon_i": boon_i, "sell_i": sell_i, "stock": stock.duplicate(),
+		"pieces": pcs, "pos": [player.position.x, player.position.y, player.position.z], "yaw": yaw,
+		"finished": finished, "tension": tension, "play_time": play_time,
+	}
+
+
+func apply_save(d: Dictionary) -> void:
+	loading = true
+	money = float(d.get("money", 0.0))
+	var pl: Array = d.get("pool", [])
+	for k in mini(pl.size(), pool.size()):
+		pool[k] = int(pl[k])
+	fed = int(d.get("fed", 0))
+	sold = int(d.get("sold", 0))
+	pluck_lv = int(d.get("pluck_lv", 0))
+	basket_lv = int(d.get("basket_lv", 0))
+	worker_speed_lv = int(d.get("worker_speed_lv", 0))
+	line_lv = int(d.get("line_lv", 0))
+	machine_lv = int(d.get("machine_lv", 0))
+	to_chute = bool(d.get("to_chute", false))
+	price_mult = float(d.get("price_mult", 1.0))
+	line_mult = float(d.get("line_mult", 1.0))
+	helper_mult = float(d.get("helper_mult", 1.0))
+	calm = bool(d.get("calm", false))
+	basket = int(d.get("basket", 0))
+	event_i = int(d.get("event_i", 0))
+	boon_i = int(d.get("boon_i", 0))
+	sell_i = int(d.get("sell_i", 0))
+	var st: Array = d.get("stock", [])
+	for k in mini(st.size(), stock.size()):
+		stock[k] = int(st[k])
+	play_time = float(d.get("play_time", 0.0))
+	var ul: Array = d.get("unlocked", [])
+	for k in range(1, mini(ul.size(), unlocked.size())):
+		if bool(ul[k]):
+			_unlock(k)
+	for i in mini(int(d.get("helpers", 0)), HELPER_SLOTS.size()):
+		_add_worker(HELPER_SLOTS[i])
+		helpers += 1
+	for pc in d.get("pieces", []):
+		place_piece(Vector3i(int(pc[0]), int(pc[1]), int(pc[2])), int(pc[3]), int(pc[4]), true)
+	var pos: Array = d.get("pos", [])
+	if pos.size() == 3:
+		player.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+	yaw = float(d.get("yaw", 0.0))
+	tension = float(d.get("tension", 0.0))
+	_counts_changed()
+	if bool(d.get("finished", false)) and not finished:
+		_finish()
+	_refresh_ledger()
+	loading = false
+
+
+func set_quality(low: bool) -> void:
+	low_quality = low
+	env.volumetric_fog_enabled = not low
+	env.ssao_enabled = env.ssao_enabled and not low
+	moon.shadow_enabled = true
+	moon.directional_shadow_max_distance = 40.0 if low else 100.0
+	get_viewport().scaling_3d_scale = 0.75 if low else 1.0
+	for l in work_lights:
+		l.shadow_enabled = not low
 
 
 # ───────────────────────── 外觀
@@ -699,6 +797,9 @@ func _unlock(k: int) -> void:
 			t.set_parallel(true)
 			t.tween_property(d, "position", d.position + Vector3(rng.randf_range(-0.6, 0.6), -0.3 - d.position.y + 0.04, rng.randf_range(0.3, 0.9)), 0.01 if shots_mode else 0.5).set_ease(Tween.EASE_IN)
 			t.tween_property(d, "rotation", Vector3(PI * 0.5, rng.randf_range(-1, 1), 0), 0.01 if shots_mode else 0.5)
+	if loading:
+		_refill_real()
+		return
 	show_text(UNLOCK_TEXT[k])
 	show_banner("%s 打開了！" % ZONE_NAMES[k], "現在可以按 B 蓋傳輸帶了" if k == 2 else "往那邊走，裡面還有更多雞")
 	if g != null:
@@ -2050,6 +2151,8 @@ func _update_rewards_hud() -> void:
 
 
 func show_banner(title: String, sub := "") -> void:
+	if loading:
+		return
 	banner.text = title
 	banner_sub.text = sub
 	for l in [banner, banner_sub]:
@@ -2735,6 +2838,7 @@ func _loop_player(snd_name: String, bus: String) -> AudioStreamPlayer:
 	p.stream = st
 	p.bus = bus
 	p.volume_db = -80.0
+	p.process_mode = Node.PROCESS_MODE_ALWAYS   # 暫停、選單時音樂照放
 	add_child(p)
 	p.play()
 	return p
@@ -2789,7 +2893,7 @@ func _build_audio() -> void:
 
 # 一般音效（不分位置，例如手上的動作、介面）
 func sfx(snd_name: String, vol_db := 0.0, pitch_var := 0.06) -> void:
-	if _p2d.is_empty():
+	if _p2d.is_empty() or loading:
 		return
 	var st := _snd(snd_name)
 	if st == null:
@@ -2804,7 +2908,7 @@ func sfx(snd_name: String, vol_db := 0.0, pitch_var := 0.06) -> void:
 
 # 有位置的音效（雞叫、加工機、通道、門）
 func sfx_at(snd_name: String, pos: Vector3, vol_db := 0.0, pitch_var := 0.06) -> void:
-	if _p3d.is_empty():
+	if _p3d.is_empty() or loading:
 		return
 	var st := _snd(snd_name)
 	if st == null:
@@ -3291,8 +3395,8 @@ func _input(e: InputEvent) -> void:
 	if ending:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= e.relative.x * 0.0025
-		pitch = clampf(pitch - e.relative.y * 0.0025, -1.4, 1.3)
+		yaw -= e.relative.x * mouse_sens
+		pitch = clampf(pitch - e.relative.y * mouse_sens, -1.4, 1.3)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_TAB:
@@ -3312,7 +3416,14 @@ func _input(e: InputEvent) -> void:
 				elif ledger.visible and e.keycode <= KEY_3:
 					_set_ledger_tab(e.keycode - KEY_1)
 			KEY_ESCAPE:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				if ledger.visible:
+					toggle_ledger()
+				elif building:
+					set_building(false)
+				elif menu != null:
+					menu.open_pause()
+				else:
+					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif e is InputEventMouseButton and e.pressed and not ledger.visible:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -3404,7 +3515,8 @@ func _process(delta: float) -> void:
 	swing_t = maxf(0.0, swing_t - delta * 5.0)
 	tool_holder.position = tool_rest_pos + Vector3(0, swing_t * 0.03, 0)
 	tool_holder.rotation = tool_rest_rot + Vector3(0, 0, sin(swing_t * 20.0) * 0.15 * swing_t)
-	viewmodel.position = Vector3(0, sin(now * 1.7) * 0.006, 0)
+	viewmodel.position = Vector3(0, sin(now * 1.7) * 0.006, 0) if hand_bob else Vector3.ZERO
+	play_time += delta
 	# 光溜溜的雞在手上抖來抖去
 	if held != null and held_naked:
 		held.rotation = Vector3(0.15 + sin(now * 7.0) * 0.08, PI * 0.62, 0.25 + sin(now * 9.0) * 0.18)
@@ -3461,7 +3573,7 @@ func _apply_tension(now: float) -> void:
 	env.fog_light_color = env.fog_light_color.lerp(Color(0.95, 0.82, 0.62), d)
 	env.fog_density = lerpf(0.03, 0.0035, d)
 	env.fog_sky_affect = lerpf(0.85, 0.25, d)
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = not low_quality
 	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0018, d)
 	env.volumetric_fog_albedo = Color(0.55, 0.6, 0.62).lerp(Color(1.0, 0.9, 0.75), d)
 	env.adjustment_saturation = lerpf(0.72, 1.12, d)
@@ -3510,3 +3622,5 @@ func start_ending() -> void:
 		ending_text = "外婆：「謝謝你餵我。」\n你一共餵了她 %s 隻雞。\n\n\n試玩版到這裡結束" % _commas(fed)
 	super.start_ending()
 	note_label.text = "她的手是溫的。管子裡還在往下掉羽毛。"
+	if menu != null:
+		menu.on_ending()
