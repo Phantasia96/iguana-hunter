@@ -3287,13 +3287,13 @@ func _feather_mesh() -> ArrayMesh:
 	if _feather_shape == null:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var rows := [Vector2(0.002, -0.026), Vector2(0.011, -0.008), Vector2(0.013, 0.008), Vector2(0.008, 0.021), Vector2(0.0, 0.028)]
+		var rows := [Vector2(0.0012, -0.036), Vector2(0.0016, -0.022), Vector2(0.0075, -0.01), Vector2(0.0095, 0.008), Vector2(0.006, 0.024), Vector2(0.0, 0.034)]
 		for i in rows.size() - 1:
 			var a: Vector2 = rows[i]
 			var b: Vector2 = rows[i + 1]
 			for s in [-1.0, 1.0]:
-				for v in [Vector3(0, a.y, 0.003), Vector3(s * a.x, a.y, 0), Vector3(s * b.x, b.y, 0),
-						Vector3(0, a.y, 0.003), Vector3(s * b.x, b.y, 0), Vector3(0, b.y, 0.003)]:
+				for v in [Vector3(0, a.y, 0.0008), Vector3(s * a.x, a.y, 0), Vector3(s * b.x, b.y, 0),
+						Vector3(0, a.y, 0.0008), Vector3(s * b.x, b.y, 0), Vector3(0, b.y, 0.0008)]:
 					st.add_vertex(v)
 		st.generate_normals()
 		_feather_shape = st.commit()
