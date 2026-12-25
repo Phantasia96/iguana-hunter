@@ -1928,7 +1928,12 @@ func _layout_hud() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	count_label.position = Vector2(vs.x * 0.5 - 250, 18)
 	count_caption.position = Vector2(vs.x * 0.5 - 250, 84)
-	basket_label.position = Vector2(vs.x * 0.5 - 200, vs.y - 70)
+	count_label.visible = not ledger.visible
+	count_caption.visible = not ledger.visible
+	# 建造時下面有零件卡，背簍和字幕往上挪
+	var lift := 200.0 if building else 0.0
+	basket_label.position = Vector2(vs.x * 0.5 - 200, vs.y - 70 - lift)
+	note_label.position.y = vs.y - 100 - lift
 
 
 # ───────────────────────── 雞

@@ -70,6 +70,8 @@ func _ready() -> void:
 		p.debug_pose(Vector3(0.5, 0, -0.8), 0.0, -0.2)
 		await frames(5)
 		await shot("u3_worker_close")
+	if "--ui" in args or "--ui-late" in args:
+		p.calm = true
 		# 3. 帳本
 		p.money = 2350
 		p.buy("basket", true)
@@ -81,7 +83,7 @@ func _ready() -> void:
 		# 4. 開門的提示
 		p.debug_pose(Vector3(3.0, 0, -11.5), 0.0, -0.1)
 		p._unlock(1)
-		await frames(40)
+		await frames(6)
 		await shot("u5_unlock")
 		# 5. 建造時的零件卡
 		for k in range(2, 6):
