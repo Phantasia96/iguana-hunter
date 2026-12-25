@@ -89,7 +89,15 @@ func nearest_real() -> Variant:
 func run() -> void:
 	await frames(5)
 	p.calm = true   # 測試時雞不要跑
-	check(p.prompt_label.text == "" or true, "start")
+	# 聲音都載得進來
+	var missing := []
+	for n in ["cluck_0", "buk_0", "squawk", "pluck_0", "pluck_done", "step_grass_0", "step_wood_0", "coin", "machine_sell",
+			"chute_feed", "gate_open", "ui_click", "ui_buy", "ui_denied", "ledger_open", "belt_place", "belt_remove",
+			"unlock", "reward", "stinger", "loop_machine", "loop_chute", "loop_flock", "amb_day", "amb_dark", "music_day", "music_dark"]:
+		if p._snd(n) == null:
+			missing.append(n)
+	check(missing.is_empty(), "聲音都載得進來（缺 %s）" % str(missing))
+	check(p.mus_day.playing and p.amb_day.playing, "白天的配樂和環境音在播")
 	# 1. 走進院子抓一隻
 	var ch = nearest_real()
 	await walk([Vector3(-1, 0, -2.0), ch.node.position + Vector3(0, 0, 1.3)], "走進院子到雞旁邊")

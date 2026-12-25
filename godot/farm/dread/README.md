@@ -79,3 +79,13 @@ godot --path . res://farm/dread/dread_proto.tscn -- --shots <輸出資料夾>
 godot --headless --path . -s res://farm/dread/tests/chicken_test.gd      # 整輪流程測試
 godot --path . res://farm/dread/chicken_proto.tscn -- --shots <資料夾>   # 截圖
 ```
+
+## 聲音
+
+所有音效和配樂都是 `audio/make_audio.py` 用程式合成的（numpy＋scipy，ogg 用 ffmpeg 轉），**沒有使用任何外部素材**，可以商用。改了以後重跑 `python3 audio/make_audio.py`。
+
+- 動作：抓雞（慌張大叫）、拔毛（四種扯羽毛聲，偶爾小咕一聲）、拔光（滑稽的「啵～嗡」）、加工機（卡＋轉＋叮）、通道（濕悶響，底下有東西低吼）、開門（木門吱呀）、傳輸帶放／拆、腳步（草地和雞寮木板各四種）
+- 介面：翻開帳本、換分頁、買到、錢不夠、開新區的小號角、獎勵的叮叮聲
+- 環境：白天有風和鳥叫；雞群的聲音跟著每一區剩下的數量變小聲；通道的心跳和低音跟著餵的數量變大、變低；產線在跑時加工機有運轉聲；怪事發生時有一聲低沉的不協和音
+- 配樂：白天是班鳩琴撥弦（G 大調，104 BPM）；越不對勁越小聲、越走音；天黑後換成走音的音樂盒，彈的是白天那段旋律
+- 匯流排：Master → Music、SFX（之後的設定選單會用）

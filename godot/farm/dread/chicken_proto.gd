@@ -193,6 +193,7 @@ func _ready() -> void:
 	post_mat.shader = load("res://farm/dread/paint_post.gdshader")
 	post_mat.set_shader_parameter("brush", 1.0)
 	_build_chicken_hud()
+	_build_audio()
 	_refresh_ledger()
 	_refill_real()
 	if not shots_mode:
@@ -684,7 +685,9 @@ func _unlock(k: int) -> void:
 	unlocked[k] = true
 	var g = gates[k]
 	gates[k] = null
+	sfx("unlock", -4.0, 0.0)
 	if g != null:
+		sfx_at("gate_open", g["pos"] + Vector3(0, 1.0, 0), -4.0, 0.05)
 		g["body"].queue_free()
 		for sw in g["swing"]:
 			var t := create_tween()
@@ -1184,6 +1187,8 @@ func place_piece(c: Vector3i, kind: int, dir: int, free := false) -> bool:
 	var n := _make_piece(kind, dir)
 	n.position = _piece_pos(c)
 	add_child(n)
+	if not free:
+		sfx_at("belt_place", n.position, -2.0, 0.1)
 	pieces[c] = {"kind": kind, "dir": dir, "node": n}
 	_relink()
 	return true
@@ -1194,6 +1199,7 @@ func remove_piece(c: Vector3i) -> bool:
 		return false
 	var pc: Dictionary = pieces[c]
 	stock[pc["kind"]] += 1          # 拆下來收進倉庫，之後可以再拿出來擺
+	sfx_at("belt_remove", pc["node"].position, -2.0, 0.1)
 	pc["node"].queue_free()
 	pieces.erase(c)
 	_relink()
@@ -1856,6 +1862,8 @@ func _update_workers(delta: float) -> void:
 				if w["burst"] <= 0.0:
 					w["burst"] = 0.3
 					_feather_burst(w["carry"].global_position, 6)
+				if w["burst"] == 0.3 and rng.randf() < 0.5 and _ok_throttle("wpluck", 0.25):
+					sfx_at("pluck_%d" % (rng.randi() % 4), w["node"].global_position + Vector3(0, 0.6, 0), -12.0, 0.15)
 				if w["timer"] <= 0.0:
 					_set_plucked(w["carry"])
 					_plan_delivery(w)
@@ -1922,7 +1930,7 @@ func _build_chicken_hud() -> void:
 	basket_label = _label(20, Color(0.82, 0.78, 0.68))
 	basket_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	basket_label.size = Vector2(400, 30)
-	help_label.text = "WASD 移動・左鍵 抓／拔毛・E 送出・B 蓋傳輸帶・Tab 帳本"
+	help_label.text = "WASD 移動・Shift 跑・左鍵 抓（按住連續拔毛）・E 送出・B 蓋傳輸帶・Tab 升級"
 	# 完成度的進度條
 	prog_bg = Panel.new()
 	var pb := StyleBoxFlat.new()
@@ -2066,6 +2074,7 @@ func _layout_hud() -> void:
 	count_caption.position = Vector2(vs.x * 0.5 - 400, 100)
 	prog_bg.position = Vector2(vs.x * 0.5 - 180, 84)
 	reward_panel.position = Vector2(24, 116)
+	help_label.position.x = vs.x - help_label.size.x - 24
 	for c in [count_label, count_caption, prog_bg, reward_panel]:
 		c.visible = not ledger.visible
 	# 建造時下面有零件卡，背簍和字幕往上挪
@@ -2248,6 +2257,7 @@ func grab() -> bool:
 		t0.tween_callback(old.queue_free)
 	_remove_real(ch)
 	pool[ch.zone] -= 1
+	sfx("squawk", -3.0, 0.1)
 	held = _make_chicken()
 	held.scale = Vector3.ONE * 0.55
 	held.position = Vector3(-0.02, -0.06, -0.02)
@@ -2263,6 +2273,9 @@ func pluck() -> void:
 	if held == null or held_naked:
 		return
 	pluck_progress += 1
+	sfx("pluck_%d" % (rng.randi() % 4), 2.0, 0.12)
+	if rng.randf() < 0.3:
+		sfx("buk_%d" % (rng.randi() % 3), -8.0, 0.2)
 	swing_t = 0.6
 	_feather_burst(held.global_position, 10 + 4 * pluck_lv)
 	# 羽毛一把一把變少
@@ -2272,6 +2285,7 @@ func pluck() -> void:
 		# 拔光了：光溜溜的雞繼續拿在手上，背簍變大以後抓下一隻時才塞進背簍
 		held.get_node("Waddle/Feathers").scale = Vector3.ONE
 		_set_plucked(held)
+		sfx("pluck_done", -1.0, 0.04)
 		held_naked = true
 		basket += 1
 		var t := create_tween()
@@ -2340,11 +2354,13 @@ func deliver(into_chute: bool) -> void:
 	var dest := CHUTE_POS if into_chute else MACHINE_POS + Vector3(0, 1.8, 0)
 	var extra := n - (1 if _drop_held(dest) else 0)   # 手上那隻自己飛，背簍裡的才另外飛
 	if into_chute:
+		sfx_at("chute_feed", CHUTE_POS, 0.0, 0.05)
 		_feed(n)
 	else:
 		sold += n
 		earn(n * price())
 		_popup(MACHINE_POS + Vector3(0, 2.2, 0), n * price(), false)
+		sfx_at("machine_sell", MACHINE_POS + Vector3(0, 1.2, 0), 0.0, 0.05)
 		_check_sell_rewards()
 	_fly_to(dest, extra)
 
@@ -2364,11 +2380,15 @@ func deliver_belt(c: Vector3i) -> void:
 
 func _pay(n: int, into_chute: bool, popup_at: Vector3) -> void:
 	if into_chute:
+		if _ok_throttle("feed", 0.9):
+			sfx_at("chute_feed", CHUTE_POS, -8.0, 0.08)
 		_feed(n)
 	else:
 		sold += n
 		earn(n * price())
 		_popup(popup_at, n * price(), false)
+		if _ok_throttle("sell", 0.45):
+			sfx_at("coin", popup_at, -8.0, 0.08)
 		_check_sell_rewards()
 
 
@@ -2523,6 +2543,7 @@ func _check_events() -> void:
 			"stare":
 				stare_t = 6.0
 		show_text(e[2])
+		sfx("stinger", -2.0, 0.0)
 		var tot := 0
 		for v in pool:
 			tot += v
@@ -2564,6 +2585,7 @@ func _check_boons() -> void:
 			"calm":
 				calm = true
 		show_text("%s（投餵獎勵：%s）" % [b[4], b[3]])
+		sfx("reward", -3.0, 0.0)
 		if banner and not shots_mode:
 			show_banner("投餵獎勵：" + b[3], b[4])
 
@@ -2575,6 +2597,7 @@ func _check_sell_rewards() -> void:
 		earn(bonus)
 		_popup(MACHINE_POS + Vector3(0, 3.0, 0), bonus, false)
 		show_text("出售獎勵：賣滿 %s 隻，加工機多給 $%s" % [_commas(SELL_REWARDS[sell_i - 1]), fmt(bonus)])
+		sfx("reward", -3.0, 0.0)
 
 
 func sell_bonus(i: int) -> float:
@@ -2583,6 +2606,7 @@ func sell_bonus(i: int) -> float:
 
 func _finish() -> void:
 	finished = true
+	sfx("stinger", 0.0, 0.0)
 	remaining = 0
 	for k in pool.size():
 		pool[k] = 0
@@ -2628,10 +2652,13 @@ func buy(id: String, free := false) -> bool:
 	if id == "line" and not free and not unlocked[2]:
 		return false
 	if c < 0 or (not free and money < c):
+		if not free:
+			sfx("ui_denied", -6.0, 0.0)
 		return false
 
 	if not free:
 		money -= c
+		sfx("ui_buy", -4.0, 0.02)
 	match id:
 		"pluck":
 			pluck_lv += 1
@@ -2650,6 +2677,208 @@ func buy(id: String, free := false) -> bool:
 			worker_speed_lv += 1
 	_refresh_ledger()
 	return true
+
+
+# ───────────────────────── 聲音
+# 全部是 audio/make_audio.py 合成的（沒有外部素材）。三條匯流排：Master → Music、SFX。
+
+const AUDIO_DIR := "res://farm/dread/audio/"
+var _snd_cache := {}
+var _p2d: Array[AudioStreamPlayer] = []
+var _p3d: Array[AudioStreamPlayer3D] = []
+var _p2d_i := 0
+var _p3d_i := 0
+var mus_day: AudioStreamPlayer
+var mus_dark: AudioStreamPlayer
+var amb_day: AudioStreamPlayer
+var amb_dark: AudioStreamPlayer
+var loop_machine: AudioStreamPlayer3D
+var loop_chute: AudioStreamPlayer3D
+var loop_flocks: Array = []
+var step_acc := 0.0
+var cluck_cd := 0.0
+var _throttle := {}
+
+
+func _snd(snd_name: String) -> AudioStream:
+	if _snd_cache.has(snd_name):
+		return _snd_cache[snd_name]
+	var st: AudioStream = null
+	for ext in [".wav", ".ogg"]:
+		var path: String = AUDIO_DIR + snd_name + ext
+		if ResourceLoader.exists(path):
+			st = load(path)
+		elif FileAccess.file_exists(path):
+			# 還沒被編輯器匯入時，直接讀檔
+			var abs_path := ProjectSettings.globalize_path(path)
+			st = AudioStreamWAV.load_from_file(abs_path) if ext == ".wav" else AudioStreamOggVorbis.load_from_file(abs_path)
+		if st != null:
+			break
+	_snd_cache[snd_name] = st
+	return st
+
+
+func _ensure_bus(bus_name: String) -> void:
+	if AudioServer.get_bus_index(bus_name) >= 0:
+		return
+	AudioServer.add_bus()
+	var i := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(i, bus_name)
+	AudioServer.set_bus_send(i, "Master")
+
+
+func _loop_player(snd_name: String, bus: String) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	var st := _snd(snd_name)
+	if st is AudioStreamOggVorbis:
+		st.loop = true
+	p.stream = st
+	p.bus = bus
+	p.volume_db = -80.0
+	add_child(p)
+	p.play()
+	return p
+
+
+func _loop_3d(snd_name: String, pos: Vector3, unit: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	var st := _snd(snd_name)
+	if st is AudioStreamOggVorbis:
+		st = st.duplicate()
+		st.loop = true
+	p.stream = st
+	p.bus = "SFX"
+	p.unit_size = unit
+	p.max_distance = 80.0
+	p.volume_db = -80.0
+	add_child(p)
+	p.global_position = pos
+	# 每條循環從不同的地方開始，疊起來才不會一模一樣
+	p.play(rng.randf() * 4.0)
+	return p
+
+
+func _build_audio() -> void:
+	_ensure_bus("Music")
+	_ensure_bus("SFX")
+	for i in 12:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		_p2d.append(p)
+	for i in 20:
+		var p := AudioStreamPlayer3D.new()
+		p.bus = "SFX"
+		p.unit_size = 5.0
+		p.max_distance = 60.0
+		add_child(p)
+		_p3d.append(p)
+	mus_day = _loop_player("music_day", "Music")
+	mus_dark = _loop_player("music_dark", "Music")
+	amb_day = _loop_player("amb_day", "SFX")
+	amb_dark = _loop_player("amb_dark", "SFX")
+	loop_machine = _loop_3d("loop_machine", MACHINE_POS + Vector3(0, 1.2, 0), 4.0)
+	loop_chute = _loop_3d("loop_chute", CHUTE_POS + Vector3(0, 0.3, 0), 3.0)
+	loop_flocks.append(null)
+	for k in range(1, ZONE_POOL.size()):
+		var r := zone_rect(k)
+		# 雞群的聲音放在那一區靠玩家這邊（正面）
+		var pos := Vector3(r.get_center().x, zone_y(k) + 1.0, r.end.y - minf(4.0, r.size.y * 0.3))
+		loop_flocks.append(_loop_3d("loop_flock", pos, 7.0 if k == 1 else 9.0))
+
+
+# 一般音效（不分位置，例如手上的動作、介面）
+func sfx(snd_name: String, vol_db := 0.0, pitch_var := 0.06) -> void:
+	if _p2d.is_empty():
+		return
+	var st := _snd(snd_name)
+	if st == null:
+		return
+	var p := _p2d[_p2d_i]
+	_p2d_i = (_p2d_i + 1) % _p2d.size()
+	p.stream = st
+	p.volume_db = vol_db
+	p.pitch_scale = 1.0 + rng.randf_range(-pitch_var, pitch_var)
+	p.play()
+
+
+# 有位置的音效（雞叫、加工機、通道、門）
+func sfx_at(snd_name: String, pos: Vector3, vol_db := 0.0, pitch_var := 0.06) -> void:
+	if _p3d.is_empty():
+		return
+	var st := _snd(snd_name)
+	if st == null:
+		return
+	var p := _p3d[_p3d_i]
+	_p3d_i = (_p3d_i + 1) % _p3d.size()
+	p.stream = st
+	p.volume_db = vol_db
+	p.pitch_scale = 1.0 + rng.randf_range(-pitch_var, pitch_var)
+	p.global_position = pos
+	p.play()
+
+
+# 很頻繁的聲音（幫手、產線）限制一下次數，不然會吵成一團
+func _ok_throttle(key: String, gap: float) -> bool:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_throttle.get(key, -100.0)) < gap:
+		return false
+	_throttle[key] = now
+	return true
+
+
+func _vol(lin: float) -> float:
+	return linear_to_db(maxf(lin, 0.0001))
+
+
+func _update_audio(delta: float) -> void:
+	if mus_day == null:
+		return
+	# 配樂：白天輕快的班鳩琴，越不對勁越安靜、越走音；天黑以後換成走音的音樂盒和低音
+	var dark := clampf(maxf(smoothstep(0.55, 0.95, tension), 1.0 - daylight), 0.0, 1.0)
+	if player.position.y < -1.0:
+		dark = 1.0
+	mus_day.volume_db = _vol((1.0 - dark) * 0.6)
+	mus_day.pitch_scale = 1.0 - 0.04 * smoothstep(0.3, 0.9, tension)
+	mus_dark.volume_db = _vol(dark * 0.55)
+	amb_day.volume_db = _vol((1.0 - dark) * 0.45)
+	amb_dark.volume_db = _vol(dark * 0.4)
+	# 加工機：產線在跑才有聲音
+	loop_machine.volume_db = _vol(0.3 if auto_rate() > 0.0 and remaining > 0 else 0.0)
+	# 通道：餵得越多，聲音越大、越低
+	var hunger := minf(fed / 3000.0, 1.0)
+	loop_chute.volume_db = _vol(0.12 + 0.6 * hunger)
+	loop_chute.pitch_scale = 1.0 - 0.15 * hunger
+	# 雞群：跟著那一區剩下的數量變小聲（雞少了，就安靜了）
+	for k in range(1, loop_flocks.size()):
+		var f := float(pool[k]) / float(ZONE_POOL[k])
+		loop_flocks[k].volume_db = _vol(clampf(f, 0.0, 1.0) * (0.55 if stare_t <= 0.0 else 0.0))
+	# 院子裡的雞偶爾叫一聲
+	cluck_cd -= delta
+	if cluck_cd <= 0.0 and not chickens.is_empty() and stare_t <= 0.0:
+		cluck_cd = rng.randf_range(0.25, 0.9)
+		var ch: Chicken = chickens[rng.randi() % chickens.size()]
+		if ch.node.global_position.distance_to(player.global_position) < 18.0:
+			if rng.randf() < 0.65:
+				sfx_at("buk_%d" % (rng.randi() % 3), ch.node.global_position + Vector3(0, 0.4, 0), -6.0, 0.15)
+			else:
+				sfx_at("cluck_%d" % (rng.randi() % 4), ch.node.global_position + Vector3(0, 0.4, 0), -4.0, 0.12)
+	# 腳步：草地或泥土，雞寮裡是木板
+	var v := Vector2(player.velocity.x, player.velocity.z).length()
+	if player.is_on_floor() and v > 0.5:
+		step_acc += v * delta
+		var stride := 0.85 if v > 4.0 else 0.62
+		if step_acc >= stride:
+			step_acc = 0.0
+			var wood := player.position.y > 0.5 or COOP.has_point(Vector2(player.position.x, player.position.z))
+			sfx(("step_wood_%d" if wood else "step_grass_%d") % (rng.randi() % 4), -9.0, 0.08)
+	else:
+		step_acc = 0.5
+
+
+func toggle_ledger() -> void:
+	super.toggle_ledger()
+	sfx("ledger_open", -4.0)
 
 
 # ───────────────────────── 升級帳本（木頭招牌＋卡片）
@@ -2852,6 +3081,8 @@ func _build_ledger() -> void:
 
 
 func _set_ledger_tab(t: int) -> void:
+	if ledger_tab != t:
+		sfx("ui_click", -6.0, 0.05)
 	ledger_tab = t
 	for id in ledger_rows:
 		ledger_rows[id][4].visible = id in LEDGER_TABS[t][2]
@@ -3198,6 +3429,7 @@ func _process(delta: float) -> void:
 	flock_mat.set_shader_parameter("player_pos", player.global_position)
 	_update_ghost()
 	_update_build_bar()
+	_update_audio(delta)
 	if ledger.visible:
 		_refresh_ledger()
 
