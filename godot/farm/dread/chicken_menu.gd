@@ -469,7 +469,11 @@ func _on_continue() -> void:
 		return
 	game.apply_save(d)
 	_start_play()
-	_toast("讀取存檔")
+	if game.migrated:
+		game.show_text("這是舊版的存檔。各區的雞數換過了，已經照你的完成度換算好，錢和升級都保留。")
+		write_save()
+	else:
+		_toast("讀取存檔")
 
 
 func _on_new_game() -> void:

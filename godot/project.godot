@@ -6,6 +6,8 @@ config_version=5
 config/name="綠鬣蜥獵人"
 config/description="綠鬣蜥主題的第一人稱狩獵增量遊戲"
 run/main_scene="res://main.tscn"
+run/main_scene.chicken_demo="res://farm/dread/chicken_proto.tscn"
+config/name.chicken_demo="十萬隻雞（試玩版）"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]

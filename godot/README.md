@@ -59,3 +59,12 @@
 - `assets/farm/`：新農場遊戲的Q版動物（牛、雞、豬、羊、小狗；牛是原本 `custom/chibi_cow.glb` 拆成零件加上動畫的版本），有待機和走路動畫。在展示間按 **Tab** 會先看到它們，按 **Q** 切換動畫。產生它們的 Blender 程式在 `blender/farm/`。
 
 字型：Noto Sans TC，SIL Open Font License（見 `fonts/OFL.txt`）。
+
+## 給朋友試玩的 Windows 版
+
+`export_presets.cfg` 裡的「雞版試玩 Windows」會帶 `chicken_demo` 功能標籤，
+`project.godot` 用 `run/main_scene.chicken_demo` 讓匯出的版本直接打開雞場主選單；
+在編輯器按 F5 仍然是原本的 `main.tscn`。
+
+自己匯出：編輯器 → 專案 → 匯出 → 選「雞版試玩 Windows」→ 匯出專案（第一次要先按「管理匯出範本」下載 4.8 範本）。
+匯出的 exe 已經內嵌資料包，一個檔案就能玩。存檔在朋友電腦的 `%APPDATA%\Godot\app_userdata\綠鬣蜥獵人\`。

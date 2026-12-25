@@ -40,6 +40,28 @@ func _ready() -> void:
 		await shot("c13_build")
 		get_tree().quit()
 		return
+	if "--special" in args:
+		p.calm = true
+		for k in range(1, 3):
+			p._unlock(k)
+		var kinds := ["gold", "scream", "mud"]
+		var spots := [Vector3(5.6, 0, -24.2), Vector3(6.5, 0, -24.6), Vector3(7.4, 0, -24.2)]
+		for j in 3:
+			p.spawn_special(kinds[j], 2)
+			var ch = p.chickens.back()
+			ch.node.position = spots[j]
+			ch.target = spots[j]
+			ch.speed = 0.0
+			ch.peck = 1000.0
+			ch.node.rotation.y = PI
+		p.debug_pose(Vector3(6.5, 0, -21.6), 0.0, -0.32)
+		await frames(20)
+		for ch in p.chickens.slice(p.chickens.size() - 3):
+			ch.node.rotation.y = 0.0
+		await frames(3)
+		await shot("s1_specials")
+		get_tree().quit()
+		return
 	if "--menu" in args:
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		p.debug_pose(Vector3(-1.0, 0, 1.5), -0.35, -0.05)

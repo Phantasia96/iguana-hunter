@@ -17,9 +17,12 @@ const TEX_DIR := "res://farm/dread/tex/"
 
 # ───── 區域：一區抓到只剩一成，下一區就打開；越後面離加工機越遠
 const ZONE_NAMES := ["院子", "雞寮前的圍欄", "雞寮一樓", "雞寮二樓", "雞寮三樓", "雞寮四樓"]
-const ZONE_POOL := [100, 900, 9000, 20000, 30000, 40000]     # 加起來 10 萬
+# 第 3 輪重排節奏：第二區縮短，越後面越大（用 tools/pacing_sim.py 估過，一輪大約 60–90 分鐘）
+const ZONE_POOL := [100, 400, 4500, 15000, 30000, 50000]      # 加起來 10 萬
+const OLD_ZONE_POOL := [100, 900, 9000, 20000, 30000, 40000]  # 第 1 版存檔用的（讀舊檔時換算）
+const SAVE_VERSION := 2
 const ZONE_REAL := [100, 45, 45, 35, 35, 35]                  # 真的在走、抓得到的雞
-const ZONE_FLOCK := [0, 900, 2200, 1900, 1800, 1700]          # 遠看的雞群點數
+const ZONE_FLOCK := [0, 500, 2200, 1900, 1800, 1700]          # 遠看的雞群點數
 const UNLOCK_LEFT := 0.1
 const UNLOCK_TEXT := [
 	"",
@@ -51,19 +54,25 @@ const HELPER_SLOTS := [
 	Vector3(5.8, 0, -4.2), Vector3(5.8, 0, -11.0), Vector3(-9.6, 0, -6.0), Vector3(-9.6, 0, -11.0),
 	Vector3(-3.0, 0, -13.6), Vector3(1.5, 0, -13.6), Vector3(5.8, 0, -6.4), Vector3(-9.6, 0, -8.5),
 ]
-const LINE_RATES := [0.0, 3.0, 12.0, 40.0, 120.0, 350.0]
+const LINE_RATES := [0.0, 1.0, 2.0, 3.0, 4.0, 5.5]   # 每個接好的投入口，每秒送幾隻
+const MAX_BINS := 8
+const BIN_BASE := 40.0
 const PLUCK_CLICKS := [8, 6, 4, 2, 1]
 const BASKET_SIZES := [1, 3, 8, 20, 50]
 const HELPER_RATE := 0.4
 
 # 計數器到這些數字時發生的怪事
+# 計數器（剩下幾隻）到這些數字時發生怪事。照節奏模擬，大約每 6–10 分鐘一件，
+# 第一件在開始後 4 分鐘左右。每一件都要看得到或聽得到，不只是一行字。
 const EVENTS := [
-	[99000, "", "外婆的筆記：雞要抓完。通道每天都要餵。"],
-	[85000, "vanish", "早上數的時候少了 337 隻。圍欄沒有破。"],
-	[65000, "", "通道裡傳出雞叫聲。是從很深的地方傳上來的。"],
-	[45000, "grow", "數字變多了。新來的雞，腳上沾著紅色的泥。"],
-	[25000, "stare", "幫手們停下來，一起看著通道。"],
-	[10000, "", "外婆家的燈熄了。"],
+	[99960, "turn", "院子裡的雞同時轉過頭來看你。"],
+	[99700, "chute", "通道裡傳出雞叫聲。是從很深的地方傳上來的。"],
+	[98000, "dim", "太陽好像暗了一下。"],
+	[90000, "vanish", "早上數的時候少了 337 隻。圍欄沒有破。"],
+	[74000, "grow", "數字變多了。新來的雞，腳上沾著紅色的泥。"],
+	[55000, "stare", "幫手們停下來，一起看著通道。"],
+	[35000, "feathers", "加工機吐出一團紅色的羽毛。"],
+	[12000, "lights", "外婆家的燈亮了。白天不該開燈的。"],
 ]
 # 投餵獎勵：丟進通道累積到這些數量時拿到（永久的加成或免費的機具）。
 # [數量, 種類, 數值, 獎勵說明, 通道那邊傳來的話]
@@ -88,6 +97,8 @@ const SELL_BONUS := 1.5
 class Chicken:
 	var zone := 0
 	var claimed := false
+	var special := ""                 # 特殊雞："gold" 金雞、"scream" 尖叫雞、"mud" 紅泥雞
+	var life := 0.0
 	var node: Node3D
 	var head: Node3D
 	var waddle: Node3D
@@ -133,8 +144,16 @@ var fly_cd := 0.0
 var event_i := 0
 var boon_i := 0
 var sell_i := 0
+var frenzy_t := 0.0
+var special_cd := 45.0
+var held_special := ""
+var basket_specials: Array = []                   # 尖叫雞給的：幫手和產線兩倍速
 var stock := [0, 0, 0, 0, 0]          # 倉庫裡的傳輸帶零件（拆下來的、獎勵拿到的）
 var stare_t := 0.0
+var watch_t := 0.0                    # 怪事：雞同時轉頭看你
+var chute_flare := 0.0
+var machine_cough := 0.0
+var house_lit := false
 var finished := false
 var daylight := 1.0                  # 1 = 白天，一切正常；雞抓完、找到母體時才變成 0
 var work_lights: Array[OmniLight3D] = []
@@ -210,6 +229,7 @@ func _ready() -> void:
 
 var menu: Node = null
 var loading := false                  # 讀檔中：不跳標題、不出聲
+var migrated := false                 # 剛讀進來的是舊版存檔（已換算）
 var play_time := 0.0
 var mouse_sens := 0.0025
 var hand_bob := true
@@ -234,7 +254,7 @@ func save_data() -> Dictionary:
 	if held != null and not held_naked:
 		pl[0] += 1   # 還沒拔完的那隻放回院子
 	return {
-		"v": 1, "money": money, "pool": pl, "unlocked": unlocked.duplicate(), "fed": fed, "sold": sold,
+		"v": SAVE_VERSION, "money": money, "pool": pl, "unlocked": unlocked.duplicate(), "fed": fed, "sold": sold,
 		"pluck_lv": pluck_lv, "basket_lv": basket_lv, "helpers": helpers, "worker_speed_lv": worker_speed_lv,
 		"line_lv": line_lv, "machine_lv": machine_lv, "to_chute": to_chute,
 		"price_mult": price_mult, "line_mult": line_mult, "helper_mult": helper_mult, "calm": calm,
@@ -248,8 +268,15 @@ func apply_save(d: Dictionary) -> void:
 	loading = true
 	money = float(d.get("money", 0.0))
 	var pl: Array = d.get("pool", [])
+	var ver := int(d.get("v", 1))
+	migrated = false
 	for k in mini(pl.size(), pool.size()):
-		pool[k] = int(pl[k])
+		if ver < 2:
+			# 第 1 版的區域大小不一樣：照每一區「還剩幾成」換算，完成度大致不變
+			pool[k] = int(round(float(pl[k]) / OLD_ZONE_POOL[k] * ZONE_POOL[k]))
+			migrated = true
+		else:
+			pool[k] = int(pl[k])
 	fed = int(d.get("fed", 0))
 	sold = int(d.get("sold", 0))
 	pluck_lv = int(d.get("pluck_lv", 0))
@@ -264,6 +291,14 @@ func apply_save(d: Dictionary) -> void:
 	calm = bool(d.get("calm", false))
 	basket = int(d.get("basket", 0))
 	event_i = int(d.get("event_i", 0))
+	if ver < 2:
+		# 怪事的清單換過了：已經過了的就算發生過，不再補放
+		var left := 0
+		for v in pool:
+			left += v
+		event_i = 0
+		while event_i < EVENTS.size() and left <= EVENTS[event_i][0]:
+			event_i += 1
 	boon_i = int(d.get("boon_i", 0))
 	sell_i = int(d.get("sell_i", 0))
 	var st: Array = d.get("stock", [])
@@ -1271,13 +1306,30 @@ func _cell_ok(c: Vector3i, kind: int) -> String:
 		return "升降機要蓋在樓上，往下送"
 	if _sink_of(c) != "":
 		return "這格是加工機／通道的位置"
+	if kind == P_BIN and bin_count() >= MAX_BINS:
+		return "投入口最多 %d 個（空了的區，拆下來搬過去）" % MAX_BINS
 	return ""
+
+
+func bin_count() -> int:
+	var n := 0
+	for c in pieces:
+		if pieces[c]["kind"] == P_BIN:
+			n += 1
+	return n
+
+
+# 零件的價錢：投入口每多一個貴三倍，其他固定
+func piece_cost(kind: int) -> float:
+	if kind == P_BIN:
+		return BIN_BASE * pow(3.0, bin_count())
+	return PIECE_COST[kind]
 
 
 func place_piece(c: Vector3i, kind: int, dir: int, free := false) -> bool:
 	if _cell_ok(c, kind) != "":
 		return false
-	var cost_v: float = PIECE_COST[kind]
+	var cost_v: float = piece_cost(kind)
 	if not free:
 		if stock[kind] > 0:
 			stock[kind] -= 1          # 先用倉庫裡的
@@ -1561,7 +1613,7 @@ func debug_build_demo() -> void:
 
 
 func can_place(kind: int) -> bool:
-	return stock[kind] > 0 or money >= PIECE_COST[kind]
+	return stock[kind] > 0 or money >= piece_cost(kind)
 
 
 func _build_ghost() -> void:
@@ -1594,7 +1646,7 @@ func _update_ghost() -> void:
 
 func _build_prompt() -> String:
 	var dir_name: String = ["北", "東", "南", "西"][build_dir]
-	var price_s: String = ("倉庫裡有 %d 個" % stock[build_kind]) if stock[build_kind] > 0 else "$" + fmt(PIECE_COST[build_kind])
+	var price_s: String = ("倉庫裡有 %d 個" % stock[build_kind]) if stock[build_kind] > 0 else "$" + fmt(piece_cost(build_kind))
 	var s := "蓋：%s（%s）　朝%s　" % [PIECE_NAMES[build_kind], price_s, dir_name]
 	var c = aim_cell()
 	if c != null:
@@ -1769,7 +1821,7 @@ const W_TO_CHUTE := [Vector3(-1.0, 0, -3.9), Vector3(-1.0, 0, -1.9), Vector3(-5.
 
 
 func worker_speed() -> float:
-	return 2.6 * (1.0 + 0.35 * worker_speed_lv) * helper_mult
+	return 2.6 * (1.0 + 0.35 * worker_speed_lv) * helper_mult * (2.0 if frenzy_t > 0.0 else 1.0)
 
 
 # 從第 z 區裡面走回院子的路
@@ -1827,7 +1879,7 @@ func _pick_target(w: Dictionary) -> bool:
 		var best: Chicken = null
 		var bd := 1e9
 		for ch in chickens:
-			if ch.zone != k or ch.claimed:
+			if ch.zone != k or ch.claimed or ch.special != "":
 				continue
 			var d: float = ch.node.position.distance_squared_to(w["node"].position)
 			if d < bd:
@@ -2204,8 +2256,15 @@ func _spawn_chicken(k: int) -> void:
 
 
 func _update_chickens(delta: float) -> void:
+	watch_t = maxf(0.0, watch_t - delta)
 	for ch in chickens:
 		var n := ch.node
+		if watch_t > 0.0:
+			# 全部停下來，轉頭看著你
+			var lp := player.global_position - n.global_position
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(-lp.x, -lp.z) + PI, delta * 8.0)
+			ch.head.rotation.x = 0.0
+			continue
 		var to := ch.target - n.position
 		var away := n.position - player.position
 		away.y = 0
@@ -2328,6 +2387,7 @@ func _counts_changed() -> void:
 func _refill_real() -> void:
 	for k in ZONE_POOL.size():
 		var reals := _reals_in(k)
+		reals.sort_custom(func(a, b): return a.special != "" and b.special == "")   # 特殊雞排前面，最後才被拿掉
 		var have := reals.size()
 		while have > pool[k]:
 			_remove_real(reals[have - 1])
@@ -2358,10 +2418,13 @@ func grab() -> bool:
 		var t0 := create_tween()
 		t0.tween_property(old, "position", old.position + Vector3(0.3, -0.5, 0.3), 0.2)
 		t0.tween_callback(old.queue_free)
+	held_special = ch.special
 	_remove_real(ch)
 	pool[ch.zone] -= 1
 	sfx("squawk", -3.0, 0.1)
 	held = _make_chicken()
+	if held_special != "":
+		_style_special(held, held_special)
 	held.scale = Vector3.ONE * 0.55
 	held.position = Vector3(-0.02, -0.06, -0.02)
 	held.rotation = Vector3(0.15, PI * 0.62, 0.25)
@@ -2382,13 +2445,16 @@ func pluck() -> void:
 	swing_t = 0.6
 	_feather_burst(held.global_position, 10 + 4 * pluck_lv)
 	# 羽毛一把一把變少
-	var f: float = 1.0 - float(pluck_progress) / PLUCK_CLICKS[pluck_lv]
+	var f: float = 1.0 - float(pluck_progress) / clicks_needed()
 	held.get_node("Waddle/Feathers").scale = Vector3.ONE * maxf(f, 0.05)
-	if pluck_progress >= PLUCK_CLICKS[pluck_lv]:
+	if pluck_progress >= clicks_needed():
 		# 拔光了：光溜溜的雞繼續拿在手上，背簍變大以後抓下一隻時才塞進背簍
 		held.get_node("Waddle/Feathers").scale = Vector3.ONE
 		_set_plucked(held)
 		sfx("pluck_done", -1.0, 0.04)
+		if held_special != "":
+			basket_specials.append(held_special)
+			held_special = ""
 		held_naked = true
 		basket += 1
 		var t := create_tween()
@@ -2410,6 +2476,174 @@ func _drop_held(dest: Vector3) -> bool:
 	t.parallel().tween_property(h, "scale", Vector3.ONE * 0.35, 0.45)
 	t.tween_callback(h.queue_free)
 	return true
+
+
+# ───────────────────────── 特殊雞（只有玩家親手抓得到）
+# 後期產線很快，但這幾種雞幫手和產線都碰不到，親手抓的獎勵比產線多。
+
+const SPECIALS := {
+	"gold": {"name": "金雞", "clicks": 10, "col": Color(1.0, 0.8, 0.25)},
+	"scream": {"name": "尖叫雞", "clicks": 8, "col": Color(0.95, 0.55, 0.55)},
+	"mud": {"name": "紅泥腳的雞", "clicks": 6, "col": Color(0.75, 0.25, 0.18)},
+}
+var _special_mats := {}
+
+
+func clicks_needed() -> int:
+	if held_special != "":
+		return SPECIALS[held_special]["clicks"]
+	return PLUCK_CLICKS[pluck_lv]
+
+
+func _special_mat(kind: String) -> StandardMaterial3D:
+	if not _special_mats.has(kind):
+		var m: StandardMaterial3D
+		match kind:
+			"gold":
+				m = _pmat("feathers", Color(1.0, 0.78, 0.22), 5.0)
+				m.metallic = 0.75
+				m.roughness = 0.3
+				m.emission_enabled = true
+				m.emission = Color(0.6, 0.4, 0.05)
+				m.emission_energy_multiplier = 0.6
+			"scream":
+				m = _pmat("feathers", Color(0.97, 0.93, 0.93), 5.0)
+			_:
+				m = _mat(Color(0.45, 0.08, 0.05), 0.8)
+		_special_mats[kind] = m
+	return _special_mats[kind]
+
+
+func _style_special(node: Node3D, kind: String) -> void:
+	var sm := _special_mat(kind)
+	var feathers := []
+	for i in PALETTES.size():
+		feathers.append_array(_feather_mats(i))
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		var cur = mi.material_override
+		if kind == "mud":
+			# 腳和腳掌是深紅色的泥
+			if cur == m_beak and mi.get_parent() == node:
+				mi.material_override = sm
+		elif cur in feathers:
+			mi.material_override = sm
+	if kind == "scream":
+		node.scale = Vector3.ONE * 1.1
+
+
+func _update_specials(delta: float) -> void:
+	if finished or not unlocked[2]:
+		return
+	var alive := 0
+	for ch in chickens.duplicate():
+		if ch.special == "":
+			continue
+		alive += 1
+		ch.life -= delta
+		if ch.special == "scream":
+			# 一直尖叫，聽聲音就找得到
+			ch.speed = 1.8
+			if _ok_throttle("scream%d" % ch.get_instance_id(), 2.2):
+				sfx_at("squawk", ch.node.global_position + Vector3(0, 0.4, 0), 2.0, 0.15)
+		if ch.life <= 0.0:
+			show_text("%s跑回雞群裡了。" % SPECIALS[ch.special]["name"])
+			chickens.erase(ch)
+			ch.node.queue_free()
+	if alive > 0:
+		return
+	special_cd -= delta
+	if special_cd > 0.0:
+		return
+	special_cd = rng.randf_range(50.0, 80.0)
+	var kinds := ["gold"]
+	if unlocked[3]:
+		kinds.append("scream")
+	if event_i >= 5:
+		kinds.append("mud")
+	var kind: String = kinds[rng.randi() % kinds.size()]
+	# 出現在打開的區裡最裡面、還有雞的那一區
+	var zone := -1
+	for k in range(ZONE_POOL.size() - 1, 0, -1):
+		if unlocked[k] and pool[k] > 1:
+			zone = k
+			break
+	if zone < 0:
+		return
+	spawn_special(kind, zone)
+
+
+func spawn_special(kind: String, zone: int) -> void:
+	_spawn_chicken(zone)
+	var ch: Chicken = chickens.back()
+	ch.special = kind
+	ch.life = 100.0
+	_style_special(ch.node, kind)
+	var mk := Label3D.new()
+	mk.text = "★ " + SPECIALS[kind]["name"]
+	mk.font_size = 40
+	mk.pixel_size = 0.004
+	mk.modulate = SPECIALS[kind]["col"]
+	mk.outline_size = 9
+	mk.outline_modulate = Color(0.2, 0.1, 0.04)
+	mk.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mk.no_depth_test = true
+	mk.render_priority = 120
+	mk.outline_render_priority = 119
+	mk.position = Vector3(0, 0.95, 0)
+	ch.node.add_child(mk)
+	if kind == "gold":
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.8, 0.3)
+		l.light_energy = 1.5
+		l.omni_range = 2.2
+		l.position = Vector3(0, 0.5, 0)
+		ch.node.add_child(l)
+	var why := {"gold": "賣掉換一大筆錢", "scream": "送出去後幫手和產線兩倍速 30 秒", "mud": "丟進通道算 200 隻投餵"}
+	show_text("%s出現了一隻%s！只有你親手抓得到（%s）。" % [ZONE_NAMES[zone], SPECIALS[kind]["name"], why[kind]])
+	sfx("reward", -8.0, 0.0)
+
+
+# 送出時，背簍裡的特殊雞各自給獎勵
+func _cash_specials(into_chute: bool) -> void:
+	for kind in basket_specials:
+		match kind:
+			"gold":
+				if into_chute:
+					fed += 100
+					show_text("通道吞下了金雞。（投餵 +100）")
+					_check_boons()
+				else:
+					# 至少 50 隻的錢，或產線＋幫手一分鐘賺的錢，取大的
+					var per_min := (auto_rate() + helpers * 0.3) * price() * 60.0
+					var bonus := maxf(50.0 * price(), per_min)
+					earn(bonus)
+					_popup(MACHINE_POS + Vector3(0, 3.2, 0), bonus, false)
+					show_text("金雞！加工機多給了 $%s" % fmt(bonus))
+				sfx("reward", -2.0, 0.0)
+			"scream":
+				frenzy_t = 30.0
+				show_text("尖叫雞安靜了。幫手和產線 30 秒兩倍速！")
+				if banner:
+					show_banner("兩倍速 30 秒！", "幫手和產線都變快了")
+				sfx("reward", -2.0, 0.0)
+			"mud":
+				if into_chute:
+					fed += 200
+					show_text("通道很滿意。（投餵 +200）")
+					_check_boons()
+					sfx_at("chute_feed", CHUTE_POS, 4.0, 0.0)
+				else:
+					var b2 := 10.0 * price()
+					earn(b2)
+					show_text("紅泥腳的雞賣了 $%s。牠的腳洗不乾淨。" % fmt(b2))
+	basket_specials.clear()
+
+
+func _feather_burst_red(p: Vector3) -> void:
+	_feather_burst(p, 40)
+	var fx: CPUParticles3D = get_child(get_child_count() - 1)
+	fx.material_override.albedo_color = Color(0.55, 0.05, 0.04)
+	fx.initial_velocity_max = 3.0
 
 
 func _feather_burst(p: Vector3, n: int) -> void:
@@ -2455,6 +2689,7 @@ func deliver(into_chute: bool) -> void:
 	var n := basket
 	basket = 0
 	var dest := CHUTE_POS if into_chute else MACHINE_POS + Vector3(0, 1.8, 0)
+	_cash_specials(into_chute)
 	var extra := n - (1 if _drop_held(dest) else 0)   # 手上那隻自己飛，背簍裡的才另外飛
 	if into_chute:
 		sfx_at("chute_feed", CHUTE_POS, 0.0, 0.05)
@@ -2475,6 +2710,7 @@ func deliver_belt(c: Vector3i) -> void:
 		return
 	var n := basket
 	basket = 0
+	_cash_specials(pc["dest"] == "chute")
 	var lag := 0.45 if _drop_held(_piece_pos(c) + Vector3(0, BELT_H, 0)) else 0.0
 	_pay(n, pc["dest"] == "chute", _piece_pos(c) + Vector3(0, 1.4, 0))
 	for k in mini(n, 6):
@@ -2583,43 +2819,46 @@ func _auto_take(n: int) -> int:
 
 
 func auto_rate() -> float:
-	if stare_t > 0.0 or not auto_has_chickens():
+	if stare_t > 0.0:
 		return 0.0
-	return LINE_RATES[line_lv] * line_mult
+	var n := 0
+	for k in range(1, ZONE_POOL.size()):
+		if _reachable(k) and pool[k] > 0:
+			n += _zone_bins(k).size()
+	return per_bin_rate() * n
+
+
+func _num(v: float) -> String:
+	return ("%.1f" % v) if v < 10.0 and absf(v - roundf(v)) > 0.01 else fmt(v)
+
+
+func per_bin_rate() -> float:
+	return LINE_RATES[line_lv] * line_mult * (2.0 if frenzy_t > 0.0 else 1.0)
 
 
 func _run_automation(delta: float) -> void:
-	var rate := auto_rate()
-	auto_acc += rate * delta
-	if rate <= 0.0:
-		auto_acc = 0.0
-	var want := int(auto_acc)
-	if want > 0:
-		auto_acc -= want
-		var changed := false
-		# 越裡面的區先拿；院子以外的雞從投入口放上傳輸帶
-		for k in range(ZONE_POOL.size() - 1, -1, -1):
-			if want <= 0:
-				break
-			if not _reachable(k):
-				continue
-			var t := mini(want, pool[k])
-			if t <= 0:
-				continue
-			pool[k] -= t
-			want -= t
-			changed = true
-			if true:
-				var zb := _zone_bins(k)
-				var share := t / zb.size()
-				for i in zb.size():
-					var n := share + (t % zb.size() if i == 0 else 0)
-					if n <= 0:
-						continue
-					_pay(n, zb[i]["dest"] == "chute", _piece_pos(zb[i]["cell"]) + Vector3(0, 1.4, 0))
-					zb[i]["acc"] += n
-		if changed:
-			_counts_changed()
+	frenzy_t = maxf(0.0, frenzy_t - delta)
+	machine_cough = maxf(0.0, machine_cough - delta)
+	chute_flare = maxf(0.0, chute_flare - delta * 0.3)
+	var rate := per_bin_rate() if stare_t <= 0.0 and machine_cough <= 0.0 else 0.0
+	var changed := false
+	# 每個接好的投入口，從自己那一區拿
+	for b in bins:
+		var k: int = b["zone"]
+		if b["dest"] == "" or k <= 0 or not unlocked[k] or pool[k] <= 0 or rate <= 0.0:
+			b["take"] = 0.0
+			continue
+		b["take"] = b.get("take", 0.0) + rate * delta
+		var n := mini(int(b["take"]), pool[k])
+		if n <= 0:
+			continue
+		b["take"] -= n
+		pool[k] -= n
+		changed = true
+		_pay(n, b["dest"] == "chute", _piece_pos(b["cell"]) + Vector3(0, 1.4, 0))
+		b["acc"] += n
+	if changed:
+		_counts_changed()
 	_update_workers(delta)
 	# 傳輸帶上的雞（畫面上最多同時幾十隻）
 	for b in bins:
@@ -2645,6 +2884,24 @@ func _check_events() -> void:
 				pool[ZONE_POOL.size() - 1] += 600   # 新來的雞出現在最上面那層
 			"stare":
 				stare_t = 6.0
+			"turn":
+				watch_t = 4.0
+			"chute":
+				chute_flare = 1.0
+				sfx_at("chute_feed", CHUTE_POS, 4.0, 0.0)
+			"dim":
+				if not finished:
+					var tw := create_tween()
+					tw.tween_property(self, "daylight", 0.5, 1.2).set_trans(Tween.TRANS_SINE)
+					tw.tween_interval(3.0)
+					tw.tween_property(self, "daylight", 1.0, 2.5).set_trans(Tween.TRANS_SINE)
+			"feathers":
+				machine_cough = 3.0
+				for q in 4:
+					_feather_burst_red(MACHINE_POS + Vector3(0, 1.6, 0))
+			"lights":
+				house_lit = true
+				house_light.visible = true
 		show_text(e[2])
 		sfx("stinger", -2.0, 0.0)
 		var tot := 0
@@ -2740,9 +2997,9 @@ func cost(id: String) -> float:
 		"helper":
 			return -1.0 if helpers >= HELPER_SLOTS.size() else 30.0 * pow(1.7, helpers)
 		"line":
-			return -1.0 if line_lv >= 5 else [200.0, 2000.0, 15000.0, 80000.0, 400000.0][line_lv]
+			return -1.0 if line_lv >= 5 else [200.0, 2000.0, 20000.0, 200000.0, 2000000.0][line_lv]
 		"machine":
-			return 40.0 * pow(2.5, machine_lv)
+			return 40.0 * pow(3.0, machine_lv)
 		"route":
 			return 0.0
 		"worker":
@@ -2956,10 +3213,10 @@ func _update_audio(delta: float) -> void:
 	# 雞群：跟著那一區剩下的數量變小聲（雞少了，就安靜了）
 	for k in range(1, loop_flocks.size()):
 		var f := float(pool[k]) / float(ZONE_POOL[k])
-		loop_flocks[k].volume_db = _vol(clampf(f, 0.0, 1.0) * (0.55 if stare_t <= 0.0 else 0.0))
+		loop_flocks[k].volume_db = _vol(clampf(f, 0.0, 1.0) * (0.55 if stare_t <= 0.0 and watch_t <= 0.0 else 0.0))
 	# 院子裡的雞偶爾叫一聲
 	cluck_cd -= delta
-	if cluck_cd <= 0.0 and not chickens.is_empty() and stare_t <= 0.0:
+	if cluck_cd <= 0.0 and not chickens.is_empty() and stare_t <= 0.0 and watch_t <= 0.0:
 		cluck_cd = rng.randf_range(0.25, 0.9)
 		var ch: Chicken = chickens[rng.randi() % chickens.size()]
 		if ch.node.global_position.distance_to(player.global_position) < 18.0:
@@ -3223,7 +3480,7 @@ func _refresh_ledger() -> void:
 		"basket": ["背簍", "一次能帶幾隻。拔光的那隻拿在手上，多的放背簍。"],
 		"helper": ["幫手", "會自己走去抓雞、拔毛、送去加工機。"],
 		"worker": ["幫手的腳程", "幫手走路和拔毛的速度。"],
-		"line": ["產線", "有接好投入口的區域，每秒自動送上傳輸帶的雞。"],
+		"line": ["產線", "每個接好的投入口，每秒自動送上傳輸帶的雞。投入口最多 %d 個，越多越貴。" % MAX_BINS],
 		"machine": ["加工機", "每隻雞賣多少錢。丟進通道只拿三成，但有投餵獎勵。"],
 		"route": ["送去哪裡", "院子的幫手抓到雞以後送去哪裡。按一下切換。"],
 	}
@@ -3235,7 +3492,7 @@ func _refresh_ledger() -> void:
 		"basket": ["%d 隻" % basket_size(), "%d 隻" % BASKET_SIZES[mini(basket_lv + 1, BASKET_SIZES.size() - 1)]],
 		"helper": ["%d 人" % helpers, "%d 人" % (helpers + 1)],
 		"worker": ["%.1f 公尺／秒" % worker_speed(), "%.1f 公尺／秒" % (2.6 * (1.0 + 0.35 * (worker_speed_lv + 1)) * helper_mult)],
-		"line": ["每秒 %s 隻" % fmt(LINE_RATES[line_lv] * line_mult), "%s 隻" % fmt(LINE_RATES[mini(line_lv + 1, LINE_RATES.size() - 1)] * line_mult)],
+		"line": ["每個 %s 隻／秒" % _num(LINE_RATES[line_lv] * line_mult), "%s" % _num(LINE_RATES[mini(line_lv + 1, LINE_RATES.size() - 1)] * line_mult)],
 		"machine": ["$%.2f" % price(), "$%.2f" % (price() * 1.5)],
 		"route": ["現在送去：" + ("通道" if to_chute else "加工機"), ""],
 	}
@@ -3313,7 +3570,7 @@ const PIECE_HELP := [
 	"左彎：雞從黃色箭頭那邊（左側）進來，轉彎後往綠色箭頭走。",
 	"右彎：雞從黃色箭頭那邊（右側）進來，轉彎後往綠色箭頭走。",
 	"升降機：把雞往下送一層。放在樓上的邊緣，下面那層接一格傳輸帶。",
-	"投入口：起點。放在有雞的地方，幫手會把雞放進來，你也可以按 E 放。",
+	"投入口：起點。每個接好的投入口，產線每秒從那一區送雞。最多 8 個、一個比一個貴；空了的區拆下來搬過去就免費。",
 ]
 
 
@@ -3372,7 +3629,7 @@ func _update_build_bar() -> void:
 		return
 	var vs := get_viewport().get_visible_rect().size
 	build_bar.position = Vector2((vs.x - build_bar.size.x) * 0.5, vs.y - build_bar.size.y - 16)
-	var st := "%s/%d/%s/%s" % [building, build_kind, str(int(money)), str(stock)]
+	var st := "%s/%d/%s/%s/%d" % [building, build_kind, str(int(money)), str(stock), bin_count()]
 	if st == _bar_state:
 		return
 	_bar_state = st
@@ -3385,8 +3642,8 @@ func _update_build_bar() -> void:
 		card.scale = Vector2.ONE * (1.08 if sel else 1.0)
 		card.pivot_offset = card.size * Vector2(0.5, 1.0)
 		var cl: Label = build_cards[k][1]
-		cl.text = ("倉庫 ×%d" % stock[k]) if stock[k] > 0 else "$ " + fmt(PIECE_COST[k])
-		cl.add_theme_color_override("font_color", Color(0.15, 0.45, 0.12) if stock[k] > 0 else (UI_BROWN_SOFT if money >= PIECE_COST[k] else Color(0.75, 0.2, 0.12)))
+		cl.text = ("倉庫 ×%d" % stock[k]) if stock[k] > 0 else "$ " + fmt(piece_cost(k))
+		cl.add_theme_color_override("font_color", Color(0.15, 0.45, 0.12) if stock[k] > 0 else (UI_BROWN_SOFT if money >= piece_cost(k) else Color(0.75, 0.2, 0.12)))
 
 
 # ───────────────────────── 每格
@@ -3492,7 +3749,8 @@ func _prompt() -> String:
 	if finished and depth >= MAX_DEPTH and _near_cellar():
 		return "往下走"
 	if held != null and not held_naked:
-		return "[左鍵] 拔毛  %d / %d" % [pluck_progress, PLUCK_CLICKS[pluck_lv]]
+		var sp_name: String = (SPECIALS[held_special]["name"] + "　") if held_special != "" else ""
+		return "%s[左鍵] 拔毛  %d / %d" % [sp_name, pluck_progress, clicks_needed()]
 	if remaining > 0 and basket >= basket_size():
 		return ("光溜溜的一隻！拿去加工機或通道（帳本裡把背簍升級，就能一次帶好幾隻）" if basket_size() == 1 else "背簍滿了，拿去加工機、通道或接上的傳輸帶")
 	if remaining > 0 and can_grab_aimed():
@@ -3542,6 +3800,7 @@ func _process(delta: float) -> void:
 	_update_ghost()
 	_update_build_bar()
 	_update_audio(delta)
+	_update_specials(delta)
 	if ledger.visible:
 		_refresh_ledger()
 
@@ -3553,7 +3812,7 @@ func _process(delta: float) -> void:
 			depth = 4
 	var target_t := clampf(0.1 + progress * 0.6 + minf(fed / 20000.0, 1.0) * 0.3, 0.0, 1.0)
 	tension = target_t if shots_mode else move_toward(tension, target_t, delta * 0.05)
-	chute_glow.light_energy = 0.4 + minf(fed / 5000.0, 1.0) * 1.2 + pow(maxf(0.0, sin(now * 3.2)), 8.0) * 0.6
+	chute_glow.light_energy = 0.4 + minf(fed / 5000.0, 1.0) * 1.2 + pow(maxf(0.0, sin(now * 3.2)), 8.0) * 0.6 + chute_flare * 6.0
 	_apply_tension(now)
 
 
@@ -3599,7 +3858,7 @@ func _apply_tension(now: float) -> void:
 	for g in work_glass:
 		g.emission_energy_multiplier = 2.5 * night
 	machine_lamp.light_energy = lerpf(2.2, 0.4, d)
-	house_light.visible = house_light.visible and d < 0.5
+	house_light.visible = (house_light.visible and d < 0.5) or house_lit
 	if d > 0.5:
 		house_window.material_override.emission_energy_multiplier = 0.0
 	chute_glow.light_energy *= lerpf(1.0, 0.25, d)
