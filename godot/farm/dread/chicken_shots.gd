@@ -84,6 +84,74 @@ func _ready() -> void:
 		await shot("m3_pause")
 		get_tree().quit()
 		return
+	if "--r6" in args or "--r6b" in args:
+		var quick := "--r6b" in args
+		p.calm = true
+		p.money = 30000
+		for j in 3:
+			p.pool[j] = p.unlock_at(j)
+			p._counts_changed()
+		await frames(3)
+		p.basket_lv = 4
+		p.fed = 1000
+		p._check_boons()
+		p.set_tool(1)
+		var ch = null
+		for c in p.chickens:
+			if c.zone == 2 and c.special == "":
+				ch = c
+				break
+		p.debug_pose(ch.node.global_position + Vector3(0, 0, 2.2), 0.0, -0.3)
+		await frames(10)
+		p._swing_net()
+		await frames(30)
+		if not quick:
+			await shot("t1_net")
+		for k in 60:
+			p.pluck()
+		p.set_tool(2)
+		var zc: Rect2 = p.zone_rect(3)
+		p.debug_pose(Vector3(zc.get_center().x, p.zone_y(3), zc.get_center().y + 4.0), 0.0, -0.25)
+		await frames(10)
+		for k in (0 if quick else 50):
+			p._update_vacuum(1.0 / 30.0, true)
+			await frames(1)
+		if not quick:
+			await shot("t2_vac")
+		p._update_vacuum(0.1, false)
+		for k in 80:
+			p.pluck()
+		p.set_tool(3)
+		p.debug_pose(Vector3(zc.get_center().x, p.zone_y(3), zc.get_center().y + 8.0), 0.0, -0.32)
+		await frames(10)
+		p.tool_cd = 0.0
+		p._claw()
+		await frames(5)
+		await shot("t3_claw")
+		await frames(40)
+		if not quick:
+			p.toggle_ledger()
+			p._set_ledger_tab(3)
+			await frames(6)
+			await shot("t4_ledger_tools")
+			p.toggle_ledger()
+		for k in 80:
+			p.pluck()
+		p.basket = 0
+		p.set_tool(0)
+		p.line_lv = 2
+		p.debug_build_demo()
+		p._relink()
+		await frames(10)
+		for b in p.bins:
+			if b["cell"].y == 1:
+				var bp: Vector3 = p._piece_pos(b["cell"])
+				p.debug_pose(Vector3(bp.x - 1.5, bp.y - 0.15, bp.z + 3.6), -0.35, -0.22)
+				print("bin label: ", b["label"].text.replace("\n", " / "), " at ", bp)
+		await frames(40)
+		await shot("t5_bin")
+		get_tree().quit()
+		return
 	if "--r5" in args:
 		p.calm = true
 		p.pool[0] = p.unlock_at(0)

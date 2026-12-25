@@ -345,6 +345,53 @@ def i_autograb(d, S):
     d.polygon(p(88, 18, 112, 30, 90, 44), fill=(250, 200, 60), outline=OUTLINE, width=ol(d, S))
 
 
+def i_net(d, S):
+    # 撈網：斜的木柄＋圓圈＋網格
+    p = lambda *a: [P(x, S) for x in a]
+    d.line(p(18, 112, 62, 66), fill=OUTLINE, width=int(P(16, S)))
+    d.line(p(18, 112, 62, 66), fill=(190, 130, 70), width=int(P(9, S)))
+    d.ellipse(p(50, 10, 118, 78), fill=(245, 235, 210), outline=OUTLINE, width=int(P(8, S)))
+    for k in range(1, 4):
+        x = 50 + k * 17
+        d.line(p(x, 14, x, 74), fill=(170, 150, 120), width=int(P(3, S)))
+        y = 10 + k * 17
+        d.line(p(54, y, 114, y), fill=(170, 150, 120), width=int(P(3, S)))
+    d.ellipse(p(50, 10, 118, 78), outline=(120, 124, 130), width=int(P(5, S)))
+
+
+def i_vac(d, S):
+    # 吸雞機：鐵桶＋吸嘴＋吸進去的線
+    p = lambda *a: [P(x, S) for x in a]
+    d.rounded_rectangle(p(8, 54, 58, 112), radius=P(10, S), fill=(170, 90, 50), outline=OUTLINE, width=ol(d, S))
+    d.rectangle(p(14, 66, 52, 72), fill=(110, 56, 30))
+    d.polygon(p(54, 70, 104, 46, 112, 62, 58, 88), fill=(150, 156, 164), outline=OUTLINE, width=ol(d, S))
+    d.ellipse(p(98, 40, 118, 68), fill=(40, 36, 34), outline=OUTLINE, width=ol(d, S))
+    for (a, b) in [((120, 20), (112, 40)), ((124, 54), (118, 54)), ((118, 84), (112, 70))]:
+        d.line(p(*a, *b), fill=(250, 200, 60), width=int(P(5, S)))
+
+
+def i_claw(d, S):
+    # 通道的手：黑色、手指太長
+    p = lambda *a: [P(x, S) for x in a]
+    d.ellipse(p(36, 70, 92, 118), fill=(28, 22, 26), outline=(150, 40, 40), width=ol(d, S))
+    for (x0, x1, y1) in [(42, 22, 20), (56, 50, 8), (70, 78, 8), (84, 104, 22)]:
+        d.line(p(x0, 80, x1, y1), fill=(150, 40, 40), width=int(P(14, S)))
+        d.line(p(x0, 80, x1, y1), fill=(28, 22, 26), width=int(P(8, S)))
+    d.ellipse(p(56, 86, 64, 94), fill=(230, 60, 50))
+    d.ellipse(p(70, 86, 78, 94), fill=(230, 60, 50))
+
+
+def i_tools(d, S):
+    # 工具分頁：撈網和吸嘴交叉
+    p = lambda *a: [P(x, S) for x in a]
+    d.line(p(16, 112, 104, 24), fill=OUTLINE, width=int(P(16, S)))
+    d.line(p(16, 112, 104, 24), fill=(190, 130, 70), width=int(P(9, S)))
+    d.line(p(112, 112, 24, 24), fill=OUTLINE, width=int(P(18, S)))
+    d.line(p(112, 112, 24, 24), fill=(150, 156, 164), width=int(P(11, S)))
+    d.ellipse(p(80, 4, 124, 48), fill=(245, 235, 210), outline=OUTLINE, width=int(P(7, S)))
+    d.ellipse(p(10, 10, 38, 38), fill=(40, 36, 34), outline=OUTLINE, width=ol(d, S))
+
+
 def main():
     board(512, 512, 40, (196, 132, 74), (132, 80, 40), (110, 62, 30), 22, "panel.png", plank_h=72)
     board(256, 160, 26, (236, 196, 140), (196, 146, 92), (150, 92, 48), 10, "card.png", plank_h=40)
@@ -357,7 +404,8 @@ def main():
     slot(128, "slot.png")
     for n, f in [("pluck", i_pluck), ("basket", i_basket), ("helper", i_helper), ("worker", i_boots),
                  ("machine", i_machine), ("line", i_line), ("route", i_route), ("coin", i_coin),
-                 ("straight", i_straight), ("left", i_turn(True)), ("right", i_turn(False)), ("lift", i_lift), ("bin", i_bin), ("chute", i_chute), ("player", i_tab("player")), ("autograb", i_autograb)]:
+                 ("straight", i_straight), ("left", i_turn(True)), ("right", i_turn(False)), ("lift", i_lift), ("bin", i_bin), ("chute", i_chute), ("player", i_tab("player")), ("autograb", i_autograb),
+                 ("net", i_net), ("vac", i_vac), ("claw", i_claw), ("tools", i_tools)]:
         icon(n, f)
 
 

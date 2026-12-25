@@ -20,7 +20,7 @@ const ZONE_NAMES := ["院子", "雞寮前的圍欄", "雞寮一樓", "雞寮二�
 # 第 3 輪重排節奏：第二區縮短，越後面越大（用 tools/pacing_sim.py 估過，一輪大約 60–90 分鐘）
 const ZONE_POOL := [100, 400, 4500, 15000, 30000, 50000]      # 加起來 10 萬
 const OLD_ZONE_POOL := [100, 900, 9000, 20000, 30000, 40000]  # 第 1 版存檔用的（讀舊檔時換算）
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 const ZONE_REAL := [100, 45, 45, 35, 35, 35]                  # 真的在走、抓得到的雞
 const ZONE_FLOCK := [0, 500, 2200, 1900, 1800, 1700]          # 遠看的雞群點數
 const UNLOCK_LEFT := 0.1
@@ -59,11 +59,14 @@ const MAX_BINS := 8
 const BIN_BASE := 40.0
 const PLUCK_CLICKS := [8, 6, 5, 4, 2, 1]          # 手勁 5 級
 const BASKET_SIZES := [1, 3, 6, 12, 25, 50]       # 背簍 5 級
-const PLUCK_COST := [10.0, 40.0, 150.0, 500.0, 2000.0]
-const BASKET_COST := [15.0, 60.0, 220.0, 800.0, 3000.0]
+# 價格大致跟著完成度走（tools/pacing_sim2.py 算的）：隨時都有下一個東西可以買，約 80% 才接近全滿
+const PLUCK_COST := [10.0, 60.0, 3000.0, 40000.0, 160000.0]
+const BASKET_COST := [15.0, 120.0, 6000.0, 60000.0, 220000.0]
+const HELPER_COST := [30.0, 50.0, 150.0, 3000.0, 25000.0, 80000.0, 200000.0, 400000.0]
+const WORKER_COST := [80.0, 12000.0, 90000.0, 300000.0]
 # 連續抓雞：手勁升到 4 下、背簍升到第 3 級才能買。按住左鍵，拔完自動抓這個範圍內最近的下一隻
 const AUTOGRAB_RANGE := [0.0, 3.5, 6.0, 9.0]
-const AUTOGRAB_COST := [600.0, 2500.0, 8000.0]
+const AUTOGRAB_COST := [60000.0, 170000.0, 300000.0]
 const AUTOGRAB_NEED_PLUCK := 3                    # PLUCK_CLICKS[3] = 4 下
 const AUTOGRAB_NEED_BASKET := 3
 # 第 2 版以前的手勁／背簍等級換到新的 5 級表（只升不降）
@@ -93,7 +96,7 @@ const BOONS := [
 	[150, "pluck_up", 1, "手勁免費升一級", "手上的繭變厚了。拔毛不再會痛。"],
 	[300, "speed", 0.3, "幫手快 30%", "幫手們不再需要休息。"],
 	[600, "stock_kit", 12, "倉庫 +12 格傳輸帶、+2 個投入口", "倉庫門口多了一捆傳輸帶和兩個投入口，上面還是濕的，裡面有抓痕。"],
-	[1000, "price", 0.1, "售價 +10%", "外婆的筆記：她吃飽的時候很安靜。"],
+	[1000, "claw", 0, "新工具：通道的手", "通道裡伸出一隻手，停在你旁邊，等你叫它。外婆的筆記：她吃飽的時候很安靜。"],
 	[2000, "calm", 0, "雞不再逃，自己走向你", "雞不再逃了，牠們自己走向你。"],
 	[4000, "line", 0.2, "產線 +20%", "加工機自己轉得更快了。"],
 	[8000, "price", 0.2, "售價 +20%", "通道的蓋子晚上會自己打開。"],
@@ -102,9 +105,9 @@ const BOONS := [
 ]
 # 要等傳輸帶解鎖（雞寮一樓打開）才用得到的獎勵：之前就餵到了的話先寄放，解鎖時一起給
 const BELT_BOONS := ["stock", "stock_bin", "stock_kit", "stock_lift", "line"]
-# 出售獎勵：賣給加工機累積到這些數量時，額外給一筆錢（這個數量 × 現在的售價 × 1.5）
+# 出售獎勵：賣給加工機累積到這些數量時，額外給一筆錢（這個數量 × 現在的售價 × 0.6）
 const SELL_REWARDS := [10, 40, 100, 250, 600, 1500, 4000, 10000, 25000, 60000]
-const SELL_BONUS := 1.5
+const SELL_BONUS := 0.6
 
 class Chicken:
 	var zone := 0
@@ -196,7 +199,7 @@ func _ready() -> void:
 	has_field = false
 	can_jump = true
 	shots_mode = "--shots" in OS.get_cmdline_user_args()
-	ledger_ids = ["pluck", "basket", "autograb", "helper", "worker", "machine", "line", "route"]
+	ledger_ids = ["pluck", "basket", "autograb", "helper", "worker", "machine", "line", "route", "net", "vac", "claw"]
 	for k in ZONE_POOL.size():
 		pool.append(ZONE_POOL[k])
 		unlocked.append(k == 0)
@@ -226,6 +229,7 @@ func _ready() -> void:
 	post_mat.shader = load("res://farm/dread/paint_post.gdshader")
 	post_mat.set_shader_parameter("brush", 1.0)
 	_build_chicken_hud()
+	_build_toolbar()
 	_build_audio()
 	_refresh_ledger()
 	_refill_real()
@@ -266,7 +270,7 @@ func save_data() -> Dictionary:
 		pcs.append([c.x, c.y, c.z, pieces[c]["kind"], pieces[c]["dir"]])
 	var pl := pool.duplicate()
 	if held != null and not held_naked:
-		pl[0] += 1   # 還沒拔完的那隻放回院子
+		pl[0] += held_n   # 還沒拔完的那一批放回院子
 	return {
 		"v": SAVE_VERSION, "money": money, "pool": pl, "unlocked": unlocked.duplicate(), "fed": fed, "sold": sold,
 		"pluck_lv": pluck_lv, "basket_lv": basket_lv, "autograb_lv": autograb_lv, "helpers": helpers, "worker_speed_lv": worker_speed_lv,
@@ -275,6 +279,7 @@ func save_data() -> Dictionary:
 		"basket": basket, "event_i": event_i, "boon_i": boon_i, "sell_i": sell_i, "stock": stock.duplicate(), "boon_owed": boon_owed.duplicate(),
 		"pieces": pcs, "pos": [player.position.x, player.position.y, player.position.z], "yaw": yaw,
 		"finished": finished, "tension": tension, "play_time": play_time,
+		"net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
 	}
 
 
@@ -325,6 +330,14 @@ func apply_save(d: Dictionary) -> void:
 	for i in d.get("boon_owed", []):
 		boon_owed.append(int(i))
 	sell_i = int(d.get("sell_i", 0))
+	net_lv = clampi(int(d.get("net_lv", 0)), 0, 5)
+	vac_lv = clampi(int(d.get("vac_lv", 0)), 0, 5)
+	claw_lv = clampi(int(d.get("claw_lv", 0)), 0, 5)
+	claw_uses = int(d.get("claw_uses", 0))
+	# 第 4 版以前，投餵 1000 隻的獎勵是「售價 +10%」：已經拿過的人保留加成，另外補給通道的手
+	claw_owned = bool(d.get("claw_owned", false)) or (ver < 4 and boon_i > _boon_index("claw"))
+	if ver < 4 and boon_i > _boon_index("claw"):
+		migrated = true
 	var st: Array = d.get("stock", [])
 	for k in mini(st.size(), stock.size()):
 		stock[k] = int(st[k])
@@ -349,6 +362,11 @@ func apply_save(d: Dictionary) -> void:
 			player.position.y = lv * TIER_H + BELT_H + 0.05
 	yaw = float(d.get("yaw", 0.0))
 	tension = float(d.get("tension", 0.0))
+	tool = int(d.get("tool", 0))
+	if not tool_owned(tool):
+		tool = 0
+	_rebuild_gear()
+	_refresh_toolbar()
 	_counts_changed()
 	if bool(d.get("finished", false)) and not finished:
 		_finish()
@@ -885,7 +903,16 @@ func _unlock(k: int) -> void:
 		_refill_real()
 		return
 	show_text(UNLOCK_TEXT[k])
-	show_banner("%s 打開了！" % ZONE_NAMES[k], "現在可以按 B 蓋傳輸帶了" if k == 2 else "往那邊走，裡面還有更多雞")
+	if k == 2 or k == 3:
+		# 每開一個大區就給一種新工具
+		var ti := k - 1
+		show_banner("%s 打開了！新工具：%s" % [ZONE_NAMES[k], TOOL_NAMES[ti]],
+			("按 %d 拿出%s（1 換回徒手）。" % [ti + 1, TOOL_NAMES[ti]]) + ("也可以按 B 蓋傳輸帶了" if k == 2 else "按住左鍵吸，會過熱"))
+		set_tool(ti)
+		_refresh_toolbar()
+		_refresh_ledger()
+	else:
+		show_banner("%s 打開了！" % ZONE_NAMES[k], "往那邊走，裡面還有更多雞")
 	if g != null:
 		var mk := Label3D.new()
 		mk.text = "▼ 打開了"
@@ -1594,16 +1621,55 @@ func _relink() -> void:
 		lbl.outline_size = 8
 		lbl.render_priority = 120
 		lbl.outline_render_priority = 119
-		if b["dest"] == "":
-			lbl.text = "投入口\n沒接上：箭頭紅色那段斷了"
-			lbl.modulate = Color(1.0, 0.5, 0.4)
-		else:
-			var zn: String = ZONE_NAMES[b["zone"]] if b["zone"] >= 0 else ""
-			lbl.text = "投入口\n→ %s\n%s" % ["通道" if b["dest"] == "chute" else "加工機", zn]
-			lbl.modulate = Color(0.75, 1.0, 0.7)
 		pc["node"].add_child(lbl)
 		b["label"] = lbl
 		bins.append(b)
+		_bin_label(b)
+
+
+# 投入口的牌子：收哪一層、送去哪裡、每秒幾隻
+func _bin_label(b: Dictionary) -> void:
+	var lbl: Label3D = b["label"]
+	if not is_instance_valid(lbl):
+		return
+	var k: int = b["zone"]
+	var txt := ""
+	var col := Color(0.75, 1.0, 0.7)
+	if b["dest"] == "":
+		txt = "投入口\n沒接上：箭頭紅色那段斷了"
+		col = Color(1.0, 0.5, 0.4)
+	elif k <= 0:
+		txt = "投入口 → %s\n這裡沒有雞可以收\n（要放在圍欄或雞寮裡）" % ("通道" if b["dest"] == "chute" else "加工機")
+		col = Color(1.0, 0.75, 0.4)
+	else:
+		var r := per_bin_rate()
+		var st := "這一層還沒打開" if not unlocked[k] else "這一層空了" if pool[k] <= 0 else ("每秒收 %s 隻" % _num(r) if r > 0.0 else "產線還沒升級（Tab → 機械）")
+		txt = "投入口 → %s\n收：%s\n%s" % ["通道" if b["dest"] == "chute" else "加工機", ZONE_NAMES[k], st]
+		if pool[k] <= 0 or r <= 0.0 or not unlocked[k]:
+			col = Color(1.0, 0.75, 0.4)
+	if lbl.text != txt:
+		lbl.text = txt
+	lbl.modulate = col
+
+
+# 看得到雞被投入口吸進去：附近的雞一隻一隻跳進口子
+func _bin_intake_fx(b: Dictionary) -> void:
+	var top := _piece_pos(b["cell"]) + Vector3(0, 0.8, 0)
+	var a := rng.randf() * TAU
+	var from := top + Vector3(cos(a), 0, sin(a)) * rng.randf_range(1.6, 2.6)
+	from.y = _piece_pos(b["cell"]).y
+	var c := _make_chicken()
+	c.scale = Vector3.ONE * 0.75
+	add_child(c)
+	c.position = from
+	c.look_at_from_position(from, Vector3(top.x, from.y, top.z), Vector3.UP)
+	c.rotate_object_local(Vector3.UP, PI)
+	var t := create_tween()
+	t.tween_property(c, "position", from.lerp(top, 0.55) + Vector3(0, 0.2, 0), 0.35)
+	t.tween_property(c, "position", top + Vector3(0, 0.5, 0), 0.15).set_ease(Tween.EASE_OUT)
+	t.tween_property(c, "position", top - Vector3(0, 0.3, 0), 0.15).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(c, "scale", Vector3.ONE * 0.1, 0.15)
+	t.tween_callback(c.queue_free)
 
 
 func _zone_of(c: Vector3i) -> int:
@@ -2450,6 +2516,13 @@ func _layout_hud() -> void:
 	# 建造時下面有零件卡，背簍和字幕往上挪
 	var lift := 200.0 if building else 0.0
 	basket_label.position = Vector2(vs.x * 0.5 - 200, vs.y - 70 - lift)
+	if toolbar:
+		var tw := toolbar.get_combined_minimum_size().x
+		toolbar.size = Vector2(tw, 0)
+		toolbar.position = Vector2(vs.x - tw - 24, vs.y - 150)
+		toolbar.visible = tools_owned() > 1 and not ledger.visible and not building
+		heat_bar.position = Vector2(vs.x * 0.5 - 80, vs.y * 0.5 + 40)
+		heat_bar.size = Vector2(160, 10)
 	note_label.position.y = vs.y - 100 - lift
 
 
@@ -2616,6 +2689,534 @@ func _refill_real() -> void:
 			zone_flocks[k].visible_instance_count = int(ceil(f * ZONE_FLOCK[k]))
 
 
+
+# ───────────────────────── 抓雞工具（第 5 輪）
+# 1 徒手、2 撈網（雞寮一樓打開時給）、3 吸雞機（二樓打開時給）、4 通道的手（投餵 1000 隻的獎勵）。
+# 工具一次抓好幾隻，抓到的雞變成手上的「一批」，要一起拔完毛才能再抓；
+# 一起拔要點的下數 = 單隻的下數 × (1 + (隻數 − 1) × 比例)，工具越高級比例越低。特殊雞一定要徒手抓。
+const TOOL_NAMES := ["徒手", "撈網", "吸雞機", "通道的手"]
+const TOOL_IDS := ["hands", "net", "vac", "claw"]
+const NET_N := [3, 4, 5, 7, 9, 12]
+const NET_K := [0.5, 0.45, 0.4, 0.36, 0.32, 0.28]
+const NET_CD := 0.8
+const NET_RANGE := 3.4
+const VAC_RATE := [2.5, 3.2, 4.0, 5.0, 6.5, 8.0]
+const VAC_CAP := [6, 8, 11, 15, 20, 26]
+const VAC_K := [0.42, 0.38, 0.34, 0.3, 0.27, 0.24]
+const VAC_TIME := [3.5, 4.0, 4.5, 5.0, 5.5, 6.0]     # 連續吸幾秒會過熱
+const VAC_RANGE := 7.0
+const CLAW_N := [10, 13, 16, 20, 25, 30]
+const CLAW_K := [0.16, 0.14, 0.12, 0.1, 0.09, 0.08]
+const CLAW_CD := [8.0, 7.5, 7.0, 6.5, 6.0, 5.5]
+const CLAW_RANGE := 26.0
+const CLAW_RADIUS := 3.0
+const NET_COST := [800.0, 12000.0, 55000.0, 150000.0, 350000.0]
+const VAC_COST := [20000.0, 65000.0, 160000.0, 300000.0, 500000.0]
+const CLAW_COST := [100000.0, 180000.0, 260000.0, 340000.0, 420000.0]
+const CLAW_LINES := ["通道說：還要。", "你聽到那隻手在數雞。", "雞看著那隻手，一動也不動。", "手縮回去的時候，好像多帶走了什麼。",
+	"外婆的筆記：不要讓它幫忙太多次。", "通道裡傳出笑聲。是你自己的聲音。"]
+var tool := 0
+var bin_label_t := 0.0
+var net_lv := 0
+var vac_lv := 0
+var claw_lv := 0
+var claw_owned := false
+var claw_uses := 0
+var held_n := 1           # 手上這一批有幾隻
+var bundle_k := 0.0       # 這一批一起拔要多點的比例
+var bundle_open := false  # 吸雞機還在往這一批裡吸（還不能拔）
+var tool_cd := 0.0
+var vac_heat := 0.0
+var vac_locked := false
+var vac_acc := 0.0
+var vac_on := false
+var vac_fx_t := 0.0
+var gear: Node3D
+var toolbar: HBoxContainer
+var heat_bar: ProgressBar
+
+
+func tool_owned(t: int) -> bool:
+	match t:
+		0: return true
+		1: return unlocked.size() > 2 and unlocked[2]
+		2: return unlocked.size() > 3 and unlocked[3]
+		3: return claw_owned
+	return false
+
+
+func tools_owned() -> int:
+	var n := 0
+	for t in 4:
+		if tool_owned(t):
+			n += 1
+	return n
+
+
+func set_tool(t: int) -> void:
+	if not tool_owned(t) or t == tool:
+		return
+	if bundle_open:
+		bundle_open = false
+	tool = t
+	sfx("ui_click", -6.0, 0.05)
+	_rebuild_gear()
+	_refresh_toolbar()
+
+
+func basket_space() -> int:
+	return basket_size() - basket
+
+
+# 範圍裡的普通雞（真的雞＋雞群裡的雞，特殊雞不算），由近到遠最多 n 隻
+func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n: int) -> Array:
+	var cand := []
+	for ch in chickens:
+		if ch.special != "" or not unlocked[ch.zone]:
+			continue
+		var d: Vector3 = ch.node.global_position - center
+		if absf(d.y) > 1.6:
+			continue
+		d.y = 0.0
+		var L := d.length()
+		if L > reach or (max_ang < PI and L > 0.2 and fwd.angle_to(d / L) > max_ang):
+			continue
+		cand.append([L, ch])
+	cand.sort_custom(func(a, b): return a[0] < b[0])
+	var out := []
+	for c in cand:
+		if out.size() >= n:
+			break
+		out.append(c[1])
+	if out.size() < n:
+		var fc := []
+		for k in range(1, ZONE_POOL.size()):
+			if not unlocked[k] or absf(center.y - zone_y(k)) > 1.6:
+				continue
+			if not zone_rect(k).grow(reach + 0.5).has_point(Vector2(center.x, center.z)):
+				continue
+			var mm: MultiMesh = zone_flocks[k]
+			var fpos: PackedVector3Array = zone_flock_pos[k]
+			var gone: PackedByteArray = zone_flock_gone[k]
+			for i in mm.visible_instance_count:
+				if gone[i] == 1:
+					continue
+				var d: Vector3 = fpos[i] - center
+				d.y = 0.0
+				var L := d.length()
+				if L > reach or (max_ang < PI and L > 0.2 and fwd.angle_to(d / L) > max_ang):
+					continue
+				fc.append([L, Vector2i(k, i)])
+		fc.sort_custom(func(a, b): return a[0] < b[0])
+		for c in fc:
+			if out.size() >= n:
+				break
+			out.append(_promote_flock(c[1]))
+	return out
+
+
+func _bundle_extras() -> void:
+	if held == null:
+		return
+	var ex: Node3D = held.get_node_or_null("Extras")
+	if ex == null:
+		ex = Node3D.new()
+		ex.name = "Extras"
+		held.add_child(ex)
+	var want := mini(held_n - 1, 3)
+	var spots := [Vector3(0.28, 0.05, 0.1), Vector3(-0.25, 0.08, 0.15), Vector3(0.05, 0.3, 0.2)]
+	while ex.get_child_count() < want:
+		var c := _make_chicken(held_naked)
+		c.position = spots[ex.get_child_count()]
+		c.rotation.y = rng.randf_range(-0.6, 0.6)
+		c.scale = Vector3.ONE * 0.85
+		ex.add_child(c)
+	var lbl: Label3D = held.get_node_or_null("Count")
+	if held_n > 1:
+		if lbl == null:
+			lbl = Label3D.new()
+			lbl.name = "Count"
+			lbl.font_size = 48
+			lbl.pixel_size = 0.0011
+			lbl.outline_size = 10
+			lbl.modulate = Color(1, 0.95, 0.7)
+			lbl.outline_modulate = Color(0.2, 0.1, 0.05)
+			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lbl.no_depth_test = true
+			lbl.render_priority = 120
+			lbl.outline_render_priority = 119
+			lbl.position = Vector3(0, 0.55, 0)
+			held.add_child(lbl)
+		lbl.text = "×%d" % held_n
+	elif lbl:
+		lbl.queue_free()
+
+
+# 抓到一批：手上那隻光溜溜的先塞進背簍，再拿起這一批
+func _take_bundle(got: Array, k: float) -> void:
+	if held != null:
+		var old := held
+		held = null
+		held_naked = false
+		var t0 := create_tween()
+		t0.tween_property(old, "position", old.position + Vector3(0.3, -0.5, 0.3), 0.2)
+		t0.tween_callback(old.queue_free)
+	for ch in got:
+		_remove_real(ch)
+		pool[ch.zone] -= 1
+	held_special = ""
+	held_n = got.size()
+	bundle_k = k
+	held = _make_chicken()
+	held.scale = Vector3.ONE * 0.55
+	held.position = Vector3(-0.02, -0.06, -0.02)
+	held.rotation = Vector3(0.15, PI * 0.62, 0.25)
+	tool_holder.add_child(held)
+	_bundle_extras()
+	pluck_progress = 0
+	swing_t = 1.0
+	_counts_changed()
+
+
+func _add_to_bundle(ch: Chicken) -> void:
+	_remove_real(ch)
+	pool[ch.zone] -= 1
+	held_n += 1
+	_bundle_extras()
+	_counts_changed()
+
+
+# 抓起來的雞飛到手上（只是畫面）
+func _fly_to_hand(from: Vector3) -> void:
+	var c := _make_chicken()
+	add_child(c)
+	c.global_position = from
+	c.scale = Vector3.ONE * 0.8
+	var to := cam.global_position + (-cam.global_basis.z) * 0.6 + Vector3(0, -0.3, 0)
+	var t := create_tween()
+	t.tween_property(c, "global_position", to, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(c, "scale", Vector3.ONE * 0.2, 0.25)
+	t.tween_callback(c.queue_free)
+
+
+func _swing_net() -> void:
+	if tool_cd > 0.0 or remaining <= 0:
+		return
+	var space := basket_space()
+	if space <= 0:
+		sfx("ui_denied", -8.0, 0.0)
+		return
+	tool_cd = NET_CD
+	swing_t = 1.0
+	var fwd := -cam.global_basis.z
+	fwd.y = 0.0
+	var got := _chickens_in(player.global_position, fwd.normalized(), NET_RANGE, 0.62, mini(NET_N[net_lv], space))
+	sfx("belt_remove", -4.0, 0.15)
+	if got.is_empty():
+		return
+	for ch in got:
+		_fly_to_hand(ch.node.global_position)
+	_take_bundle(got, NET_K[net_lv])
+	sfx("squawk", 2.0, 0.06)
+	_feather_burst(player.global_position + (-cam.global_basis.z) * 1.5 + Vector3(0, 0.5, 0), 6 + got.size() * 2)
+
+
+func _vac_pull_one(cap: int) -> bool:
+	var fwd := -cam.global_basis.z
+	fwd.y = 0.0
+	var got := _chickens_in(player.global_position, fwd.normalized(), VAC_RANGE, 0.38, 1)
+	if got.is_empty():
+		return false
+	var ch: Chicken = got[0]
+	_fly_to_hand(ch.node.global_position)
+	if held == null or held_naked or not bundle_open:
+		_take_bundle(got, VAC_K[vac_lv])
+		bundle_open = true
+	else:
+		_add_to_bundle(ch)
+	if held_n >= cap:
+		bundle_open = false
+	if _ok_throttle("vacpop", 0.12):
+		sfx("buk_%d" % (rng.randi() % 3), -6.0, 0.1)
+	return true
+
+
+func _update_vacuum(delta: float, lmb: bool) -> void:
+	vac_on = false
+	var can := tool == 2 and lmb and not vac_locked and remaining > 0
+	if can and (held == null or held_naked or bundle_open):
+		var cap := mini(VAC_CAP[vac_lv], basket_space() + (held_n if bundle_open and held != null and not held_naked else 0))
+		if bundle_open and held_n >= cap:
+			bundle_open = false
+		elif cap > 0:
+			vac_on = true
+			vac_fx_t -= delta
+			while vac_fx_t <= 0.0:
+				vac_fx_t += 0.03
+				_vac_fx()
+			vac_heat += delta * 100.0 / VAC_TIME[vac_lv]
+			vac_acc += delta * VAC_RATE[vac_lv]
+			while vac_acc >= 1.0:
+				vac_acc -= 1.0
+				if not _vac_pull_one(cap):
+					vac_acc = 0.0
+					break
+			if vac_heat >= 100.0:
+				vac_heat = 100.0
+				vac_locked = true
+				bundle_open = false
+				sfx("ui_denied", -4.0, 0.0)
+				show_text("吸雞機過熱了，等它冷下來。手上這批先拔毛。")
+	else:
+		if bundle_open and not lmb:
+			bundle_open = false   # 放開左鍵：這一批收口，可以開始拔
+	if not vac_on:
+		vac_heat = maxf(0.0, vac_heat - delta * 30.0)
+		if vac_locked and vac_heat <= 0.0:
+			vac_locked = false
+	if heat_bar:
+		heat_bar.visible = tool == 2 and (vac_heat > 0.0 or vac_on)
+		heat_bar.value = vac_heat
+		var fill: StyleBoxFlat = heat_bar.get_theme_stylebox("fill")
+		if fill:
+			fill.bg_color = Color(0.9, 0.25, 0.15) if vac_locked else Color(1.0, 0.7, 0.2).lerp(Color(0.95, 0.3, 0.15), vac_heat / 100.0)
+	if gear and tool == 2:
+		gear.position = Vector3(0.4, -0.48, -0.72) + (Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.006 if vac_on else Vector3.ZERO)
+
+
+func _claw_point() -> Vector3:
+	var o := cam.global_position
+	var f := -cam.global_basis.z
+	var floor_y := player.global_position.y
+	var p: Vector3
+	if f.y < -0.02:
+		var t := (o.y - floor_y) / -f.y
+		p = o + f * minf(t, CLAW_RANGE)
+	else:
+		p = o + f * CLAW_RANGE
+	p.y = floor_y
+	return p
+
+
+func _claw() -> void:
+	if remaining <= 0:
+		return
+	if tool_cd > 0.0:
+		sfx("ui_denied", -10.0, 0.0)
+		return
+	var space := basket_space()
+	if space <= 0:
+		sfx("ui_denied", -8.0, 0.0)
+		return
+	var p := _claw_point()
+	var got := _chickens_in(p, Vector3.FORWARD, CLAW_RADIUS, PI, mini(CLAW_N[claw_lv], space))
+	if got.is_empty():
+		show_text("那裡沒有雞。通道的手縮了回去。")
+		tool_cd = 1.0
+		return
+	tool_cd = CLAW_CD[claw_lv]
+	_claw_fx(p)
+	for ch in got:
+		_fly_to_hand(ch.node.global_position)
+	_take_bundle(got, CLAW_K[claw_lv])
+	claw_uses += 1
+	tension = minf(1.0, tension + 0.01)
+	sfx("stinger", -20.0 + minf(claw_uses, 30) * 0.3, 0.1)
+	# 越用越詭異：每用幾次，雞群就停下來盯著你，通道說一句話
+	if claw_uses % 6 == 0:
+		watch_t = 3.0 + minf(claw_uses / 6.0, 5.0)
+		show_text(CLAW_LINES[(claw_uses / 6 - 1) % CLAW_LINES.size()])
+	if claw_uses % 15 == 0:
+		house_lit = true
+		_feather_burst_red(player.global_position + Vector3(0, 1.0, 0))
+
+
+# 地上裂開，幾條黑色的手指從下面伸出來把雞抓走，一下子就縮回去
+func _claw_fx(p: Vector3) -> void:
+	var arm := Node3D.new()
+	add_child(arm)
+	arm.global_position = p
+	var black := _black()
+	var hole := _mi(_cyl(1.9, 1.9, 0.02, 20), black, arm, Vector3(0, 0.02, 0))
+	hole.scale = Vector3(0.2, 1, 0.2)
+	var fingers := []
+	for i in 6:
+		var a := i * TAU / 6.0 + rng.randf_range(-0.2, 0.2)
+		var f := Node3D.new()
+		f.position = Vector3(cos(a), 0, sin(a)) * 1.5
+		f.rotation = Vector3(0, -a, 0)
+		arm.add_child(f)
+		# 三節，往中間彎
+		var seg_parent: Node3D = f
+		for k in 3:
+			var j := Node3D.new()
+			j.position = Vector3(0, 0.0 if k == 0 else 1.1, 0)
+			j.rotation.z = 0.3 + k * 0.35
+			seg_parent.add_child(j)
+			_mi(_cyl(0.1 - k * 0.025, 0.15 - k * 0.025, 1.15, 6), black, j, Vector3(0, 0.57, 0))
+			seg_parent = j
+		f.scale = Vector3(1, 0.01, 1)
+		fingers.append(f)
+	var t := create_tween()
+	t.tween_property(hole, "scale", Vector3.ONE, 0.12)
+	t.set_parallel(true)
+	for f in fingers:
+		t.tween_property(f, "scale", Vector3(1, 1.3, 1), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.set_parallel(false)
+	t.tween_interval(0.45)
+	t.set_parallel(true)
+	for f in fingers:
+		t.tween_property(f, "scale", Vector3(1, 0.01, 1), 0.25).set_ease(Tween.EASE_IN)
+	t.tween_property(hole, "scale", Vector3(0.05, 1, 0.05), 0.4).set_delay(0.2)
+	t.set_parallel(false)
+	t.tween_callback(arm.queue_free)
+	sfx_at("stinger", p + Vector3(0, 0.5, 0), -8.0, 0.1)
+
+
+# 吸雞機開著：羽毛和灰塵被吸向吸嘴
+func _vac_fx() -> void:
+	var f := -cam.global_basis.z
+	var nozzle := cam.global_position + f * 0.8 + cam.global_basis.x * 0.3 + Vector3(0, -0.35, 0)
+	var dist := rng.randf_range(2.0, VAC_RANGE)
+	var side := cam.global_basis.x * rng.randf_range(-1, 1) * dist * 0.35
+	var from := cam.global_position + f * dist + side
+	from.y = player.global_position.y + rng.randf_range(0.1, 0.9)
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.03, 0.05)
+	q.mesh = qm
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color(0.9, 0.87, 0.8) if rng.randf() < 0.7 else Color(0.6, 0.45, 0.3)
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material_override = fm
+	add_child(q)
+	q.global_position = from
+	var t := create_tween()
+	t.tween_property(q, "global_position", nozzle, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(q.queue_free)
+
+
+func _rebuild_gear() -> void:
+	if gear:
+		gear.queue_free()
+		gear = null
+	if tool == 0 or viewmodel == null:
+		return
+	gear = Node3D.new()
+	gear.position = Vector3(0.4, -0.48, -0.72)
+	viewmodel.add_child(gear)
+	var wood := m_wood
+	match tool:
+		1:
+			# 撈網：木柄＋鐵圈＋網
+			_mi(_cyl(0.02, 0.025, 0.7, 8), wood, gear, Vector3(0, 0.05, 0.15), Vector3(-1.1, 0, 0))
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.2
+			ring.outer_radius = 0.23
+			_mi(ring, m_metal, gear, Vector3(0, 0.25, -0.22), Vector3(-0.5, 0, 0))
+			var netm := StandardMaterial3D.new()
+			netm.albedo_color = Color(0.85, 0.82, 0.72, 0.55)
+			netm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			netm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.2
+			cone.bottom_radius = 0.05
+			cone.height = 0.25
+			_mi(cone, netm, gear, Vector3(0, 0.15, -0.28), Vector3(-0.5, 0, 0))
+		2:
+			# 吸雞機：鐵桶＋長吸嘴
+			_mi(_cyl(0.1, 0.1, 0.3, 12), m_rust, gear, Vector3(0.05, -0.05, 0.1), Vector3(PI * 0.5, 0, 0))
+			_mi(_cyl(0.045, 0.06, 0.45, 10), m_metal, gear, Vector3(0, 0.02, -0.25), Vector3(PI * 0.5, 0, 0))
+			_mi(_cyl(0.07, 0.05, 0.06, 10), _black(), gear, Vector3(0, 0.02, -0.48), Vector3(PI * 0.5, 0, 0))
+		3:
+			# 通道的手：黑色的手套，指尖太長
+			var b := _black()
+			_mi(_sphere(0.09, 10), b, gear, Vector3(0, 0, -0.05), Vector3.ZERO, Vector3(1.1, 0.6, 1.3))
+			for k in 4:
+				_mi(_cyl(0.012, 0.02, 0.22, 6), b, gear, Vector3(-0.06 + k * 0.04, 0.0, -0.2), Vector3(PI * 0.5 - 0.3, 0, 0))
+
+
+func _build_toolbar() -> void:
+	toolbar = HBoxContainer.new()
+	toolbar.add_theme_constant_override("separation", 8)
+	toolbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(toolbar)
+	heat_bar = ProgressBar.new()
+	heat_bar.show_percentage = false
+	heat_bar.size = Vector2(160, 10)
+	heat_bar.max_value = 100.0
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.1, 0.06, 0.03, 0.7)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = Color(1.0, 0.7, 0.2)
+	fg.set_corner_radius_all(4)
+	heat_bar.add_theme_stylebox_override("background", bg)
+	heat_bar.add_theme_stylebox_override("fill", fg)
+	heat_bar.visible = false
+	heat_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(heat_bar)
+	_refresh_toolbar()
+
+
+func _refresh_toolbar() -> void:
+	if toolbar == null:
+		return
+	for c in toolbar.get_children():
+		c.queue_free()
+	toolbar.visible = tools_owned() > 1
+	for t in 4:
+		if not tool_owned(t):
+			continue
+		var slot := PanelContainer.new()
+		slot.add_theme_stylebox_override("panel", _ui_box("card_sel" if t == tool else "card", 20, 10))
+		slot.custom_minimum_size = Vector2(84, 84)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 0)
+		slot.add_child(vb)
+		var ic := TextureRect.new()
+		ic.texture = _tex("ui/icon_" + ["player", "net", "vac", "claw"][t])
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(42, 42)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(ic)
+		var l := _ui_label(14, UI_BROWN, true)
+		l.text = "%d %s" % [t + 1, TOOL_NAMES[t]]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(l)
+		toolbar.add_child(slot)
+
+
+func _tool_prompt() -> String:
+	if held != null and not held_naked and not bundle_open:
+		return ""
+	var space := basket_space()
+	match tool:
+		1:
+			if space <= 0:
+				return ""
+			return "[左鍵] 揮網：前面的雞一次撈起來（最多 %d 隻）%s" % [mini(NET_N[net_lv], space), "" if tool_cd <= 0.0 else "…"]
+		2:
+			if vac_locked:
+				return "吸雞機過熱，冷卻中…"
+			if space <= 0 and not bundle_open:
+				return ""
+			if bundle_open:
+				return "吸進來 %d 隻（放開左鍵就可以開始拔毛）" % held_n
+			return "[按住左鍵] 吸雞：對著雞群吸（最多 %d 隻，會過熱）" % mini(VAC_CAP[vac_lv], space)
+		3:
+			if space <= 0:
+				return ""
+			if tool_cd > 0.0:
+				return "通道的手縮回去了（%.0f 秒）" % ceilf(tool_cd)
+			return "[左鍵] 叫通道的手：抓你看著的地方附近的雞（最多 %d 隻）" % mini(CLAW_N[claw_lv], space)
+	return ""
+
+
 func autograb_ok() -> bool:
 	return pluck_lv >= AUTOGRAB_NEED_PLUCK and basket_lv >= AUTOGRAB_NEED_BASKET
 
@@ -2657,6 +3258,8 @@ func grab(target: Chicken = null) -> bool:
 		t0.tween_property(old, "position", old.position + Vector3(0.3, -0.5, 0.3), 0.2)
 		t0.tween_callback(old.queue_free)
 	held_special = ch.special
+	held_n = 1
+	bundle_k = 0.0
 	_remove_real(ch)
 	pool[ch.zone] -= 1
 	sfx("squawk", 2.0, 0.06)
@@ -2674,14 +3277,14 @@ func grab(target: Chicken = null) -> bool:
 
 
 func pluck() -> void:
-	if held == null or held_naked:
+	if held == null or held_naked or bundle_open:
 		return
 	pluck_progress += 1
 	sfx("pluck_%d" % (rng.randi() % 4), 2.0, 0.12)
 	if rng.randf() < 0.3:
 		sfx("buk_%d" % (rng.randi() % 3), -5.0, 0.1)
 	swing_t = 0.6
-	_feather_burst(held.global_position, 10 + 4 * pluck_lv)
+	_feather_burst(held.global_position, (10 + 4 * pluck_lv) * mini(held_n, 4))
 	# 羽毛一把一把變少
 	var f: float = 1.0 - float(pluck_progress) / clicks_needed()
 	held.get_node("Waddle/Feathers").scale = Vector3.ONE * maxf(f, 0.05)
@@ -2694,7 +3297,11 @@ func pluck() -> void:
 			basket_specials.append(held_special)
 			held_special = ""
 		held_naked = true
-		basket += 1
+		basket += held_n
+		var ex: Node3D = held.get_node_or_null("Extras")
+		if ex:
+			for c in ex.get_children():
+				_set_plucked(c)
 		var t := create_tween()
 		t.tween_property(held, "scale", Vector3(0.62, 0.45, 0.62), 0.08)
 		t.tween_property(held, "scale", Vector3.ONE * 0.55, 0.3).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
@@ -2730,7 +3337,9 @@ var _special_mats := {}
 func clicks_needed() -> int:
 	if held_special != "":
 		return SPECIALS[held_special]["clicks"]
-	return PLUCK_CLICKS[pluck_lv]
+	if held_n <= 1:
+		return PLUCK_CLICKS[pluck_lv]
+	return int(ceil(PLUCK_CLICKS[pluck_lv] * (1.0 + (held_n - 1) * bundle_k)))
 
 
 func _special_mat(kind: String) -> StandardMaterial3D:
@@ -3093,10 +3702,24 @@ func _run_automation(delta: float) -> void:
 		b["take"] -= n
 		pool[k] -= n
 		changed = true
+		b["fx"] = b.get("fx", 0) + n
 		_pay(n, b["dest"] == "chute", _piece_pos(b["cell"]) + Vector3(0, 1.4, 0))
 		b["acc"] += n
 	if changed:
 		_counts_changed()
+	# 牌子上的數字（每半秒更新）＋雞被吸進投入口的樣子（畫面上限制數量）
+	bin_label_t -= delta
+	for b in bins:
+		if b.get("fx", 0) > 0:
+			b["fx_cd"] = b.get("fx_cd", 0.0) - delta
+			if b["fx_cd"] <= 0.0 and player.global_position.distance_to(_piece_pos(b["cell"])) < 40.0:
+				b["fx_cd"] = 0.3
+				b["fx"] = 0
+				_bin_intake_fx(b)
+		if bin_label_t <= 0.0:
+			_bin_label(b)
+	if bin_label_t <= 0.0:
+		bin_label_t = 0.5
 	_update_workers(delta)
 	# 傳輸帶上的雞（畫面上最多同時幾十隻）
 	for b in bins:
@@ -3207,6 +3830,8 @@ func _grant_boon(b: Array) -> void:
 				stock[P_LIFT] += int(v)
 			"calm":
 				calm = true
+			"claw":
+				_give_claw()
 		var lab := boon_label(b)
 		var flav: String = b[4] if lab == b[3] else "倉庫裡多了一些看不懂用途的東西。"
 		show_text("%s（投餵獎勵：%s）" % [flav, lab])
@@ -3216,6 +3841,23 @@ func _grant_boon(b: Array) -> void:
 
 
 # 還沒解鎖傳輸帶前，跟傳輸帶、產線有關的獎勵先不講清楚（不劇透還沒出現的系統）
+func _boon_index(kind: String) -> int:
+	for i in BOONS.size():
+		if BOONS[i][1] == kind:
+			return i
+	return -1
+
+
+func _give_claw() -> void:
+	if claw_owned:
+		return
+	claw_owned = true
+	_refresh_toolbar()
+	if not loading:
+		show_banner("新工具：通道的手", "按 4 拿出來，看著遠處的雞群點左鍵")
+		sfx("stinger", -10.0, 0.0)
+
+
 func boon_label(b: Array) -> String:
 	if not belts_ok() and b[1] in BELT_BOONS:
 		return "？？？（之後才用得到）"
@@ -3232,6 +3874,8 @@ func help_text() -> String:
 	if autograb_lv > 0:
 		t += "，拔完自動抓下一隻"
 	t += "）・E 送出"
+	if tools_owned() > 1:
+		t += "・1–4 或滾輪 換工具"
 	if belts_ok():
 		t += "・B 蓋傳輸帶"
 	return t + "・Tab 升級"
@@ -3284,7 +3928,7 @@ func cost(id: String) -> float:
 		"autograb":
 			return -1.0 if autograb_lv >= AUTOGRAB_COST.size() else AUTOGRAB_COST[autograb_lv]
 		"helper":
-			return -1.0 if helpers >= HELPER_SLOTS.size() else 30.0 * pow(1.7, helpers)
+			return -1.0 if helpers >= HELPER_SLOTS.size() else HELPER_COST[helpers]
 		"line":
 			return -1.0 if line_lv >= 5 else [200.0, 2000.0, 20000.0, 200000.0, 2000000.0][line_lv]
 		"machine":
@@ -3292,7 +3936,13 @@ func cost(id: String) -> float:
 		"route":
 			return 0.0
 		"worker":
-			return -1.0 if worker_speed_lv >= 4 else [80.0, 400.0, 2000.0, 10000.0][worker_speed_lv]
+			return -1.0 if worker_speed_lv >= 4 else WORKER_COST[worker_speed_lv]
+		"net":
+			return -1.0 if net_lv >= NET_COST.size() else NET_COST[net_lv]
+		"vac":
+			return -1.0 if vac_lv >= VAC_COST.size() else VAC_COST[vac_lv]
+		"claw":
+			return -1.0 if claw_lv >= CLAW_COST.size() else CLAW_COST[claw_lv]
 	return -1.0
 
 
@@ -3301,6 +3951,8 @@ func buy(id: String, free := false) -> bool:
 	if id == "line" and not free and not unlocked[2]:
 		return false
 	if id == "autograb" and not free and not autograb_ok():
+		return false
+	if id in ["net", "vac", "claw"] and not tool_owned(TOOL_IDS.find(id)):
 		return false
 	if c < 0 or (not free and money < c):
 		if not free:
@@ -3330,6 +3982,12 @@ func buy(id: String, free := false) -> bool:
 			return true
 		"worker":
 			worker_speed_lv += 1
+		"net":
+			net_lv += 1
+		"vac":
+			vac_lv += 1
+		"claw":
+			claw_lv += 1
 	if not ag_before and autograb_ok() and not loading:
 		show_banner("新升級：連續抓雞", "Tab → 玩家。按住左鍵，拔完自動抓下一隻")
 		sfx("unlock", -6.0, 0.0)
@@ -3548,10 +4206,11 @@ const LEDGER_TABS := [
 	["player", "玩家", ["pluck", "basket", "autograb"]],
 	["helper", "幫手", ["helper", "worker", "route"]],
 	["machine", "機械", ["machine", "line"]],
+	["tools", "工具", ["net", "vac", "claw"]],
 ]
 var ledger_tab := 0
 var ledger_tab_btns := []
-const LEDGER_MAX := {"pluck": 5, "basket": 5, "autograb": 3, "helper": 8, "worker": 4, "line": 5}
+const LEDGER_MAX := {"pluck": 5, "basket": 5, "autograb": 3, "helper": 8, "worker": 4, "line": 5, "net": 5, "vac": 5, "claw": 5}
 var ledger_money: Label
 var build_bar: Control
 var build_cards := []
@@ -3660,7 +4319,7 @@ func _build_ledger() -> void:
 	ledger_money = _ui_label(28, Color(1, 1, 0.95), true, 8)
 	mh.add_child(ledger_money)
 	var hint := _ui_label(17, Color(1, 0.93, 0.8), false, 6)
-	hint.text = "Tab 關閉　・　1 2 3 換分頁　・　卡片發亮＝買得起"
+	hint.text = "Tab 關閉　・　數字鍵 換分頁　・　卡片發亮＝買得起"
 	hint.position = Vector2(80, 108)
 	ledger.add_child(hint)
 	# 分頁：玩家、幫手、機械
@@ -3670,7 +4329,7 @@ func _build_ledger() -> void:
 	ledger.add_child(tabs)
 	for t in LEDGER_TABS.size():
 		var tb := Button.new()
-		tb.custom_minimum_size = Vector2(230, 64)
+		tb.custom_minimum_size = Vector2(200, 64)
 		tb.add_theme_font_size_override("font_size", 24)
 		tb.add_theme_font_override("font", load("res://fonts/NotoSansTC_900Black.ttf"))
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
@@ -3759,8 +4418,14 @@ func _set_ledger_tab(t: int) -> void:
 		sfx("ui_click", -6.0, 0.05)
 	ledger_tab = t
 	for id in ledger_rows:
-		ledger_rows[id][4].visible = id in LEDGER_TABS[t][2]
+		ledger_rows[id][4].visible = id in LEDGER_TABS[t][2] and _card_shown(id)
 	_refresh_ledger()
+
+
+# 工具卡：還沒拿到的工具不出現（連分頁都藏起來，直到拿到第一個工具）
+func _card_shown(id: String) -> bool:
+	var ti := TOOL_IDS.find(id)
+	return ti < 0 or tool_owned(ti)
 
 
 func _pip(on: bool) -> Panel:
@@ -3785,6 +4450,9 @@ func _ledger_level(id: String) -> int:
 		"worker": return worker_speed_lv
 		"line": return line_lv
 		"machine": return machine_lv
+		"net": return net_lv
+		"vac": return vac_lv
+		"claw": return claw_lv
 	return -1
 
 
@@ -3796,12 +4464,15 @@ func _refresh_ledger() -> void:
 			else "要先把手勁升到拔一隻 4 下、背簍升到第 %d 級（%d 隻）。現在：%d 下、%d 隻。" % [AUTOGRAB_NEED_BASKET, BASKET_SIZES[AUTOGRAB_NEED_BASKET], PLUCK_CLICKS[pluck_lv], basket_size()])],
 		"helper": ["幫手", "會自己走去抓雞、拔毛、送去加工機。"],
 		"worker": ["幫手的腳程", "幫手走路和拔毛的速度。"],
-		"line": ["產線", ("每個接好的投入口，每秒自動送上傳輸帶的雞。投入口最多 %d 個，越多越貴。" % MAX_BINS) if belts_ok() else "雞寮一樓打開後解鎖。"],
+		"line": ["產線", ("每個接好的投入口，每秒自動把自己那一層的雞收上傳輸帶。只有投入口會收雞，傳輸帶和升降機只負責送，所以每層都要放一個。最多 %d 個。" % MAX_BINS) if belts_ok() else "雞寮一樓打開後解鎖。"],
 		"machine": ["加工機", "每隻雞賣多少錢。丟進通道只拿三成，但有投餵獎勵。"],
 		"route": ["幫手分工", "紅領巾的幫手送加工機賺錢，紫領巾的去通道投餵拿獎勵。新雇的幫手先送加工機。"],
+		"net": ["撈網", "按 2 拿出來。揮一下撈起前面好幾隻，一起拔毛（比一隻一隻拔快）。升級：撈更多隻、一起拔更省力。"],
+		"vac": ["吸雞機", "按 3 拿出來。按住左鍵把一整片雞吸過來，吸太久會過熱。升級：吸得更快更多、更耐熱。"],
+		"claw": ["通道的手", "按 4 拿出來。看著遠處的雞群點一下，通道會伸手抓一大把給你。用越多次，事情越奇怪。"],
 	}
 	var lv_max := {"pluck": PLUCK_CLICKS.size() - 1, "basket": BASKET_SIZES.size() - 1, "autograb": AUTOGRAB_RANGE.size() - 1, "helper": HELPER_SLOTS.size(),
-		"worker": 4, "line": LINE_RATES.size() - 1, "machine": 999}
+		"worker": 4, "line": LINE_RATES.size() - 1, "machine": 999, "net": 5, "vac": 5, "claw": 5}
 	# 現在 → 升級後（滿級時只寫現在）
 	var now_next := {
 		"pluck": ["%d 下" % PLUCK_CLICKS[pluck_lv], "%d 下" % PLUCK_CLICKS[mini(pluck_lv + 1, PLUCK_CLICKS.size() - 1)]],
@@ -3810,9 +4481,12 @@ func _refresh_ledger() -> void:
 			"範圍 %.1f 公尺" % AUTOGRAB_RANGE[mini(autograb_lv + 1, AUTOGRAB_RANGE.size() - 1)]],
 		"helper": ["%d 人" % helpers, "%d 人" % (helpers + 1)],
 		"worker": ["%.1f 公尺／秒" % worker_speed(), "%.1f 公尺／秒" % (2.6 * (1.0 + 0.35 * (worker_speed_lv + 1)) * helper_mult)],
-		"line": ["每個 %s 隻／秒" % _num(LINE_RATES[line_lv] * line_mult), "%s" % _num(LINE_RATES[mini(line_lv + 1, LINE_RATES.size() - 1)] * line_mult)],
+		"line": ["每個投入口 %s 隻／秒" % _num(LINE_RATES[line_lv] * line_mult), "%s" % _num(LINE_RATES[mini(line_lv + 1, LINE_RATES.size() - 1)] * line_mult)],
 		"machine": ["$%.2f" % price(), "$%.2f" % (price() * 1.5)],
 		"route": ["加工機 %d 人　投餵 %d 人" % [workers.size() - feeders(), feeders()], ""],
+		"net": ["一次 %d 隻" % NET_N[net_lv], "%d 隻" % NET_N[mini(net_lv + 1, 5)]],
+		"vac": ["一次 %d 隻、%.1f 秒過熱" % [VAC_CAP[vac_lv], VAC_TIME[vac_lv]], "%d 隻、%.1f 秒" % [VAC_CAP[mini(vac_lv + 1, 5)], VAC_TIME[mini(vac_lv + 1, 5)]]],
+		"claw": ["一次 %d 隻、等 %.1f 秒" % [CLAW_N[claw_lv], CLAW_CD[claw_lv]], "%d 隻、%.1f 秒" % [CLAW_N[mini(claw_lv + 1, 5)], CLAW_CD[mini(claw_lv + 1, 5)]]],
 	}
 	if ledger_money:
 		ledger_money.text = fmt(money)
@@ -3820,10 +4494,12 @@ func _refresh_ledger() -> void:
 		var any := false
 		for id in LEDGER_TABS[t][2]:
 			var c0 := cost(id)
-			if id != "route" and c0 >= 0 and money >= c0 and not (id == "line" and not unlocked[2]) and not (id == "autograb" and not autograb_ok()):
+			if id != "route" and c0 >= 0 and money >= c0 and not (id == "line" and not unlocked[2]) and not (id == "autograb" and not autograb_ok()) and _card_shown(id):
 				any = true
 		var tb: Button = ledger_tab_btns[t]
 		tb.text = LEDGER_TABS[t][1] + ("  ＋" if any else "")
+		if LEDGER_TABS[t][0] == "tools":
+			tb.visible = tools_owned() > 1
 		_set_btn_style(tb, "gold" if t == ledger_tab else "gray")
 	for id in ledger_rows:
 		var r: Array = ledger_rows[id]
@@ -3895,8 +4571,8 @@ const PIECE_HELP := [
 	"直的：雞從後面（或兩側）進來，往綠色箭頭走。",
 	"左彎：雞從黃色箭頭那邊（左側）進來，轉彎後往綠色箭頭走。",
 	"右彎：雞從黃色箭頭那邊（右側）進來，轉彎後往綠色箭頭走。",
-	"升降機：把雞往下送一層。放在樓上的邊緣，下面那層接一格傳輸帶。",
-	"投入口：起點。每個接好的投入口，產線每秒從那一區送雞。最多 8 個、一個比一個貴；空了的區拆下來搬過去就免費。",
+	"升降機：只負責把傳輸帶上的雞往下送一層，自己不會收雞。放在樓上的邊緣，下面那層接一格傳輸帶。",
+	"投入口：唯一會自動收雞的零件。放在哪一層，就把那一層的雞吸進來送上傳輸帶（每層要各放一個）。每秒收幾隻看「產線」等級。最多 8 個；空了的那層拆下來搬過去就免費。",
 ]
 
 
@@ -3960,7 +4636,7 @@ func _update_build_bar() -> void:
 		return
 	_bar_state = st
 	build_bar.visible = building
-	build_desc.text = PIECE_HELP[build_kind] + "\n最後一格要對著加工機或通道，箭頭變綠才算接上。拆掉的零件收進倉庫，下次放免費。"
+	build_desc.text = PIECE_HELP[build_kind] + "\n只有投入口會自動收雞，傳輸帶和升降機只負責送（你和幫手也可以把雞放上去）。最後一格要對著加工機或通道，箭頭變綠才算接上。"
 	for k in build_cards.size():
 		var card: PanelContainer = build_cards[k][0]
 		var sel := k == build_kind
@@ -3996,8 +4672,11 @@ func _input(e: InputEvent) -> void:
 				if building:
 					build_kind = e.keycode - KEY_1
 					_build_ghost()
-				elif ledger.visible and e.keycode <= KEY_3:
-					_set_ledger_tab(e.keycode - KEY_1)
+				elif ledger.visible and e.keycode <= KEY_4:
+					if e.keycode - KEY_1 < LEDGER_TABS.size() and ledger_tab_btns[e.keycode - KEY_1].visible:
+						_set_ledger_tab(e.keycode - KEY_1)
+				elif not ledger.visible and e.keycode <= KEY_4:
+					set_tool(e.keycode - KEY_1)
 			KEY_ESCAPE:
 				if ledger.visible:
 					toggle_ledger()
@@ -4028,13 +4707,26 @@ func _input(e: InputEvent) -> void:
 					_build_ghost()
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			use()
+		elif e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and tools_owned() > 1:
+			var dirv := -1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+			var t := tool
+			for i in 4:
+				t = (t + dirv + 4) % 4
+				if tool_owned(t):
+					break
+			set_tool(t)
 
 
 func use() -> void:
 	if held != null and not held_naked:
-		pluck()
-	else:
-		grab()
+		if not bundle_open:
+			pluck()
+		return
+	match tool:
+		1: _swing_net()
+		2: pass        # 吸雞機：按住左鍵，在 _process 裡吸
+		3: _claw()
+		_: grab()
 
 
 func interact() -> void:
@@ -4074,9 +4766,12 @@ func _prompt() -> String:
 		return "[E] 丟進通道（%d 隻，+$%s）%s" % [basket, fmt(basket * price() * 0.3), nxt]
 	if finished and depth >= MAX_DEPTH and _near_cellar():
 		return "往下走"
-	if held != null and not held_naked:
+	if held != null and not held_naked and not bundle_open:
 		var sp_name: String = (SPECIALS[held_special]["name"] + "　") if held_special != "" else ""
-		return "%s[左鍵] 拔毛  %d / %d" % [sp_name, pluck_progress, clicks_needed()]
+		var batch: String = ("　（這一批 %d 隻一起拔）" % held_n) if held_n > 1 else ""
+		return "%s[左鍵] 拔毛  %d / %d%s" % [sp_name, pluck_progress, clicks_needed(), batch]
+	if tool != 0 and remaining > 0 and _tool_prompt() != "":
+		return _tool_prompt()
 	if remaining > 0 and basket >= basket_size():
 		if basket_size() == 1:
 			return "光溜溜的一隻！拿去加工機或通道（帳本裡把背簍升級，就能一次帶好幾隻）"
@@ -4099,13 +4794,16 @@ func _process(delta: float) -> void:
 
 	# 按住左鍵：連續拔毛
 	pluck_cd -= delta
-	if held != null and not held_naked and not building and not ledger.visible and not ending and not shots_mode \
-			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and pluck_cd <= 0.0:
+	var lmb := not building and not ledger.visible and not ending and not shots_mode \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	tool_cd = maxf(0.0, tool_cd - delta)
+	_update_vacuum(delta, lmb)
+	if held != null and not held_naked and not bundle_open and lmb and pluck_cd <= 0.0:
 		pluck_cd = 0.18
 		pluck()
 	# 連續抓雞：按住左鍵，手上沒有要拔的雞就自動抓附近下一隻（背簍滿了就停）
 	autograb_cd -= delta
-	if autograb_lv > 0 and (held == null or held_naked) and basket < basket_size() and remaining > 0 \
+	if autograb_lv > 0 and tool == 0 and (held == null or held_naked) and basket < basket_size() and remaining > 0 \
 			and not building and not ledger.visible and not ending and not shots_mode and autograb_cd <= 0.0 \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		autograb_cd = 0.25
