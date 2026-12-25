@@ -57,13 +57,15 @@ func _process(_d: float) -> bool:
 		check(p.chickens.size() == 99, "the yard does not refill")
 		for i in 8:
 			p.pluck()
-		check(p.basket == 1 and p.held == null, "8 plucks puts it in the basket")
+		check(p.basket == 1 and p.held != null and p.held_naked, "8 plucks: the naked chicken stays in hand and counts as basket")
+		check(not p.grab(), "basket of 1 is full: can't grab another")
 		p.debug_pose(p.MACHINE_POS + Vector3(-2.0, 0, 0), 0.0, 0.0)
 	if frame == 8:
 		p.interact()
 		check(p.money > 0.99 and p.sold == 1, "machine pays for it")
+		check(p.held == null, "the naked chicken leaves the hand")
 		p.money = 10000
-		check(p.buy("basket") and p.buy("pluck") and p.buy("helper"), "buy upgrades")
+		check(p.buy("basket") and p.buy("pluck"), "buy upgrades")
 		aim_at_nearest()
 	if frame == 10:
 		p.grab()
@@ -82,7 +84,7 @@ func _process(_d: float) -> bool:
 		check(not p.unlocked[1], "still locked with 11 left")
 		catch_one()
 		check(p.unlocked[1] and p.gates[1] == null, "catching 90 opens the run gate")
-		check(p.chickens.size() == 10 + 30, "30 real chickens appear in the run")
+		check(p.chickens.size() == 10 + p.ZONE_REAL[1], "real chickens appear in the run")
 		# 自己蓋：投入口 → 直的 → 轉彎 → 加工機
 		var m0: float = p.money
 		check(p.place_piece(Vector3i(5, 0, -18), p.P_BIN, 2), "place a bin")
@@ -114,6 +116,10 @@ func _process(_d: float) -> bool:
 		for k in range(2, 6):
 			p._unlock(k)
 		check(p.gates[3] == null, "stair barriers removed")
+		# 幫手：自己走去抓、拔毛、送貨（測試時走快一點）
+		p.helper_mult = 6.0
+		p.buy("helper", true)
+		p.buy("helper", true)
 		walk_from = Vector3(p.LANE_X[0], 0.05, p.RAMP_Z.x + 0.8)
 		p.debug_pose(walk_from, 0.0, 0.0)
 		Input.action_press("ui_up")
@@ -124,6 +130,7 @@ func _process(_d: float) -> bool:
 			var col = p.player.get_slide_collision(i)
 			print("     hit ", col.get_collider(), " at ", col.get_position(), " n ", col.get_normal(), " shape pos ", col.get_collider().global_position)
 		check(p.player.position.y > 2.2, "can walk up the stairs to the second floor")
+		print("     worker states: ", p.workers.map(func(w): return w["state"] + "@" + str(w["where"]) + " pos " + str(w["node"].position) + " path " + str(w["path"]) + " zone " + str(w["zone"])), " delivered ", p.worker_delivered)
 		# 樓上的投入口：升降機往下，併進一樓那條線
 		p.place_piece(Vector3i(7, 1, -25), p.P_BIN, 1, true)
 		p.place_piece(Vector3i(8, 1, -25), p.P_LIFT, 2, true)
@@ -157,20 +164,22 @@ func _process(_d: float) -> bool:
 		for i in 5:
 			p.buy("line", true)
 		p.line_mult = 2000.0
-	if frame > 520 and frame < 3000 and p.finished and p.depth >= p.MAX_DEPTH and not p.ending:
+	if frame > 520 and frame < 8000 and p.finished and p.depth >= p.MAX_DEPTH and not p.ending:
 		check(p.remaining == 0, "count reaches 0")
+		check(p.worker_delivered > 0, "helpers walk, catch, pluck and deliver on their own (%d)" % p.worker_delivered)
 		check(p.event_i == p.EVENTS.size(), "all strange events happened")
 		check(p.boon_i == p.BOONS.size(), "all feeding boons happened")
 		check(p.cellar_pit.visible, "cellar opens after the last chicken")
 		p.debug_pose(Vector3(2.0, -4.1, 1.2), PI * 0.5, 0.0)
-		frame = 4000
-	if frame == 4010:
+		frame = 9000
+	if frame == 9010:
 		check(p._near_heart(), "can reach the mother")
 		p.interact()
 		check(p.ending and "餵了她" in p.ending_text, "ending mentions how many were fed")
 		print("RESULT ", "PASS" if fails.is_empty() else "FAIL")
 		quit(0 if fails.is_empty() else 1)
-	if frame == 3000:
+	if frame == 8000:
+		print("     pools ", p.pool, " workers ", p.workers.map(func(w): return w["state"] + "@" + str(w["where"]) + " zone " + str(w["zone"]) + " path " + str(w["path"].size())))
 		check(false, "finished within time")
 		quit(1)
 	return false

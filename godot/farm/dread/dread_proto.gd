@@ -110,7 +110,7 @@ var rate_label: Label
 var depth_label: Label
 var prompt_label: Label
 var note_label: Label
-var ledger: PanelContainer
+var ledger: Control
 var ledger_rows := {}
 var ledger_ids: Array = ["tool", "scarecrow", "fert", "grow", "dig"]
 var ending_text := "外婆：「歡迎回家。」\n\n\n試玩版到這裡結束"

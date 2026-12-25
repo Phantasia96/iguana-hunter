@@ -155,6 +155,29 @@ def main():
         dict(n=600, colors=[(190, 184, 176)], length=10, width=2, angle=np.pi / 2, jitter=0.4, alpha=110),
     ])
     save(fe, "feathers.png")
+    # 工人的衣服：紅格子襯衫、丹寧吊帶褲、草帽
+    n = 256
+    x = np.arange(n)
+    band = lambda w, off: ((x + off) % 64 < w).astype(float)
+    vert = band(18, 0)[None, :] * np.ones((n, 1))
+    hor = band(18, 0)[:, None] * np.ones((1, n))
+    thin_v = band(3, 30)[None, :] * np.ones((n, 1))
+    thin_h = band(3, 30)[:, None] * np.ones((1, n))
+    base = np.array((178, 52, 40), float)
+    plaid = np.ones((n, n, 3)) * base
+    plaid = plaid * (1 - 0.35 * vert[..., None]) * (1 - 0.35 * hor[..., None])
+    plaid = plaid * (1 - thin_v[..., None] * 0.0) + thin_v[..., None] * np.array((60, 30, 25)) * 0.6
+    plaid = plaid * (1 - thin_h[..., None] * 0.4) + thin_h[..., None] * np.array((230, 215, 190)) * 0.4
+    plaid *= (0.9 + fbm(n, 0.02, 3)[..., None] * 0.2)
+    save(plaid, "plaid.png")
+    den = lerp(np.array((52, 72, 105), float), np.array((92, 118, 150), float), fbm(n, 0.01, 3, aniso=(0.3, 1.0)))
+    diag = ((np.add.outer(x, x) % 6) < 3).astype(float)
+    den *= (0.92 + diag[..., None] * 0.08)
+    save(den, "denim.png")
+    straw = lerp(np.array((175, 135, 70), float), np.array((235, 200, 120), float), fbm(n, 0.012, 3, aniso=(0.2, 1.0)))
+    weave = ((np.add.outer(x // 8, x // 8) % 2) == 0).astype(float)
+    straw *= (0.9 + weave[..., None] * 0.12)
+    save(straw, "straw.png")
     # 雞網：六角形鐵絲，透明背景
     n = 256
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))

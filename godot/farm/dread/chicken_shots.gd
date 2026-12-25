@@ -40,6 +40,64 @@ func _ready() -> void:
 		await shot("c13_build")
 		get_tree().quit()
 		return
+	if "--ui" in args:
+		p.calm = true
+		# 1. 拔光的雞拿在手上
+		var best = p.chickens[0]
+		for ch in p.chickens:
+			if ch.node.position.distance_to(Vector3(-1, 0, -5)) < best.node.position.distance_to(Vector3(-1, 0, -5)):
+				best = ch
+		p.debug_pose(best.node.position + Vector3(0.2, 0, 1.3), 0.1, -0.55)
+		await frames(2)
+		p.grab()
+		for k in 8:
+			p.pluck()
+		p.debug_pose(p.player.position, 0.1, -0.3)
+		await frames(30)
+		await shot("u1_naked")
+		# 2. 幫手在院子裡走來走去
+		p.helper_mult = 3.0
+		for k in 3:
+			p.buy("helper", true)
+		p.debug_pose(Vector3(-2.5, 0, 0.0), -0.25, -0.25)
+		await frames(160)
+		await shot("u2_workers")
+		# 近看一個幫手
+		var w = p.workers[0]
+		w["node"].position = Vector3(0.5, 0, -3.0)
+		w["state"] = "hold"
+		w["node"].rotation.y = PI
+		p.debug_pose(Vector3(0.5, 0, -0.8), 0.0, -0.2)
+		await frames(5)
+		await shot("u3_worker_close")
+		# 3. 帳本
+		p.money = 2350
+		p.buy("basket", true)
+		p.buy("pluck", true)
+		p.toggle_ledger()
+		await frames(10)
+		await shot("u4_ledger")
+		p.toggle_ledger()
+		# 4. 開門的提示
+		p.debug_pose(Vector3(3.0, 0, -11.5), 0.0, -0.1)
+		p._unlock(1)
+		await frames(40)
+		await shot("u5_unlock")
+		# 5. 建造時的零件卡
+		for k in range(2, 6):
+			p._unlock(k)
+		p.debug_build_demo()
+		p.money = 500
+		p.debug_pose(Vector3(3.2, 0, -12.5), -0.5, -0.55)
+		await frames(10)
+		p.build_kind = p.P_LEFT
+		p.build_dir = 1
+		p._build_ghost()
+		p.set_building(true)
+		await frames(20)
+		await shot("u6_build")
+		get_tree().quit()
+		return
 	if "--chickens" in args:
 		p.calm = true
 		p.debug_pose(Vector3(-1.2, 0, -3.6), 0.15, -0.42)
