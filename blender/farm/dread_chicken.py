@@ -619,6 +619,9 @@ def comb_outline(hi):
 EYES = {"L": (-1, 0.0385), "R": (1, 0.0445)}   # 右眼比較大，看起來呆呆的
 
 
+STARE = None      # 變異雞（dread_chicken_mutate.py）：瞳孔半徑。有值時兩眼一起正對前方、眼皮全開
+
+
 def build_common(part, hi=True):
     skin2 = (2.0, 0.5)
     # 眼睛周圍的紅臉皮：貼著頭的表面，邊緣不整齊
@@ -643,9 +646,9 @@ def build_common(part, hi=True):
         cols, rows = (18, 11) if hi else (7, 5)
         ellipsoid(part, c, (r, r, r), cols, rows, fixed(EYE), {"eye_" + nm: 1.0}, (2.0, 1.0))
         # 瞳孔：很小的一點，兩眼方向不一樣
-        d = Vector((s * 0.24, 1.0, (0.16 if s < 0 else -0.06))).normalized()
+        d = Vector((s * 0.24, 1.0, (0.16 if s < 0 else -0.06)) if STARE is None else (s * -0.10, 1.0, 0.0)).normalized()
         rot = d.to_track_quat("Z", "Y").to_matrix()
-        pr = 0.0125 if hi else 0.015
+        pr = (STARE or 0.0125) if hi else 0.015
         ellipsoid(part, Vector(c) + d * (r - 0.0035), (pr, pr, 0.0055), 12 if hi else 5, 5 if hi else 3, fixed(PUPIL),
                   {"eye_" + nm: 1.0}, (2.0, 1.0), rot)
         if hi:
@@ -653,7 +656,7 @@ def build_common(part, hi=True):
             ellipsoid(part, Vector(c) + g * (r + 0.0012), (0.0035,) * 3, 6, 4, fixed((1, 1, 1)), {"eye_" + nm: 1.0},
                       (2.0, 1.0))
             # 上眼皮：半開，一臉沒睡醒；下眼皮是眼袋
-            lid = Matrix.Rotation(0.60, 3, "X") @ Matrix.Rotation(s * (0.10 if s > 0 else 0.22), 3, "Y")
+            lid = Matrix.Rotation(0.60 if STARE is None else 1.05, 3, "X") @ Matrix.Rotation(s * (0.10 if s > 0 else 0.22), 3, "Y")
             ellipsoid(part, c, (r * 1.09,) * 3, 18, 6, fixed(mix(FACE, SKIN, 0.35)), {"lid_" + nm: 1.0}, skin2, lid,
                       0.14, 1.0)
             low = Matrix.Rotation(math.pi + 0.25, 3, "X")
@@ -1197,6 +1200,15 @@ def material():
     return m
 
 
+def export(out):
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=out, export_format="GLB", export_animation_mode="NLA_TRACKS", export_yup=True,
+        export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_normals=True, export_apply=False,
+        export_materials="EXPORT", export_optimize_animation_size=True, export_frame_step=1)
+    print("WROTE", out, os.path.getsize(out) // 1024, "KB")
+
+
 def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = FPS
@@ -1217,12 +1229,7 @@ def build(out):
            (("Feathers", feathers), ("Common", common), ("Naked", naked), ("Flock", flock))}
     make_anims(arm)
     if out:
-        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-        bpy.ops.export_scene.gltf(
-            filepath=out, export_format="GLB", export_animation_mode="NLA_TRACKS", export_yup=True,
-            export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_normals=True, export_apply=False,
-            export_materials="EXPORT", export_optimize_animation_size=True, export_frame_step=1)
-        print("WROTE", out, os.path.getsize(out) // 1024, "KB")
+        export(out)
     return arm, obs
 
 

@@ -113,6 +113,7 @@ class Chicken:
 	var zone := 0
 	var claimed := false
 	var special := ""                 # 特殊雞："gold" 金雞、"scream" 尖叫雞、"mud" 紅泥雞
+	var mut := 0                      # 變異階段（見「變異」那一段）
 	var life := 0.0
 	var node: ChickenModel
 	var scared := false               # 正在逃
@@ -278,7 +279,7 @@ func save_data() -> Dictionary:
 		"basket": basket, "event_i": event_i, "boon_i": boon_i, "sell_i": sell_i, "stock": stock.duplicate(), "boon_owed": boon_owed.duplicate(),
 		"pieces": pcs, "pos": [player.position.x, player.position.y, player.position.z], "yaw": yaw,
 		"finished": finished, "tension": tension, "play_time": play_time,
-		"net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
+		"mut_seen": mut_seen, "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
 	}
 
 
@@ -316,6 +317,7 @@ func apply_save(d: Dictionary) -> void:
 	calm = bool(d.get("calm", false))
 	basket = int(d.get("basket", 0))
 	event_i = int(d.get("event_i", 0))
+	mut_seen = clampi(int(d.get("mut_seen", 0)), 0, MUT_LINES.size() - 1)
 	if ver < 2:
 		# 怪事的清單換過了：已經過了的就算發生過，不再補放
 		var left := 0
@@ -600,9 +602,9 @@ func _make_chicken_materials() -> void:
 const ChickenModel := preload("res://farm/dread/chicken_model.gd")
 
 
-func _make_chicken(plucked := false) -> ChickenModel:
+func _make_chicken(plucked := false, mut := 0, breed := -1) -> ChickenModel:
 	var c := ChickenModel.new()
-	c.setup(ChickenModel.pick_breed(rng.randf()), plucked)
+	c.setup(breed if breed >= 0 else ChickenModel.pick_breed(rng.randf()), plucked, mut)
 	return c
 
 
@@ -1488,7 +1490,7 @@ func _send_on_belt(b: Dictionary, delay: float) -> void:
 	var path: Array = b["path"]
 	if path.size() < 2:
 		return
-	var c := _make_chicken(true)
+	var c := _make_chicken(true, roll_mut())
 	c.play("shiver")
 	c.scale = Vector3.ONE * 0.7
 	add_child(c)
@@ -2072,10 +2074,11 @@ func _update_workers(delta: float) -> void:
 					if t == null or t not in chickens:
 						w["state"] = "pick"
 						continue
+					var breed := t.node.breed
 					_remove_real(t)
 					pool[t.zone] -= 1
 					w["target"] = null
-					var c := _make_chicken()
+					var c := _make_chicken(false, t.mut, breed)
 					c.scale = Vector3.ONE * 0.75
 					c.position = Vector3(0, 0.15, -0.3)
 					c.rotation = Vector3(0.2, PI * 0.5, 0)
@@ -2332,10 +2335,11 @@ func _layout_hud() -> void:
 
 # ───────────────────────── 雞
 
-func _spawn_chicken(k: int) -> void:
+func _spawn_chicken(k: int, can_mutate := true) -> void:
 	var ch := Chicken.new()
 	ch.zone = k
-	ch.node = _make_chicken()
+	ch.mut = roll_mut() if can_mutate else 0
+	ch.node = _make_chicken(false, ch.mut)
 	add_child(ch.node)
 	ch.node.position = _zone_point(k)
 	ch.target = _zone_point(k)
@@ -2352,14 +2356,22 @@ func _update_chickens(delta: float) -> void:
 		if watch_t > 0.0:
 			# 全部停下來，轉頭看著你
 			var lp := player.global_position - n.global_position
-			n.rotation.y = lerp_angle(n.rotation.y, atan2(-lp.x, -lp.z) + PI, delta * 8.0)
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(-lp.x, -lp.z), delta * 8.0)
 			n.play("stare", 0.3)
 			ch.scared = false
 			continue
+		if ch.mut > 0:
+			# 變異的雞不逃。你靠近，牠就停下來，慢慢轉過來盯著你
+			ch.scared = false
+			var see := player.global_position - n.global_position
+			if absf(see.y) < 1.0 and Vector2(see.x, see.z).length() < MUT_STARE_RANGE:
+				n.rotation.y = lerp_angle(n.rotation.y, atan2(-see.x, -see.z), delta * 1.6)
+				n.play("stare", 0.4)
+				continue
 		var to := ch.target - n.position
 		var away := n.position - player.position
 		away.y = 0
-		if not calm and away.length() < 1.6 and absf(player.position.y - zone_y(ch.zone)) < 1.0:
+		if not calm and ch.mut == 0 and away.length() < 1.6 and absf(player.position.y - zone_y(ch.zone)) < 1.0:
 			to = away.normalized() * 2.0
 			ch.peck = 0.0
 			if not ch.scared:
@@ -2445,7 +2457,8 @@ func _promote_flock(f: Vector2i) -> Chicken:
 	mm.set_instance_transform(f.y, Transform3D(Basis().scaled(Vector3.ONE * 0.0001), t.origin))
 	var ch := Chicken.new()
 	ch.zone = k
-	ch.node = _make_chicken()
+	ch.mut = roll_mut()
+	ch.node = _make_chicken(false, ch.mut)
 	add_child(ch.node)
 	ch.node.position = t.origin
 	ch.node.basis = t.basis
@@ -2636,7 +2649,8 @@ func _bundle_extras() -> void:
 	var want := mini(held_n - 1, 3)
 	var spots := [Vector3(0.28, 0.05, 0.1), Vector3(-0.25, 0.08, 0.15), Vector3(0.05, 0.3, 0.2)]
 	while ex.get_child_count() < want:
-		var c := _make_chicken(held_naked)
+		var i := ex.get_child_count()
+		var c := _make_chicken(held_naked, held_extra_muts[i] if i < held_extra_muts.size() else 0)
 		c.position = spots[ex.get_child_count()]
 		c.rotation.y = rng.randf_range(-0.6, 0.6)
 		c.scale = Vector3.ONE * 0.85
@@ -2678,10 +2692,17 @@ func _take_bundle(got: Array, k: float) -> void:
 	held_special = ""
 	held_n = got.size()
 	bundle_k = k
-	held = _make_chicken()
+	# 這一批裡變異最深的拿在最前面，拔光時才看得到
+	var muts := got.map(func(c: Chicken) -> int: return c.mut)
+	muts.sort()
+	muts.reverse()
+	muts[0] = maxi(muts[0], mut_due())
+	held_extra_muts = muts.slice(1)
+	bit = false
+	held = _make_chicken(false, muts[0])
 	held.play("held")
 	held.scale = Vector3.ONE * 0.55
-	held.position = Vector3(-0.05, 0.02, -0.1)      # 稍微拿高一點，看得到兩隻腳在踢
+	held.position = HELD_POS      # 稍微拿高一點，看得到兩隻腳在踢
 	held.rotation = Vector3(0.15, PI * 0.62, 0.25)
 	tool_holder.add_child(held)
 	_bundle_extras()
@@ -2694,6 +2715,7 @@ func _add_to_bundle(ch: Chicken) -> void:
 	_remove_real(ch)
 	pool[ch.zone] -= 1
 	held_n += 1
+	held_extra_muts.append(ch.mut)
 	_bundle_extras()
 	_counts_changed()
 
@@ -3070,17 +3092,21 @@ func grab(target: Chicken = null) -> bool:
 		t0.tween_property(old, "position", old.position + Vector3(0.3, -0.5, 0.3), 0.2)
 		t0.tween_callback(old.queue_free)
 	held_special = ch.special
+	var breed := ch.node.breed
 	held_n = 1
 	bundle_k = 0.0
 	_remove_real(ch)
 	pool[ch.zone] -= 1
 	sfx("squawk", 2.0, 0.06)
-	held = _make_chicken()
+	var m := 0 if held_special != "" else maxi(ch.mut, mut_due())
+	held_extra_muts = []
+	bit = false
+	held = _make_chicken(false, m, breed)
 	held.play("held")
 	if held_special != "":
 		_style_special(held, held_special)
 	held.scale = Vector3.ONE * 0.55
-	held.position = Vector3(-0.05, 0.02, -0.1)      # 稍微拿高一點，看得到兩隻腳在踢
+	held.position = HELD_POS      # 稍微拿高一點，看得到兩隻腳在踢
 	held.rotation = Vector3(0.15, PI * 0.62, 0.25)
 	tool_holder.add_child(held)
 	pluck_progress = 0
@@ -3102,6 +3128,8 @@ func pluck() -> void:
 	var f: float = 1.0 - float(pluck_progress) / clicks_needed()
 	held.set_pluck(1.0 - f)
 	held.once("pluck")
+	if held_mut() >= 2 and not bit and pluck_progress * 2 >= clicks_needed():
+		_bite()
 	if pluck_progress >= clicks_needed():
 		# 拔光了：光溜溜的雞繼續拿在手上，背簍變大以後抓下一隻時才塞進背簍
 		held.set_plucked()
@@ -3120,6 +3148,8 @@ func pluck() -> void:
 		var t := create_tween()
 		t.tween_property(held, "scale", Vector3(0.62, 0.45, 0.62), 0.08)
 		t.tween_property(held, "scale", Vector3.ONE * 0.55, 0.3).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		if held_mut() > 0:
+			_reveal_mut()
 
 
 # 送出去了：手上那隻光溜溜的雞自己飛過去（不再另外變出一隻）
@@ -3138,6 +3168,89 @@ func _drop_held(dest: Vector3) -> bool:
 	return true
 
 
+# ───────────────────────── 變異：羽毛底下先變，拔了毛才看得到
+# 雞是地窖裡的外婆生的。餵得越多，她越想起自己是誰，新生的雞就越像她。
+# 節奏照模擬：平常有賣有餵的玩家大約 8–13 分鐘遇到第 1 階段、20–23 分鐘遇到第 2 階段。
+# 一隻都不餵也會遇到第 1 階段（抓滿 1,000 隻，約 20 分鐘），但很少，也不會再往下變。
+
+const MUT_FED := [0, 50, 300]             # 餵到這個數量，開始出現第 1、2 階段
+const MUT_CAUGHT := 1000                  # 沒怎麼餵的玩家：抓到這個數量也會出現第 1 階段
+const MUT_CHANCE := [[0.0, 0.0], [0.18, 0.0], [0.14, 0.14]]      # 每個進度下，第 1、2 階段各佔幾成
+const MUT_CHANCE_UNFED := 0.06
+const MUT_STARE_RANGE := 5.0
+const MUT_LINES := [
+	["", ""],
+	["肚皮上有一條縫。不像傷口，比較像閉著的眼睛。", "外婆的筆記：不要一直看肚子。"],
+	["那條縫睜開了。是人的眼睛，而且牠認得你。", "外婆的筆記：餵越多，越像她。"],
+]
+const HELD_POS := Vector3(-0.05, 0.02, -0.1)
+const HELD_LOOK := Vector3(-0.21, 0.15, 0.09)       # 第一次拔出來：舉到眼前
+const HELD_FACE := Vector3(0.15, PI, 0.0)
+var mut_seen := 0                         # 玩家親手拔出來過的最高階段
+var held_extra_muts: Array = []           # 這一批裡，拿在後面那幾隻的階段
+var bit := false                          # 手上這隻已經咬過了
+var reveal_t := 0.0                       # 正在看拔出來的東西（這段時間不自動抓下一隻）
+var _bite_told := false
+
+
+# 現在最深會出現第幾階段
+func mut_stage() -> int:
+	if fed >= MUT_FED[2]:
+		return 2
+	return 1 if fed >= MUT_FED[1] or TOTAL - remaining >= MUT_CAUGHT else 0
+
+
+func roll_mut() -> int:
+	var st := mut_stage()
+	if st == 0:
+		return 0
+	var r := rng.randf()
+	if fed < MUT_FED[1]:
+		return 1 if r < MUT_CHANCE_UNFED else 0
+	var c: Array = MUT_CHANCE[st]
+	return 1 if r < c[0] else (2 if r < c[0] + c[1] else 0)
+
+
+# 剛到新階段：下一隻親手抓的一定是，玩家不會因為運氣不好錯過。一次只前進一階段
+func mut_due() -> int:
+	return mut_seen + 1 if mut_stage() > mut_seen else 0
+
+
+func held_mut() -> int:
+	return held.mut if held != null else 0
+
+
+func _bite() -> void:
+	bit = true
+	held.once("panic")
+	sfx("squawk", 3.0, 0.1)
+	swing_t = 1.6
+	if not _bite_told and mut_seen < 2:
+		_bite_told = true
+		show_text("牠咬住你的手，不肯放。嘴裡有牙，是人的牙。")
+
+
+# 拔光了才看到肚皮上的東西。第一次遇到會停下來讓你看清楚，之後只是一瞬間
+func _reveal_mut() -> void:
+	var m := held.mut
+	var first := m > mut_seen
+	reveal_t = 2.6 if first else 0.5
+	if m == 2:
+		var h := held
+		h.belly_eye(false)
+		get_tree().create_timer(0.9 if first else 0.25).timeout.connect(func() -> void:
+			if is_instance_valid(h):
+				h.belly_eye(true)
+				if first:
+					sfx("stinger", -4.0, 0.0))
+	if not first:
+		return
+	mut_seen = m
+	if m == 1:
+		sfx("stinger", -9.0, 0.0)
+	show_text("%s\n%s" % [MUT_LINES[m][0], MUT_LINES[m][1]])
+
+
 # ───────────────────────── 特殊雞（只有玩家親手抓得到）
 # 後期產線很快，但這幾種雞幫手和產線都碰不到，親手抓的獎勵比產線多。
 
@@ -3150,9 +3263,10 @@ const SPECIALS := {
 func clicks_needed() -> int:
 	if held_special != "":
 		return SPECIALS[held_special]["clicks"]
+	var bite := 1 if held_mut() >= 2 else 0        # 長牙的會咬住你的手，要多拔一下
 	if held_n <= 1:
-		return PLUCK_CLICKS[pluck_lv]
-	return int(ceil(PLUCK_CLICKS[pluck_lv] * (1.0 + (held_n - 1) * bundle_k)))
+		return PLUCK_CLICKS[pluck_lv] + bite
+	return int(ceil(PLUCK_CLICKS[pluck_lv] * (1.0 + (held_n - 1) * bundle_k))) + bite
 
 
 func _style_special(node: ChickenModel, kind: String) -> void:
@@ -3208,7 +3322,7 @@ func _update_specials(delta: float) -> void:
 
 
 func spawn_special(kind: String, zone: int) -> void:
-	_spawn_chicken(zone)
+	_spawn_chicken(zone, false)
 	var ch: Chicken = chickens.back()
 	ch.special = kind
 	ch.life = 100.0
@@ -3423,7 +3537,7 @@ func _feed(n: int) -> void:
 
 func _fly_to(dest: Vector3, n: int) -> void:
 	for k in mini(n, 5):
-		var c := _make_chicken(true)
+		var c := _make_chicken(true, roll_mut())
 		c.scale = Vector3.ONE * 0.8
 		add_child(c)
 		c.global_position = cam.global_position + (-cam.global_basis.z) * 0.6 + Vector3(0, -0.4, 0)
@@ -4580,6 +4694,8 @@ func _prompt() -> String:
 		return "%s[左鍵] 拔毛  %d / %d%s" % [sp_name, pluck_progress, clicks_needed(), batch]
 	if tool != 0 and remaining > 0 and _tool_prompt() != "":
 		return _tool_prompt()
+	if reveal_t > 0.6:
+		return ""      # 讓你看清楚牠的肚皮，提示先不要擋住
 	if remaining > 0 and basket >= basket_size():
 		if basket_size() == 1:
 			return "光溜溜的一隻！拿去加工機或通道（帳本裡把背簍升級，就能一次帶好幾隻）"
@@ -4612,7 +4728,7 @@ func _process(delta: float) -> void:
 	# 連續抓雞：按住左鍵，手上沒有要拔的雞就自動抓附近下一隻（背簍滿了就停）
 	autograb_cd -= delta
 	if autograb_lv > 0 and tool == 0 and (held == null or held_naked) and basket < basket_size() and remaining > 0 \
-			and not building and not ledger.visible and not ending and not shots_mode and autograb_cd <= 0.0 \
+			and reveal_t <= 0.0 and not building and not ledger.visible and not ending and not shots_mode and autograb_cd <= 0.0 \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		autograb_cd = 0.25
 		var tgt := _autograb_target()
@@ -4624,7 +4740,12 @@ func _process(delta: float) -> void:
 	viewmodel.position = Vector3(0, sin(now * 1.7) * 0.006, 0) if hand_bob else Vector3.ZERO
 	play_time += delta
 	# 光溜溜的雞在手上抖來抖去
-	if held != null and held_naked:
+	reveal_t = maxf(0.0, reveal_t - delta)
+	if held != null and held_naked and held.mut > 0:
+		# 變異的不抖。牠把肚皮轉過來對著你
+		held.rotation = held.rotation.lerp(HELD_FACE, minf(1.0, delta * 6.0))
+		held.position = held.position.lerp(HELD_LOOK if reveal_t > 0.6 else HELD_POS, minf(1.0, delta * 5.0))
+	elif held != null and held_naked:
 		held.rotation = Vector3(0.15 + sin(now * 7.0) * 0.08, PI * 0.62, 0.25 + sin(now * 9.0) * 0.18)
 
 	prompt_label.text = _prompt()

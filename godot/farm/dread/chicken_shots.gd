@@ -427,8 +427,8 @@ func _ready() -> void:
 
 
 # ───────────────────────── 新雞的近拍和影片
-# 近拍：--faces breeds|naked|special|pluck|crowd
-# 影片：--film faces|yard|hand|naked，搭配 godot 的 --write-movie 檔名.avi --fixed-fps 24
+# 近拍：--faces breeds|naked|special|pluck|crowd|mutant|mutant1|mutant2|mutant_yard
+# 影片：--film faces|yard|hand|naked|mutant，搭配 godot 的 --write-movie 檔名.avi --fixed-fps 24
 
 func look_from(from: Vector3, to: Vector3, fov := 45.0) -> void:
 	p.cam.fov = fov
@@ -475,8 +475,14 @@ func new_chicken(args: PackedStringArray) -> void:
 		get_viewport().scaling_3d_scale = 1.0
 		for ch in p.chickens:
 			ch.node.visible = ch.zone == 0
+	if film and kind == "mutant":
+		await film_mutant()
+		return
 	if kind == "hand":
 		await film_hand()
+		return
+	if kind in ["mutant1", "mutant2", "mutant_yard"]:
+		await mutant_play(kind)
 		return
 	if kind == "yard":
 		await film_yard()
@@ -499,6 +505,16 @@ func new_chicken(args: PackedStringArray) -> void:
 				c.set_plucked()
 				row.append(c)
 			look_from(c0 + Vector3(0.0, 0.48, 1.8), c0 + Vector3(0, 0.33, 0), 48.0)
+		"mutant":
+			# 上排有毛、下排拔光：0 正常、1 眼神不對、2 長牙
+			for k in 6:
+				var c = p.ChickenModel.new()
+				c.setup(0, k >= 3, k % 3)
+				p.add_child(c)
+				c.position = c0 + Vector3(-1.15 + k * 0.46, 0, 0)
+				c.rotation.y = PI + 0.3 - 0.12 * k
+				c.play("idle", 0.0)
+			look_from(c0 + Vector3(0.0, 0.5, 2.1), c0 + Vector3(0, 0.33, 0), 48.0)
 		"special":
 			for k in 3:
 				var c = put(0, c0 + Vector3(-0.6 + k * 0.6, 0, 0), 0.4 - 0.4 * k, ["idle", "run", "peck"][k])
@@ -529,6 +545,77 @@ func film_yard() -> void:
 		if f >= 22:
 			p.player.position += Vector3(-0.2, 0, -1.0).normalized() * 0.055
 		await frames(1)
+
+
+# 遊戲照跑，但中間的畫面不畫，最後兩格才畫（沒有顯示卡時快很多）
+func skip(n: int) -> void:
+	get_viewport().disable_3d = true
+	await frames(maxi(n - 2, 0))
+	get_viewport().disable_3d = false
+	await frames(2)
+
+
+# 實際玩起來的變異雞：mutant1、mutant2 在手上拔光，mutant_yard 在院子裡盯著你
+# 搭配 godot 的 --fixed-fps 10，等待的時間才不會因為軟體算圖而拖很久
+func mutant_play(kind: String) -> void:
+	for n in p.get_children():
+		if n is CanvasLayer:
+			n.visible = true
+	p.set_quality(true)
+	get_viewport().scaling_3d_scale = 1.0
+	p.fed = p.MUT_FED[2]
+	p.boon_i = 5
+	if kind == "mutant_yard":
+		p.mut_seen = 2
+		p.debug_pose(Vector3(1.0, 0, -3.0), 0.0, -0.3)
+		for i in 7:
+			var ch = p.Chicken.new()
+			ch.mut = 1 + i % 2
+			ch.node = p._make_chicken(false, ch.mut)
+			p.add_child(ch.node)
+			ch.node.position = Vector3(-0.6 + 0.55 * i, 0, -4.9 - 0.4 * (i % 3))
+			p.chickens.append(ch)
+		await skip(26)
+		await shot("mut_yard")
+		p.watch_t = 4.0
+		await skip(18)
+		await shot("mut_turn")
+		return
+	var m := 1 if kind == "mutant1" else 2
+	p.mut_seen = m - 1
+	p.debug_pose(Vector3(1.0, 0, -3.6), 0.0, -0.4)
+	await skip(2)
+	p.grab(p.chickens[0])
+	await skip(3)
+	await shot("mut%d_a_held" % m)
+	while not p.held_naked:
+		p.pluck()
+		if p.bit and p.pluck_progress * 2 <= p.clicks_needed() + 1:
+			await skip(3)
+			await shot("mut%d_b_bite" % m)
+	await skip(6)
+	await shot("mut%d_c_shut" % m)
+	await skip(7)
+	await shot("mut%d_d_open" % m)
+
+
+# 影片：第 1 階段、第 2 階段各拔一隻（--fixed-fps 12）
+func film_mutant() -> void:
+	for n in p.get_children():
+		if n is CanvasLayer:
+			n.visible = true
+	p.fed = p.MUT_FED[2]
+	p.boon_i = 5
+	p.debug_pose(Vector3(1.0, 0, -3.6), 0.0, -0.4)
+	for m in 2:
+		await frames(3)
+		p.basket = 0
+		p.grab(p.chickens[m * 7])
+		await frames(8)
+		while not p.held_naked:
+			p.pluck()
+			await frames(4 if p.bit and p.pluck_progress == 5 else 2)
+		await frames(26)
 
 
 # 抓一隻、拔到光

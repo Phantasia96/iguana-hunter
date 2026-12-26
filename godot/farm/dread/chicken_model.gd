@@ -3,6 +3,8 @@
 extends Node3D
 
 const SCENE := preload("res://assets/farm/dread_chicken.glb")
+# 變異雞（blender/farm/dread_chicken_mutate.py）：1 眼神不對、2 長牙。骨架和動作跟原本的一樣
+const SCENES := [SCENE, preload("res://assets/farm/dread_chicken_m1.glb"), preload("res://assets/farm/dread_chicken_m2.glb")]
 const SHADER := preload("res://farm/dread/chicken.gdshader")
 const FLOCK_SHADER := preload("res://farm/dread/chicken_flock.gdshader")
 const STROKES := preload("res://farm/dread/tex/feathers.png")
@@ -21,6 +23,8 @@ const BREEDS := [
 ]
 
 static var _mat: ShaderMaterial
+static var _shut_mesh: Mesh
+static var _open_mesh: Mesh
 
 var rig: Node3D
 var anim: AnimationPlayer
@@ -28,6 +32,7 @@ var feathers: MeshInstance3D
 var naked: MeshInstance3D
 var common: MeshInstance3D
 var breed := 0
+var mut := 0                 # 變異階段：0 正常、1 眼神不對、2 長牙
 var main_color := Color.WHITE
 var plucked := false
 var base_anim := "idle"
@@ -50,9 +55,10 @@ static func material() -> ShaderMaterial:
 	return _mat
 
 
-func setup(breed_i: int, naked_now := false) -> void:
+func setup(breed_i: int, naked_now := false, mut_i := 0) -> void:
 	breed = breed_i
-	rig = SCENE.instantiate()
+	mut = clampi(mut_i, 0, SCENES.size() - 1)
+	rig = SCENES[mut].instantiate()
 	rig.scale = Vector3.ONE * SIZE
 	add_child(rig)
 	anim = rig.find_child("AnimationPlayer")
@@ -62,7 +68,9 @@ func setup(breed_i: int, naked_now := false) -> void:
 	feathers = rig.find_child("Feathers")
 	common = rig.find_child("Common")
 	naked = rig.find_child("Naked")
-	rig.find_child("Flock").free()      # 遠處雞群才用
+	var far := rig.find_child("Flock")      # 遠處雞群才用
+	if far != null:
+		far.free()
 	for mi: MeshInstance3D in [feathers, common, naked]:
 		mi.material_override = material()
 		mi.extra_cull_margin = 0.3      # 翅膀張開會超出原本的範圍
@@ -95,6 +103,19 @@ func set_pluck(k: float) -> void:
 func set_plucked() -> void:
 	plucked = true
 	set_pluck(1.0)
+
+
+# 肚皮上那隻眼睛：先閉著，再睜開（閉著的樣子借第 1 階段的皮膚）
+func belly_eye(open: bool) -> void:
+	if mut != 2:
+		return
+	if _open_mesh == null:
+		_open_mesh = naked.mesh
+	if _shut_mesh == null:
+		var tmp := SCENES[1].instantiate() as Node
+		_shut_mesh = (tmp.find_child("Naked") as MeshInstance3D).mesh
+		tmp.free()
+	naked.mesh = _open_mesh if open else _shut_mesh
 
 
 func make_gold() -> void:
