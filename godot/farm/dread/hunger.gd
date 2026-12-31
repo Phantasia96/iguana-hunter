@@ -138,10 +138,12 @@ func mood() -> String:
 
 
 func save() -> Dictionary:
-	return {"hunger": hunger, "raids": raids, "taken": taken}
+	return {"hunger": hunger, "raids": raids, "taken": taken, "raid_t": raid_t}
 
 
 func restore(d: Dictionary) -> void:
-	hunger = clampf(float(d.get("hunger", 0.0)), 0.0, 0.95)
+	raid_t = clampf(float(d.get("raid_t", 0.0)), 0.0, RAID_SEC)      # 存檔時她還在上面，讀檔後也還在
+	hunger = clampf(float(d.get("hunger", 0.0)), 0.0, 1.0 if active() else 0.95)
+	_grab_cd = 2.4
 	raids = int(d.get("raids", 0))
 	taken = int(d.get("taken", 0))
