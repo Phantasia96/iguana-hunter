@@ -90,7 +90,10 @@ def run(cfg, verbose=False, feed_frac=0.0):
         per = min(opts)
         dist = 5 if bins[zone] > 0 else D[zone]
         trip = 2 * dist / 5.5 + 1.0
-        return cfg['hand_eff'] / (per + trip / b)
+        # 樓層規則：三樓要背對等雞爬過來、還會被叼走；四樓要繞到雞的背後。
+        # tests/_bot.gd 量到三樓大約是二樓的 0.85–0.95 倍，這裡用 0.85
+        rule = cfg.get('floor_rule', [1, 1, 1, 1, 1, 1])[zone]
+        return cfg['hand_eff'] * rule / (per + trip / b)
 
     while sum(pool) > 0 and t < 5 * 3600:
         zone = max([k for k in range(6) if unlocked[k] and pool[k] > 0], default=0)
@@ -274,6 +277,7 @@ HAND['cost'] = dict(
 HAND['helper_list'] = [30, 50, 150, 600, 6000, 50000, 180000, 400000]
 HAND['sell_bonus'] = float(sys.argv[sys.argv.index('--sb') + 1]) if '--sb' in sys.argv else 1.0
 HAND['mud_to_chute'] = 0.6
+HAND['floor_rule'] = [1, 1, 1, 1, 0.85, 0.85]
 
 if __name__ == '__main__':
     if '--hand' in sys.argv:
