@@ -64,6 +64,7 @@ func run() -> void:
 	p.pluck_lv = 4
 	p.basket_lv = 4
 	p.tool = 1
+	p.watch_told = true      # 跳過第一次上三樓的 45 秒寬限，量真正會被叼的情況
 	var r3 = catch_loop(p, 3, 0.0, 60.0)
 	print("2F normal net: %.0f /min" % r3[0])
 	for w in [1.5, 3.0, 5.0, 8.0]:

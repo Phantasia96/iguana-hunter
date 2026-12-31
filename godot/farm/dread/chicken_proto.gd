@@ -2425,9 +2425,11 @@ const WATCH_WAKE_R := 11.0          # 背後多遠以內的擺設會活過來
 const WATCH_WAKE_DT := 0.22         # 每隔多久活過來一隻
 const WATCH_AWAKE_MAX := 70         # 三樓同時最多幾隻在動
 const WATCH_STEAL_WAIT := 2.5      # 在你背後蹲多久就會叼
-const WATCH_STEAL_CD := 1.6
+const WATCH_STEAL_CD := 4.0
+const WATCH_GRACE := 45.0           # 第一次上三樓，先給你 45 秒學規則，不會被叼
 var watch_wake_t := 0.0
 var watch_steal_cd := 0.0
+var watch_grace := 0.0
 var watch_steals := 0
 var watch_told := false
 var watch_step_t := 0.0
@@ -2454,13 +2456,14 @@ func _watch_step(ch: Chicken, delta: float) -> bool:
 	ch.scared = false
 	if is_seen(n.global_position):
 		n.anim.speed_scale = 0.0     # 定格：動作停在被看到的那一刻
+		ch.peck = 0.0                # 被看到一次，叼人的計時就重來
 		return true
 	# 往你正背後聚過來（每隻各自偏一點），轉身時剛好一整堆在你面前
 	var back := cam.global_basis.z
 	back.y = 0.0
 	back = back.normalized()
 	var side := Vector3(back.z, 0, -back.x)
-	var off := float(ch.get_instance_id() % 17) / 16.0 - 0.5
+	var off := float(posmod(ch.get_instance_id(), 17)) / 16.0 - 0.5
 	var spot := player.global_position + back * (1.1 + absf(off) * 1.2) + side * off * 2.0
 	var to := spot - n.global_position
 	to.y = 0.0
@@ -2471,10 +2474,11 @@ func _watch_step(ch: Chicken, delta: float) -> bool:
 		# 到了你背後：蹲著等。蹲太久就伸嘴叼
 		n.play("idle", 0.2)
 		ch.peck += delta
-		if ch.peck > WATCH_STEAL_WAIT:
+		if ch.peck > WATCH_STEAL_WAIT and watch_grace <= 0.0:
 			ch.peck = 0.0
 			_watch_steal(ch)
 		return true
+	ch.peck = 0.0                    # 還在爬：計時只算蹲在背後的時間
 	var v := to / L * minf(WATCH_CREEP, L / maxf(delta, 0.001))
 	n.position += v * delta
 	n.position.y = zone_y(WATCH_ZONE)
@@ -2508,8 +2512,11 @@ func _watch_wake(delta: float) -> void:
 	watch_steal_cd = maxf(0.0, watch_steal_cd - delta)
 	if not on_watch_floor():
 		return
+	if watch_grace > 0.0:
+		watch_grace -= delta
 	if not watch_told and not loading:
 		watch_told = true
+		watch_grace = WATCH_GRACE
 		show_banner("三樓的雞只在你沒看牠們的時候動", "轉過身，聽背後的腳步聲，再轉回來抓。別背對太久")
 	watch_wake_t -= delta
 	var awake := 0

@@ -99,6 +99,7 @@ func run() -> void:
 	var pool0: int = p.pool[k]
 	b.node.position = c + Vector3(0, 0, 1.5)
 	p.watch_steal_cd = 0.0
+	p.watch_grace = 0.0
 	for i in 30:
 		p._update_chickens(0.05)
 	check(p.basket == 5, "剛爬到背後還不會叼（給你轉身的時間）")
