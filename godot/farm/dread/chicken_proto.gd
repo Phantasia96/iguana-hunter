@@ -2518,8 +2518,12 @@ func _restock_flock(delta: float) -> void:
 
 
 # 補回來的雞面向哪裡
-func _flock_basis(_k: int, _p: Vector3) -> Basis:
-	return Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.88, 1.12))
+func _flock_basis(k: int, p: Vector3) -> Basis:
+	var a := rng.randf() * TAU
+	if k == GAZE_ZONE and gaze_node != null:
+		var d := gaze_pos - p
+		a = atan2(-d.x, -d.z)      # 四樓補回來的雞也面向那個東西
+	return Basis(Vector3.UP, a).scaled(Vector3.ONE * rng.randf_range(0.88, 1.12))
 
 
 # 只有玩家身邊那一層的雞群用完整網格，其他的用簡化網格（省下大半三角形）
