@@ -105,7 +105,7 @@ func _ready() -> void:
 		p.fed = 1000
 		p._check_boons()
 		p.machine_busy_t = 30.0
-		p.debug_pose(Vector3(12.8, 0, -12.2), 2.5, -0.12)
+		p.debug_pose(Vector3(13.5, 0, -13.5), 2.55, 0.0)
 		for k in 30:
 			await frames(1)
 		await shot("g1_machine_front")
@@ -137,11 +137,11 @@ func _ready() -> void:
 		var zc: Rect2 = p.zone_rect(3)
 		p.debug_pose(Vector3(zc.get_center().x, p.zone_y(3), zc.get_center().y + 4.0), 0.0, -0.22)
 		await frames(10)
-		for k in 25:
-			p._update_vacuum(1.0 / 30.0, true)
-			await frames(1)
+		p.shots_lmb = true
+		await get_tree().create_timer(0.9).timeout
 		await shot("g5_vac")
-		p._update_vacuum(0.1, false)
+		p.shots_lmb = false
+		await frames(3)
 		for k in 80:
 			p.pluck()
 		p.basket = 0
@@ -153,14 +153,13 @@ func _ready() -> void:
 		Engine.time_scale = 0.04
 		p.tool_cd = 0.0
 		p._claw()
-		var names := ["g7_claw_rise", "g8_claw_grab", "g9_claw_drag"]
-		var waits := [0.32, 0.72, 1.0]
-		var t0 := Time.get_ticks_msec()
-		for w in 3:
-			# 遊戲時間 = 真實時間 × 0.04
-			while (Time.get_ticks_msec() - t0) / 1000.0 * 0.04 < waits[w]:
-				await frames(1)
-			await shot(names[w])
+		# 用遊戲時間等（計時器跟著 time_scale 變慢）
+		await get_tree().create_timer(0.3).timeout
+		await shot("g7_claw_rise")
+		await get_tree().create_timer(0.35).timeout
+		await shot("g8_claw_grab")
+		await get_tree().create_timer(0.35).timeout
+		await shot("g9_claw_drag")
 		Engine.time_scale = 1.0
 		get_tree().quit()
 		return

@@ -1260,6 +1260,9 @@ func _build_machine() -> void:
 	pm_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pm_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm_m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	pm_m.albedo_texture = _soft_dot()
+	pm_m.vertex_color_use_as_albedo = true
+	pm_m.render_priority = 100      # 畫在後處理之後，不然半透明的煙會被蓋掉
 	machine_puff.material_override = pm_m
 	var grad := Gradient.new()
 	grad.set_color(0, Color(1, 1, 1, 0.8))
@@ -1314,17 +1317,19 @@ func _build_machine() -> void:
 		sign.pixel_size = 0.0035
 		sign.modulate = Color(0.62, 0.1, 0.06)
 		sign.outline_size = 0
-		sign.position = Vector3(0.18, 0, -0.025)
+		sign.render_priority = 120      # 畫在後處理之後，不然會被蓋掉
+		sign.font_size = 84
+		sign.position = Vector3(0.1, 0, -0.025)
 		sign.rotation.y = PI
 		board.add_child(sign)
 		# 雞腿：肉（圓）＋骨頭（白色棒子和兩顆圓頭）
-		var meat := _mi(_sphere(0.12, 10), _mat(Color(0.75, 0.4, 0.18), 0.6), board, Vector3(-0.6, 0.03, -0.04))
+		var meat := _mi(_sphere(0.12, 10), _mat(Color(0.75, 0.4, 0.18), 0.6), board, Vector3(-0.66, 0.03, -0.04))
 		meat.scale = Vector3(1.0, 1.25, 0.5)
 		var bone := _mat(Color(0.96, 0.94, 0.88), 0.5)
-		var b0 := _mi(_cyl(0.025, 0.025, 0.2, 6), bone, board, Vector3(-0.66 + 0.0, -0.14, -0.04))
+		var b0 := _mi(_cyl(0.025, 0.025, 0.2, 6), bone, board, Vector3(-0.72, -0.14, -0.04))
 		b0.rotation.z = -0.5
-		_mi(_sphere(0.035, 6), bone, board, Vector3(-0.73, -0.22, -0.04))
-		_mi(_sphere(0.035, 6), bone, board, Vector3(-0.68, -0.25, -0.04))
+		_mi(_sphere(0.035, 6), bone, board, Vector3(-0.79, -0.22, -0.04))
+		_mi(_sphere(0.035, 6), bone, board, Vector3(-0.74, -0.25, -0.04))
 	# 前面的控制盤：錶、運轉燈、紅色急停鈕
 	_mi(_box(Vector3(0.9, 0.5, 0.06)), steel, m, Vector3(0, BELT_H + 1.15, -MACHINE_HALF - 0.04))
 	_mi(_cyl(0.11, 0.11, 0.04, 14), _mat(Color(0.95, 0.93, 0.85), 0.4), m, Vector3(-0.22, BELT_H + 1.17, -MACHINE_HALF - 0.08), Vector3(PI * 0.5, 0, 0))
@@ -3536,12 +3541,12 @@ func _vac_sound(delta: float) -> void:
 		vac_loop_p.bus = "SFX"
 		vac_loop_p.volume_db = -80.0
 		add_child(vac_loop_p)
-	var want := -6.0 if vac_on else -80.0
-	vac_loop_p.volume_db = move_toward(vac_loop_p.volume_db, want, delta * (120.0 if vac_on else 160.0))
+	_glide(vac_loop_p, 0.5 if vac_on else 0.0, delta, 4.0 if vac_on else 3.0)   # 啟動、停止音效接手，循環只要很快淡入淡出
 	vac_loop_p.pitch_scale = 1.0 + vac_heat / 100.0 * 0.25
-	if vac_loop_p.volume_db > -79.0 and not vac_loop_p.playing:
+	var lin: float = vac_loop_p.get_meta("lin", 0.0)
+	if lin > 0.001 and not vac_loop_p.playing:
 		vac_loop_p.play()
-	elif vac_loop_p.volume_db <= -79.0 and vac_loop_p.playing:
+	elif lin <= 0.001 and vac_loop_p.playing:
 		vac_loop_p.stop()
 
 
@@ -3576,7 +3581,7 @@ func _animate_gear(delta: float) -> void:
 				vac_cone.visible = vac_spin > 0.02
 				var cm: StandardMaterial3D = vac_cone.material_override
 				cm.uv1_offset.y = fposmod(cm.uv1_offset.y + delta * 2.2, 1.0)
-				cm.albedo_color.a = 0.55 * vac_spin
+				cm.albedo_color.a = 0.28 * vac_spin
 			if vac_glow_mat:
 				var h := vac_heat / 100.0
 				vac_glow_mat.emission = Color(0.3, 1.0, 0.35).lerp(Color(1.0, 0.15, 0.05), h)
@@ -3626,7 +3631,7 @@ func _claw() -> void:
 	for ch in got:
 		pts.append(ch.node.global_position)
 	_take_bundle(got, CLAW_K[claw_lv])
-	_claw_fx(p, pts)
+	_claw_fx(p, pts, true)
 	claw_uses += 1
 	tension = minf(1.0, tension + 0.01)
 	sfx("stinger", -24.0 + minf(claw_uses, 30) * 0.3, 0.1)
@@ -3642,14 +3647,18 @@ func _claw() -> void:
 # 通道的手：地面裂開、土噴起來，七根濕亮的黑手指從洞裡伸出來，
 # 往中間合攏把雞抓成一團，再整把拖回地底。洞慢慢闔上。
 # 雞被拖下去之後，過一下才從你腳邊的土裡送到手上。
-func _claw_fx(p: Vector3, pts: Array) -> void:
+func _claw_fx(p: Vector3, pts := [], to_hand := false) -> void:
 	var root := Node3D.new()
 	add_child(root)
 	root.global_position = p + Vector3(0, 0.03, 0)
 	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.03, 0.025, 0.03)
-	wet.roughness = 0.12
-	wet.metallic_specular = 0.9
+	wet.albedo_color = Color(0.045, 0.03, 0.04)
+	wet.roughness = 0.2
+	wet.metallic_specular = 0.75
+	wet.rim_enabled = true
+	wet.rim = 0.35
+	wet.rim_tint = 0.5
+	var nail := _mat(Color(0.78, 0.72, 0.6), 0.35)
 	var pit := StandardMaterial3D.new()
 	pit.albedo_color = Color(0, 0, 0)
 	pit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -3709,13 +3718,17 @@ func _claw_fx(p: Vector3, pts: Array) -> void:
 			j.position = Vector3(0, 0.0 if k == 0 else lens[k - 1], 0)
 			j.rotation.z = -0.15 + k * 0.05     # 一開始往外張開
 			seg_parent.add_child(j)
-			var r0 := 0.17 - k * 0.045
-			var r1 := 0.13 - k * 0.045 if k < 2 else 0.012
+			var r0 := 0.12 - k * 0.03
+			var r1 := 0.085 - k * 0.025 if k < 2 else 0.01
 			_mi(_cyl(r1, r0, lens[k], 8), wet, j, Vector3(0, lens[k] * 0.5, 0))
-			_mi(_sphere(r0 * 1.15, 8), wet, j, Vector3.ZERO)
+			_mi(_sphere(r0 * 1.3, 8), wet, j, Vector3.ZERO, Vector3.ZERO, Vector3(1, 0.8, 1))   # 關節鼓起來
+			if k == 2:
+				# 指尖：發黃的長指甲，往內勾
+				var tipn := _mi(_cyl(0.004, 0.05, 0.32, 6), nail, j, Vector3(-0.04, lens[k] + 0.12, 0))
+				tipn.rotation.z = 0.45
 			joints.append(j)
 			seg_parent = j
-		f.scale = Vector3(1, 0.01, 1)
+		f.position.y = -3.4      # 從洞底下冒出來（地板會擋住還在地下的部分）
 		fingers.append(f)
 	# 被抓的雞：在原地被拉到中間，跟手指一起沉下去
 	var dummies := []
@@ -3734,7 +3747,7 @@ func _claw_fx(p: Vector3, pts: Array) -> void:
 	t.tween_property(cracks, "scale", Vector3.ONE, 0.25).set_ease(Tween.EASE_OUT)
 	# 2. 手指衝出來（0.3 秒）
 	for f in fingers:
-		t.tween_property(f, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.08 + rng.randf() * 0.06)
+		t.tween_property(f, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.08 + rng.randf() * 0.06)
 	# 3. 雞被扯到中間
 	for c in dummies:
 		var to := p + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.3, 1.1), rng.randf_range(-0.5, 0.5))
@@ -3770,7 +3783,7 @@ func _claw_fx(p: Vector3, pts: Array) -> void:
 	t.set_parallel(false)
 	t.tween_callback(root.queue_free)
 	# 雞從你腳邊的土裡被送上來
-	var bundle := held
+	var bundle := held if to_hand else null
 	if bundle:
 		bundle.visible = false
 		get_tree().create_timer(1.05).timeout.connect(func() -> void:
@@ -3805,6 +3818,7 @@ func _vac_fx() -> void:
 
 
 var net_anim_t := 0.0
+var shots_lmb := false     # 截圖用：假裝按住左鍵
 var vac_loop_p: AudioStreamPlayer
 var vac_spin := 0.0
 var vac_fan: Node3D
@@ -3869,6 +3883,22 @@ func _net_bag_mesh(R: float, depth: float) -> ArrayMesh:
 	return st.commit()
 
 
+# 煙囪的煙：中間白、邊緣透明的圓點
+var _soft_tex: ImageTexture
+func _soft_dot() -> ImageTexture:
+	if _soft_tex:
+		return _soft_tex
+	var S := 64
+	var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+	for y in S:
+		for x in S:
+			var d := Vector2(x - S * 0.5 + 0.5, y - S * 0.5 + 0.5).length() / (S * 0.5)
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0) ** 1.6))
+	img.generate_mipmaps()
+	_soft_tex = ImageTexture.create_from_image(img)
+	return _soft_tex
+
+
 # 吸力的漩渦：一條條往吸嘴流的白線，越遠越淡
 func _streak_texture() -> ImageTexture:
 	if _streak_tex:
@@ -3924,8 +3954,8 @@ func _build_net_gear() -> void:
 	hoop_m.metallic = 0.8
 	# 桿子從手裡往前上方伸出去
 	var dir := Vector3(0, 0.36, -0.93).normalized()
-	var base := Vector3(0, -0.1, 0.16)
-	var L := 0.9
+	var base := Vector3(0, -0.08, 0.14)
+	var L := 0.72
 	var rot_x := atan2(dir.z, dir.y)
 	var mid := base + dir * L * 0.5
 	_mi(_cyl(0.013, 0.015, L, 12), alu, gear, mid, Vector3(rot_x, 0, 0))
@@ -3938,7 +3968,7 @@ func _build_net_gear() -> void:
 	var tip := base + dir * L
 	_mi(_cyl(0.02, 0.017, 0.06, 10), hoop_m, gear, tip - dir * 0.02, Vector3(rot_x, 0, 0))
 	# 鐵圈＋網袋：圈子稍微往上翻，網袋往下垂
-	var R := 0.23
+	var R := 0.26
 	var head := Node3D.new()
 	head.position = tip + dir * (R - 0.01)
 	head.rotation = Vector3(-0.6, 0, 0.15)
@@ -3955,6 +3985,12 @@ func _build_net_gear() -> void:
 	netm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	netm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	netm.roughness = 0.9
+	netm.render_priority = 100      # 畫在後處理之後，不然網子會被蓋掉、只剩一圈鐵圈
+	netm.emission_enabled = true
+	netm.emission_texture = _net_texture()
+	netm.emission = Color(0.45, 0.43, 0.38)    # 網子在逆光、陰影裡也看得清楚
+	netm.backlight_enabled = true
+	netm.backlight = Color(0.5, 0.48, 0.42)
 	var bag := MeshInstance3D.new()
 	bag.mesh = _net_bag_mesh(R - 0.004, 0.42)
 	bag.material_override = netm
@@ -4056,7 +4092,7 @@ func _build_vac_gear() -> void:
 	# 吸力的漩渦：從喇叭口往前張開的半透明錐體，紋路往吸嘴流
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.1
-	cone.bottom_radius = 1.5
+	cone.bottom_radius = 1.0
 	cone.height = VAC_RANGE - 1.0
 	cone.radial_segments = 24
 	cone.cap_top = false
@@ -4070,6 +4106,7 @@ func _build_vac_gear() -> void:
 	cm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	cm.no_depth_test = false
 	cm.uv1_scale = Vector3(3, 1, 1)
+	cm.render_priority = 100
 	cm.proximity_fade_enabled = true
 	cm.proximity_fade_distance = 0.6
 	cm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
@@ -4079,7 +4116,7 @@ func _build_vac_gear() -> void:
 	vac_cone.mesh = cone
 	vac_cone.material_override = cm
 	vac_cone.position = Vector3(c.x, c.y + 0.05, mouth_z - 0.14 - cone.height * 0.5)
-	vac_cone.rotation = Vector3(-PI * 0.5 + 0.06, 0, 0)
+	vac_cone.rotation = Vector3(-PI * 0.5 + 0.16, 0, 0)   # 往下對著地上的雞
 	vac_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	vac_cone.visible = false
 	gear.add_child(vac_cone)
@@ -5343,7 +5380,8 @@ func _build_audio() -> void:
 	loop_chute = _loop_3d("loop_chute", CHUTE_POS + Vector3(0, 0.3, 0), 3.0)
 	loop_heart = _loop_player("loop_heart", "SFX")
 	# 音效先讀進來，第一次播的時候才不會頓一下
-	for fn in ["stinger", "reward", "unlock", "chute_feed", "coin", "machine_sell", "gate_open"]:
+	for fn in ["stinger", "reward", "unlock", "chute_feed", "coin", "machine_sell", "gate_open",
+			"net_swing", "net_catch", "vac_start", "vac_stop", "vac_pop", "vac_overheat", "claw_rise", "claw_drag"]:
 		_snd(fn)
 	loop_flocks.append(null)
 	for k in range(1, ZONE_POOL.size()):
@@ -6122,6 +6160,7 @@ func _process(delta: float) -> void:
 	pluck_cd -= delta
 	var lmb := not building and not ledger.visible and not ending and not shots_mode \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	lmb = lmb or shots_lmb
 	tool_cd = maxf(0.0, tool_cd - delta)
 	_update_vacuum(delta, lmb)
 	if held != null and not held_naked and not bundle_open and lmb and pluck_cd <= 0.0:
