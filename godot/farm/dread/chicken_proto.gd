@@ -30,7 +30,7 @@ const UNLOCK_TEXT := [
 	"雞寮的大門打開了。裡面比外面看起來還要大。",
 	"通往二樓的木板拆掉了。",
 	"通往三樓的木板拆掉了。樓上很安靜，安靜到聽得見你背後的腳步聲。",
-	"四樓的木板拆掉了。最上面那層的雞，全都朝著同一個方向。",
+	"四樓的木板拆掉了。最上面那層的雞，全都朝著同一個方向。那裡吊著什麼東西。",
 ]
 const LANE_X := [-9.0, -7.4, -5.8]       # 雞寮裡三道樓梯（往二、三、四樓），都在左邊靠前
 const RAMP_Z := Vector2(-22.6, -28.6)    # 樓梯從前面往後爬
@@ -280,6 +280,7 @@ func save_data() -> Dictionary:
 		"pieces": pcs, "pos": [player.position.x, player.position.y, player.position.z], "yaw": yaw,
 		"finished": finished, "tension": tension, "play_time": play_time,
 		"mut_seen": mut_seen, "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
+		"watch_told": watch_told, "watch_steals": watch_steals, "gaze_told": gaze_told,
 	}
 
 
@@ -335,6 +336,9 @@ func apply_save(d: Dictionary) -> void:
 	vac_lv = clampi(int(d.get("vac_lv", 0)), 0, 5)
 	claw_lv = clampi(int(d.get("claw_lv", 0)), 0, 5)
 	claw_uses = int(d.get("claw_uses", 0))
+	watch_told = bool(d.get("watch_told", false))
+	watch_steals = int(d.get("watch_steals", 0))
+	gaze_told = bool(d.get("gaze_told", false))
 	# 第 4 版以前，投餵 1000 隻的獎勵是「售價 +10%」：已經拿過的人保留加成，另外補給通道的手
 	claw_owned = bool(d.get("claw_owned", false)) or (ver < 4 and boon_i > _boon_index("claw"))
 	if ver < 4 and boon_i > _boon_index("claw"):
@@ -2352,9 +2356,10 @@ func _spawn_chicken(k: int, can_mutate := true) -> void:
 func _update_chickens(delta: float) -> void:
 	watch_t = maxf(0.0, watch_t - delta)
 	_watch_wake(delta)
+	_update_gaze(delta)
 	for ch in chickens:
 		var n := ch.node
-		if _watch_step(ch, delta):
+		if _watch_step(ch, delta) or _gaze_step(ch, delta):
 			continue
 		if watch_t > 0.0:
 			# 全部停下來，轉頭看著你
@@ -2545,7 +2550,151 @@ func _watch_wake(delta: float) -> void:
 		_promote_flock(Vector2i(k, best))
 
 
-func _aimed_chicken() -> Chicken:
+
+# ───────────────────────── 樓層規則：四樓「牠們都在看那個東西」
+# 四樓天花板垂下來一團黑色的東西，所有的雞都轉頭盯著它。
+# 雞只要看得到你（你站在牠和那個東西之間、牠的前方）就抓不起來；只有背對你的雞抓得到。
+# 那個東西每隔一陣子換一個位置，整層的雞跟著轉頭，你得重新繞到牠們背後。
+# 玩法因此變成：先看它在哪 → 繞到離它最遠的那一邊 → 朝著它一路抓過去 → 它一動，換邊。
+const GAZE_ZONE := 5
+const GAZE_FRONT := 0.15            # 你在雞前方多少（cos）以內算「被牠看到」：約 ±80 度
+const GAZE_MOVE_T := 38.0           # 多久換一次位置
+const GAZE_SLIDE_T := 4.0           # 換位置花幾秒
+var gaze_pos := Vector3.ZERO        # 現在那個東西在哪（地上那一點）
+var gaze_from := Vector3.ZERO
+var gaze_to := Vector3.ZERO
+var gaze_t := 0.0                   # 距離下一次換位置
+var gaze_slide := 0.0               # 換位置的進度（0 = 沒在換）
+var gaze_told := false
+var gaze_node: Node3D
+var gaze_flock_t := 0.0
+
+
+func on_gaze_floor() -> bool:
+	return unlocked.size() > GAZE_ZONE and unlocked[GAZE_ZONE] and absf(player.global_position.y - zone_y(GAZE_ZONE)) < 1.0 \
+		and zone_rect(GAZE_ZONE).grow(1.0).has_point(Vector2(player.global_position.x, player.global_position.z))
+
+
+# 四樓這個位置的雞看不看得到你（看得到就抓不起來）
+func gaze_sees_player(p: Vector3) -> bool:
+	if gaze_node == null or not on_gaze_floor():
+		return false
+	var look := gaze_pos - p
+	look.y = 0.0
+	var me := player.global_position - p
+	me.y = 0.0
+	if look.length() < 0.3 or me.length() < 0.05:
+		return false
+	return look.normalized().dot(me.normalized()) > GAZE_FRONT
+
+
+func _gaze_pick() -> Vector3:
+	var r := zone_rect(GAZE_ZONE).grow(-3.0)
+	var p := Vector3(rng.randf_range(r.position.x, r.end.x), zone_y(GAZE_ZONE), rng.randf_range(r.position.y, r.end.y))
+	# 不要換到離原本太近的地方
+	for t in 8:
+		if p.distance_to(gaze_pos) > 9.0:
+			break
+		p = Vector3(rng.randf_range(r.position.x, r.end.x), zone_y(GAZE_ZONE), rng.randf_range(r.position.y, r.end.y))
+	return p
+
+
+func _build_gaze() -> void:
+	gaze_node = Node3D.new()
+	add_child(gaze_node)
+	var black := _black()
+	# 從天花板垂下來的繩子＋一團黑色的東西＋往下垂的觸手
+	_mi(_cyl(0.03, 0.03, 1.0, 6), black, gaze_node, Vector3(0, 1.9, 0))
+	var body := _mi(_sphere(0.45, 14), black, gaze_node, Vector3(0, 1.2, 0))
+	body.scale = Vector3(1.0, 1.25, 1.0)
+	for i in 7:
+		var a := i * TAU / 7.0
+		var t := _mi(_cyl(0.015, 0.05, 0.6 + (i % 3) * 0.2, 5), black, gaze_node, Vector3(cos(a) * 0.25, 0.65 - (i % 3) * 0.08, sin(a) * 0.25))
+		t.rotation = Vector3(sin(a) * 0.25, 0, cos(a) * 0.25)
+	var em := StandardMaterial3D.new()
+	em.albedo_color = Color(0.9, 0.1, 0.05)
+	em.emission_enabled = true
+	em.emission = Color(1.0, 0.15, 0.05)
+	em.emission_energy_multiplier = 3.0
+	_mi(_sphere(0.12, 10), em, gaze_node, Vector3(0, 1.25, 0.38))
+	var lt := OmniLight3D.new()
+	lt.light_color = Color(1.0, 0.25, 0.15)
+	lt.light_energy = 2.0
+	lt.omni_range = 6.0
+	lt.position = Vector3(0, 1.4, 0)
+	gaze_node.add_child(lt)
+	gaze_node.scale = Vector3.ONE * 1.5      # 整層都要看得到它在哪
+	gaze_node.visible = false
+
+
+func _update_gaze(delta: float) -> void:
+	if unlocked.size() <= GAZE_ZONE or not unlocked[GAZE_ZONE]:
+		return
+	if gaze_node == null:
+		_build_gaze()
+	if not gaze_node.visible:
+		gaze_node.visible = true
+		if gaze_pos == Vector3.ZERO:
+			gaze_pos = _gaze_pick()
+		gaze_t = GAZE_MOVE_T
+		_gaze_face_flock()
+	if on_gaze_floor() and not gaze_told and not loading:
+		gaze_told = true
+		show_banner("四樓的雞都盯著那個東西", "看得到你的雞抓不起來。繞到牠們背後，朝著那個東西抓過去")
+	gaze_t -= delta
+	if gaze_slide <= 0.0 and gaze_t <= 0.0:
+		gaze_from = gaze_pos
+		gaze_to = _gaze_pick()
+		gaze_slide = 0.0001
+		if on_gaze_floor():
+			sfx("stinger", -12.0, 0.1)
+			show_text("那個東西動了。雞全都轉過頭去。")
+	if gaze_slide > 0.0:
+		gaze_slide += delta / GAZE_SLIDE_T
+		var f := smoothstep(0.0, 1.0, minf(gaze_slide, 1.0))
+		gaze_pos = gaze_from.lerp(gaze_to, f)
+		gaze_flock_t -= delta
+		if gaze_flock_t <= 0.0:
+			gaze_flock_t = 0.12
+			_gaze_face_flock()
+		if gaze_slide >= 1.0:
+			gaze_slide = 0.0
+			gaze_t = GAZE_MOVE_T
+			_gaze_face_flock()
+	gaze_node.global_position = gaze_pos + Vector3(0, sin(Time.get_ticks_msec() / 900.0) * 0.06, 0)
+	# 眼睛轉向你
+	var to := player.global_position - gaze_node.global_position
+	gaze_node.rotation.y = lerp_angle(gaze_node.rotation.y, atan2(to.x, to.z), delta * 2.0)
+
+
+# 四樓的雞群全部轉向那個東西
+func _gaze_face_flock() -> void:
+	var k := GAZE_ZONE
+	var mm: MultiMesh = zone_flocks[k]
+	var fpos: PackedVector3Array = zone_flock_pos[k]
+	var gone: PackedByteArray = zone_flock_gone[k]
+	for i in mm.visible_instance_count:
+		if gone[i] == 1:
+			continue
+		var d := gaze_pos - fpos[i]
+		var tr := mm.get_instance_transform(i)
+		var sc := tr.basis.get_scale().x
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.z)).scaled(Vector3.ONE * sc), fpos[i]))
+
+
+# 四樓真的雞：站著盯著那個東西
+func _gaze_step(ch: Chicken, delta: float) -> bool:
+	if ch.zone != GAZE_ZONE or ch.special != "" or gaze_node == null:
+		return false
+	var n := ch.node
+	ch.scared = false
+	var d := gaze_pos - n.global_position
+	n.rotation.y = lerp_angle(n.rotation.y, atan2(-d.x, -d.z), delta * 3.0)
+	n.play("stare", 0.3)
+	return true
+
+
+func _aimed_chicken(see_through := false) -> Chicken:
 	var from := cam.global_position
 	var fwd := -cam.global_basis.z
 	var reach := 3.4 if calm else 2.6
@@ -2554,6 +2703,8 @@ func _aimed_chicken() -> Chicken:
 	for ch in chickens:
 		var d := ch.node.global_position + Vector3(0, 0.3, 0) - from
 		if d.length() > reach:
+			continue
+		if ch.zone == GAZE_ZONE and not see_through and gaze_sees_player(ch.node.global_position):
 			continue
 		var a := fwd.angle_to(d.normalized())
 		if a < best_a:
@@ -2585,6 +2736,8 @@ func _aimed_flock(statues := false) -> Vector2i:
 				continue
 			var d := fpos[i] + Vector3(0, 0.3, 0) - from
 			if d.length_squared() > reach * reach:
+				continue
+			if k == GAZE_ZONE and not statues and gaze_sees_player(fpos[i]):
 				continue
 			var a := fwd.angle_to(d.normalized())
 			if a < best_a:
@@ -2741,6 +2894,8 @@ func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n
 	for ch in chickens:
 		if ch.special != "" or not unlocked[ch.zone]:
 			continue
+		if ch.zone == GAZE_ZONE and gaze_sees_player(ch.node.global_position):
+			continue
 		var d: Vector3 = ch.node.global_position - center
 		if absf(d.y) > 1.6:
 			continue
@@ -2767,6 +2922,8 @@ func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n
 			var gone: PackedByteArray = zone_flock_gone[k]
 			for i in mm.visible_instance_count:
 				if gone[i] == 1:
+					continue
+				if k == GAZE_ZONE and gaze_sees_player(fpos[i]):
 					continue
 				var d: Vector3 = fpos[i] - center
 				d.y = 0.0
@@ -3207,6 +3364,8 @@ func _autograb_target() -> Chicken:
 	var pp := player.global_position
 	for ch in chickens:
 		if ch.special != "" or not unlocked[ch.zone]:
+			continue
+		if ch.zone == GAZE_ZONE and gaze_sees_player(ch.node.global_position):
 			continue
 		var d := ch.node.global_position - pp
 		if absf(d.y) > 1.5:
@@ -4836,6 +4995,9 @@ func _prompt() -> String:
 		var sp_name: String = (SPECIALS[held_special]["name"] + "　") if held_special != "" else ""
 		var batch: String = ("　（這一批 %d 隻一起拔）" % held_n) if held_n > 1 else ""
 		return "%s[左鍵] 拔毛  %d / %d%s" % [sp_name, pluck_progress, clicks_needed(), batch]
+	if remaining > 0 and on_gaze_floor() and _aimed_chicken() == null and _aimed_flock().x < 0 \
+			and (_aimed_flock(true).x == GAZE_ZONE or _aimed_chicken(true) != null):
+		return "牠正看著你，抓不起來。繞到牠背後（離那個東西遠一點）"
 	if remaining > 0 and on_watch_floor() and _aimed_chicken() == null and _aimed_flock(true).x == WATCH_ZONE:
 		return "牠在裝死，抓不起來。轉過身，等牠動起來"
 	if tool != 0 and remaining > 0 and _tool_prompt() != "":

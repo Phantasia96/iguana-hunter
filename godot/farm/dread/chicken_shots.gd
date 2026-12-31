@@ -88,6 +88,36 @@ func _ready() -> void:
 		await shot("m3_pause")
 		get_tree().quit()
 		return
+	if "--r7" in args:
+		p.calm = true
+		for j in 5:
+			p.pool[j] = p.unlock_at(j)
+			p._counts_changed()
+		await frames(3)
+		p.basket_lv = 4
+		p.watch_told = true
+		p.gaze_told = true
+		# 三樓：背對雞群站 3 秒，再轉身
+		var zr: Rect2 = p.zone_rect(4)
+		var c := Vector3(zr.get_center().x, p.zone_y(4), zr.get_center().y + 4.0)
+		p.debug_pose(c, PI, -0.2)
+		await frames(2)
+		await shot("f1_watch_back")
+		for step in 70:
+			p._update_chickens(0.05)
+		p.debug_pose(c, 0.0, -0.3)
+		await frames(3)
+		await shot("f2_watch_turn")
+		# 四樓：那個東西＋全部盯著它的雞
+		var zr5: Rect2 = p.zone_rect(5)
+		p.gaze_pos = Vector3(zr5.get_center().x - 4.0, p.zone_y(5), zr5.get_center().y - 2.0)
+		p.gaze_t = 999.0
+		p._gaze_face_flock()
+		p.debug_pose(Vector3(zr5.get_center().x + 6.0, p.zone_y(5), zr5.get_center().y + 5.0), 0.85, -0.12)
+		await frames(20)
+		await shot("f3_gaze")
+		get_tree().quit()
+		return
 	if "--r6" in args or "--r6b" in args:
 		var quick := "--r6b" in args
 		p.calm = true
