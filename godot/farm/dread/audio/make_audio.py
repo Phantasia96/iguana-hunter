@@ -697,6 +697,29 @@ def music_dark():
     return L[:k], Rr[:k]
 
 
+def heart_loop():
+    """雞群一起看過來時的心跳：低沉的兩下，底下墊一層低鳴。一次心跳 1.1 秒，共 8 次。"""
+    beat, n_beats = 1.1, 8
+    n = int(beat * SR) * n_beats
+    x = np.zeros(n)
+    t = t_(0.5)
+    for i in range(n_beats):
+        for at, amp in ((0.0, 1.0), (0.28, 0.7)):
+            f = 48 + 42 * np.exp(-t / 0.035)
+            thump = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.11)
+            thump = thump + 0.35 * np.sin(4 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.07)   # 小喇叭也聽得到
+            thump = thump * np.minimum(1, t / 0.004)
+            idx = (int((i * beat + at) * SR) + np.arange(len(t))) % n
+            x[idx] += thump * amp * 0.8
+    T = np.arange(n) / SR
+    L = n / SR
+    def cyc(f):      # 湊成整數個週期，頭尾才接得起來
+        return round(f * L) / L
+    drone = np.sin(2 * np.pi * cyc(55) * T) + 0.7 * np.sin(2 * np.pi * cyc(58.3) * T) + 0.4 * np.sin(2 * np.pi * cyc(110.6) * T)
+    drone *= 0.75 + 0.25 * np.sin(2 * np.pi * cyc(0.23) * T)
+    return x + drone * 0.11
+
+
 def main():
     # 雞叫改用真實錄音，見 make_chicken_real.py 和 real_src/CREDITS.md
     import make_chicken_real
@@ -724,6 +747,7 @@ def main():
     save_ogg("loop_chute", chute_loop(), -2)
     save_ogg("amb_day", ambience_day(), -3)
     save_ogg("amb_dark", ambience_dark(), -3)
+    save_ogg("loop_heart", heart_loop(), -2)
     L, Rr = music_day()
     save_ogg("music_day", None, -2, (L, Rr))
     L, Rr = music_dark()

@@ -150,6 +150,12 @@ func once(n: String, blend := 0.06) -> void:
 	_wait = 0.0
 
 
+func _cast(m: MeshInstance3D, on: bool) -> void:
+	var v := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if m.cast_shadow != v:
+		m.cast_shadow = v
+
+
 func _busy() -> bool:
 	return anim.current_animation != "" and not anim.current_animation in LOOPS \
 			and anim.current_animation_position < anim.current_animation_length
@@ -174,6 +180,9 @@ func _process(delta: float) -> void:
 			gap = 0.03
 		if _wait < gap:
 			return
+		# 遠的雞影子只有一點點大，不值得再畫兩遍；腳和眼睛的影子只有貼近才看得出來
+		_cast(feathers, d.length_squared() < 256.0)
+		_cast(common, d.length_squared() < 64.0)
 	anim.advance(_wait)
 	_wait = 0.0
 	# 單次動作做完：接回原本的動作（盯著人看的動作停在最後一格，不重來）

@@ -81,7 +81,7 @@ const EVENTS := [
 	[99960, "turn", "院子裡的雞同時轉過頭來看你。"],
 	[99700, "chute", "通道裡傳出雞叫聲。是從很深的地方傳上來的。"],
 	[98000, "dim", "太陽好像暗了一下。"],
-	[90000, "vanish", "早上數的時候少了 337 隻。圍欄沒有破。"],
+	[90000, "vanish", "再數一次，少了 337 隻。圍欄沒有破。"],
 	[74000, "grow", "數字變多了。新來的雞，腳上沾著紅色的泥。"],
 	[55000, "stare", "幫手們停下來，一起看著通道。"],
 	[35000, "feathers", "加工機吐出一團紅色的羽毛。"],
@@ -90,7 +90,7 @@ const EVENTS := [
 # 投餵獎勵：丟進通道累積到這些數量時拿到（永久的加成或免費的機具）。
 # [數量, 種類, 數值, 獎勵說明, 通道那邊傳來的話]
 const BOONS := [
-	[10, "price", 0.05, "售價 +5%", "通道裡傳出咕咕聲。隔天早上，雞變肥了一點。"],
+	[10, "price", 0.05, "售價 +5%", "通道裡傳出咕咕聲。你手上的雞忽然變重了一點。"],
 	[30, "helper", 1, "免費多一個幫手", "院子裡多了一個戴草帽的人。沒有人雇他。"],
 	[80, "price", 0.05, "售價 +5%", "雞的羽毛變得特別亮。"],
 	[150, "pluck_up", 1, "手勁免費升一級", "手上的繭變厚了。拔毛不再會痛。"],
@@ -99,7 +99,7 @@ const BOONS := [
 	[1000, "claw", 0, "新工具：通道的手", "通道裡伸出一隻手，停在你旁邊，等你叫它。外婆的筆記：她吃飽的時候很安靜。"],
 	[2000, "calm", 0, "雞不再逃，自己走向你", "雞不再逃了，牠們自己走向你。"],
 	[4000, "line", 0.2, "產線 +20%", "加工機自己轉得更快了。"],
-	[8000, "price", 0.2, "售價 +20%", "通道的蓋子晚上會自己打開。"],
+	[8000, "price", 0.2, "售價 +20%", "通道的蓋子會自己打開了。"],
 	[15000, "stock_lift", 3, "倉庫 +3 台升降機", "倉庫裡多了三台升降機。沒有人搬它們進來。"],
 	[30000, "line", 0.3, "產線 +30%", "通道在唱歌。"],
 ]
@@ -140,6 +140,8 @@ var zone_flock_gone: Array = []       # 被抓走的那幾隻（PackedByteArray�
 var flock_mat: ShaderMaterial
 var flock_full: ArrayMesh             # 雞群的完整網格
 var flock_lite: ArrayMesh             # 遠處、別層樓、低畫質用的簡化網格
+var flock_far: ArrayMesh              # 別的樓層用的，更省
+var zone_mmis: Array = []
 var fed := 0
 var sold := 0
 var pluck_lv := 0
@@ -249,6 +251,8 @@ func _ready() -> void:
 		var shots := Node.new()
 		shots.set_script(load("res://farm/dread/chicken_shots.gd"))
 		add_child(shots)
+	get_window().size_changed.connect(apply_render_scale)
+	set_quality(low_quality)
 	_apply_tension(0.0)     # 主選單一開始就暫停，不先套用白天，背景會是一片漆黑的晚上
 	_setup_menu.call_deferred()
 
@@ -408,18 +412,44 @@ func apply_save(d: Dictionary) -> void:
 	loading = false
 
 
+var render_scale := 0.0               # 3D 畫面的解析度比例，0 = 自動
+var paint_amount := 0.0               # 筆刷濾鏡的強度（設定裡調）
+const AUTO_LINES := 1440.0            # 自動：3D 最多畫到這麼多條線，更高的螢幕再放大（文字和介面不受影響）
+
+
 func set_quality(low: bool) -> void:
 	low_quality = low
 	env.volumetric_fog_enabled = not low
 	env.ssao_enabled = not low
 	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 40.0 if low else 100.0
-	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if low else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	RenderingServer.directional_shadow_atlas_set_size(4096 if low else 8192, true)
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_4X
-	get_viewport().scaling_3d_scale = 0.75 if low else 1.0
+	moon.directional_shadow_max_distance = 40.0 if low else 70.0
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
+	# FXAA 會把整張畫面抹糊，換成只修邊緣的 SMAA
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if low else Viewport.SCREEN_SPACE_AA_SMAA
+	apply_render_scale()
 	for l in work_lights:
 		l.shadow_enabled = not low
+
+
+func auto_scale(lines: float) -> float:
+	return clampf(AUTO_LINES / maxf(lines, 1.0), 0.5, 1.0)
+
+
+func apply_render_scale() -> void:
+	if not is_inside_tree():
+		return
+	var vp := get_viewport()
+	var v := render_scale if render_scale > 0.0 else auto_scale(float(get_window().size.y))
+	if low_quality:
+		v = minf(v, 0.75)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if v < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.fsr_sharpness = 0.2
+	vp.mesh_lod_threshold = 2.0
+	vp.scaling_3d_scale = v
 
 
 # ───────────────────────── 外觀
@@ -951,6 +981,9 @@ func _build_big_coop() -> void:
 				q.size = Vector2(w - 0.1, TIER_H - 0.4)
 				var wire := _mi(q, m_wire, self, Vector3(x0 + w * 0.5, y + 0.2 + (TIER_H - 0.4) * 0.5, fz + 0.22))
 				wire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				# 遠遠看，鐵絲比一個像素還細，只會變成蓋在雞身上的雜點：走近才看得到
+				wire.visibility_range_end = 11.0
+				wire.visibility_range_end_margin = 2.0
 			# 釘上去補洞的板子
 			if rng.randf() < 0.18:
 				var patch := _mi(_box(Vector3(rng.randf_range(0.6, 1.4), 0.22, 0.05)), _board_mat(), self,
@@ -1079,6 +1112,7 @@ func _build_flock() -> void:
 	flock_mat = flock[1]
 	flock_full = mesh
 	flock_lite = ChickenModel.lite_mesh(mesh)
+	flock_far = ChickenModel.lite_mesh(mesh, 0.19)
 	# 每一區一個雞群：雞寮每一層靠正面的地方最多（從外面看得到），前面的圍欄區一團一團的。
 	# 數量跟著那一區剩下的雞變少。
 	zone_flocks.append(null)
@@ -1128,6 +1162,7 @@ func _build_flock() -> void:
 		mmis.append(mmi)
 	for mmi in mmis:
 		mmi.material_override = flock_mat
+	zone_mmis = [null] + mmis
 
 
 # 加工機擺正對齊格子：佔 3×3 格。四面都有一個入口（黑色開口＋橡膠簾），
@@ -2349,7 +2384,7 @@ func _update_rewards_hud() -> void:
 		var prev2: int = BOONS[boon_i - 1][0] if boon_i > 0 else 0
 		r[0].text = "投餵獎勵　%s / %s 隻" % [_commas(fed), _commas(goal2)]
 		r[1].value = 100.0 * float(fed - prev2) / float(goal2 - prev2)
-		r[2].text = "丟進通道就拿：" + boon_label(BOONS[boon_i])
+		r[2].text = "丟滿立刻生效：" + boon_label(BOONS[boon_i])
 	else:
 		r[0].text = "投餵獎勵　全部拿到了"
 		r[1].value = 100.0
@@ -2553,16 +2588,19 @@ func _flock_basis(k: int, p: Vector3) -> Basis:
 	return Basis(Vector3.UP, a).scaled(Vector3.ONE * rng.randf_range(0.88, 1.12))
 
 
-# 只有玩家身邊那一層的雞群用完整網格，其他的用簡化網格（省下大半三角形）
+# 玩家身邊那一層的雞群用完整網格，院子和一樓用簡化的，別的樓層用最省的。
+# 人在雞寮裡面時，隔兩層以上的樓板完全擋住了，那幾層就不畫。
 func _update_flock_detail() -> void:
 	var pp := player.global_position
+	var inside := COOP.has_point(Vector2(pp.x, pp.z))
 	for k in range(1, zone_flocks.size()):
-		var near := not low_quality and absf(pp.y - zone_y(k)) < 1.5 and zone_rect(k).grow(6.0).has_point(Vector2(pp.x, pp.z))
-		var want := flock_full if near else flock_lite
+		var dy := absf(pp.y - zone_y(k))
+		var near := not low_quality and dy < 1.5 and zone_rect(k).grow(6.0).has_point(Vector2(pp.x, pp.z))
+		var want := flock_full if near else (flock_lite if dy < 1.5 else flock_far)
+		zone_mmis[k].visible = not inside or dy < TIER_H * 1.6
 		var mm: MultiMesh = zone_flocks[k]
 		if mm.mesh != want:
 			mm.mesh = want
-
 
 
 # ───────────────────────── 樓層規則：三樓「別看牠們」
@@ -4567,7 +4605,10 @@ var amb_day: AudioStreamPlayer
 var amb_dark: AudioStreamPlayer
 var loop_machine: AudioStreamPlayer3D
 var loop_chute: AudioStreamPlayer3D
+var loop_heart: AudioStreamPlayer
 var loop_flocks: Array = []
+var hush := 0.0                       # 0 到 1：雞群（或幫手）一起停下來盯著看的那幾秒
+const HEART_BEAT := 1.1               # loop_heart.ogg 一次心跳的秒數
 var step_acc := 0.0
 var cluck_cd := 0.0
 var _throttle := {}
@@ -4653,6 +4694,10 @@ func _build_audio() -> void:
 	amb_dark = _loop_player("amb_dark", "SFX")
 	loop_machine = _loop_3d("loop_machine", MACHINE_POS + Vector3(0, 1.2, 0), 4.0)
 	loop_chute = _loop_3d("loop_chute", CHUTE_POS + Vector3(0, 0.3, 0), 3.0)
+	loop_heart = _loop_player("loop_heart", "SFX")
+	# 音效先讀進來，第一次播的時候才不會頓一下
+	for fn in ["stinger", "reward", "unlock", "chute_feed", "coin", "machine_sell", "gate_open"]:
+		_snd(fn)
 	loop_flocks.append(null)
 	for k in range(1, ZONE_POOL.size()):
 		var r := zone_rect(k)
@@ -4705,6 +4750,43 @@ func _vol(lin: float) -> float:
 	return linear_to_db(maxf(lin, 0.0001))
 
 
+# 循環的聲音都慢慢滑到目標音量，不會突然變大或突然不見
+func _glide(p: Node, target: float, delta: float, rate := 0.35) -> void:
+	var v: float = move_toward(p.get_meta("lin", 0.0), target, delta * rate)
+	p.set_meta("lin", v)
+	p.volume_db = _vol(v)
+
+
+# 主選單：遊戲暫停著，由選單每格呼叫。跟遊戲裡是同一首歌，按開始之後直接接下去
+func menu_audio(delta: float) -> void:
+	if mus_day == null:
+		return
+	_glide(mus_day, 0.42, delta, 0.2)
+	_glide(amb_day, 0.18, delta, 0.1)
+
+
+# 雞群一起看過來：叫聲停掉，配樂變慢變低，換成心跳和低鳴，畫面跟著心跳縮一下
+func _update_hush(delta: float) -> void:
+	var on := watch_t > 0.0 or stare_t > 0.0
+	if on and hush <= 0.0 and loop_heart != null:
+		loop_heart.play(0.0)
+	hush = move_toward(hush, 1.0 if on else 0.0, delta / (0.7 if on else 2.0))
+	var turn := hush if watch_t > 0.0 or stare_t <= 0.0 else 0.0
+	if on_watch_floor() or on_gaze_floor():
+		turn = 0.0      # 三、四樓的雞有自己的規則
+	flock_mat.set_shader_parameter("stare", turn)
+	if not shots_mode:
+		cam.fov = 68.0 - hush * (5.0 + heart_pulse() * 1.2)
+
+
+# 現在這一下心跳有多強（跟著聲音走）
+func heart_pulse() -> float:
+	if hush <= 0.0 or loop_heart == null:
+		return 0.0
+	var t := fmod(loop_heart.get_playback_position(), HEART_BEAT)
+	return exp(-t * 9.0) + 0.7 * (exp(-(t - 0.28) * 9.0) if t > 0.28 else 0.0)
+
+
 func _update_audio(delta: float) -> void:
 	if mus_day == null:
 		return
@@ -4712,21 +4794,23 @@ func _update_audio(delta: float) -> void:
 	var dark := clampf(maxf(smoothstep(0.55, 0.95, tension), 1.0 - daylight), 0.0, 1.0)
 	if player.position.y < -1.0:
 		dark = 1.0
-	mus_day.volume_db = _vol((1.0 - dark) * 0.6)
-	mus_day.pitch_scale = 1.0 - 0.04 * smoothstep(0.3, 0.9, tension)
-	mus_dark.volume_db = _vol(dark * 0.55)
-	amb_day.volume_db = _vol((1.0 - dark) * 0.45)
-	amb_dark.volume_db = _vol(dark * 0.4)
+	_glide(mus_day, (1.0 - dark) * 0.6 * (1.0 - 0.6 * hush), delta)
+	mus_day.pitch_scale = (1.0 - 0.04 * smoothstep(0.3, 0.9, tension)) * (1.0 - 0.28 * hush)
+	_glide(mus_dark, dark * 0.55, delta)
+	mus_dark.pitch_scale = 1.0 - 0.15 * hush
+	_glide(amb_day, (1.0 - dark) * 0.45 * (1.0 - 0.7 * hush), delta)
+	_glide(amb_dark, dark * 0.4, delta)
+	_glide(loop_heart, hush * 0.85, delta, 2.0)
 	# 加工機：產線在跑才有聲音
-	loop_machine.volume_db = _vol(0.3 if auto_rate() > 0.0 and remaining > 0 else 0.0)
+	_glide(loop_machine, 0.3 if auto_rate() > 0.0 and remaining > 0 else 0.0, delta)
 	# 通道：餵得越多，聲音越大、越低
 	var hunger := minf(fed / 3000.0, 1.0)
-	loop_chute.volume_db = _vol(0.12 + 0.6 * hunger)
+	_glide(loop_chute, 0.12 + 0.6 * hunger, delta)
 	loop_chute.pitch_scale = 1.0 - 0.15 * hunger
 	# 雞群：跟著那一區剩下的數量變小聲（雞少了，就安靜了）
 	for k in range(1, loop_flocks.size()):
 		var f := float(pool[k]) / float(ZONE_POOL[k])
-		loop_flocks[k].volume_db = _vol(clampf(f, 0.0, 1.0) * (0.88 if stare_t <= 0.0 and watch_t <= 0.0 else 0.0))
+		_glide(loop_flocks[k], clampf(f, 0.0, 1.0) * 0.88 * (1.0 - 0.94 * hush), delta, 0.9 if hush > 0.0 else 0.35)
 	# 院子裡的雞偶爾叫一聲
 	cluck_cd -= delta
 	if cluck_cd <= 0.0 and not chickens.is_empty() and stare_t <= 0.0 and watch_t <= 0.0:
@@ -5443,6 +5527,7 @@ func _process(delta: float) -> void:
 	_restock_flock(delta)
 	_update_ghost()
 	_update_build_bar()
+	_update_hush(delta)
 	_update_audio(delta)
 	_update_specials(delta)
 	if ledger.visible:
@@ -5489,14 +5574,14 @@ func _apply_tension(now: float) -> void:
 	moon.light_volumetric_fog_energy = lerpf(0.6, 3.0, d)
 	moon.shadow_blur = lerpf(1.0, 1.8, d)
 	moon.rotation_degrees = Vector3(lerpf(-38, -30, d), -35, 0)
-	post_mat.set_shader_parameter("vignette", lerpf(0.9 + tension * 0.8, 0.45, d))
+	post_mat.set_shader_parameter("vignette", lerpf(0.9 + tension * 0.8, 0.45, d) + hush * (0.75 + heart_pulse() * 0.35))
 	post_mat.set_shader_parameter("grain", lerpf(0.06 + tension * 0.03, 0.01, d))
 	post_mat.set_shader_parameter("shadow_tint", Color(0.85, 0.95, 1.0).lerp(Color.WHITE, d))
 	post_mat.set_shader_parameter("high_tint", Color(1.05, 1.0, 0.9).lerp(Color.WHITE, d))
 	post_mat.set_shader_parameter("warmth", d)
 	# 地窖裡換回原本的色調：AgX 會把母體的暗紅洗成粉紅；筆刷感也收一點，讓她看得清楚
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX if d > 0.5 else Environment.TONE_MAPPER_ACES
-	post_mat.set_shader_parameter("paint", lerpf(0.35, 1.0, d))
+	post_mat.set_shader_parameter("paint", lerpf(0.35, 1.0, d) * paint_amount)
 	lantern_light.get_parent().visible = d < 0.5
 	# 手邊的補光是給晚上用的，白天留著會把手上的雞照到過曝
 	for l in viewmodel.find_children("*", "OmniLight3D", false, false):

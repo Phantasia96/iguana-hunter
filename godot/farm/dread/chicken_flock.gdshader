@@ -8,6 +8,7 @@ uniform int total_frames = 1;
 uniform vec4 clip_idle;      // x 第一格、y 格數、z 秒數
 uniform vec4 clip_peck;
 uniform vec4 clip_run;
+uniform float stare = 0.0;   // 0 到 1：整群一起轉過來看玩家
 uniform vec3 player_pos = vec3(0.0, -100.0, 0.0);
 
 varying vec3 col;
@@ -45,8 +46,22 @@ void vertex() {
 		clip = clip_run;
 		ct = t;
 	}
+	// 整群轉頭：每隻慢半拍，停下來只剩很慢的呼吸
+	float h = hash(id + 5.0) * 0.55;
+	float st = smoothstep(h, h + 0.45, stare);
+	if (st > 0.3) {
+		clip = clip_idle;
+		ct = t * 0.3;
+	}
 	VERTEX = sample_pose(VERTEX_ID, clip, ct, 0);
 	NORMAL = normalize(sample_pose(VERTEX_ID, clip, ct, total_frames));
+	if (st > 0.0) {
+		vec3 l = inverse(mat3(MODEL_MATRIX)) * -aw;
+		float a = atan(-l.x, -l.z) * st;
+		mat2 r = mat2(vec2(cos(a), -sin(a)), vec2(sin(a), cos(a)));
+		VERTEX.xz = r * VERTEX.xz;
+		NORMAL.xz = r * NORMAL.xz;
+	}
 	// 走進雞群時，附近的雞往旁邊讓開
 	if (near && dd < 1.3) {
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * (aw / max(dd, 0.001) * (1.3 - dd));
