@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
 
+uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform float vignette = 0.25;
 uniform float grain = 0.0;
@@ -43,9 +44,15 @@ vec3 kuwahara(vec2 uv, vec2 px) {
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec3 c = textureLod(screen_tex, uv, 0.0).rgb;
-	if (paint > 0.0) {
+	// 筆刷只刷近處：遠處的雞只有幾個像素大，刷過去會變成一格一格的色塊，轉視角時還會一直跳
+	float brush_amt = paint;
+	if (paint > 0.01) {
+		vec4 vp = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, textureLod(depth_tex, uv, 0.0).r, 1.0);
+		brush_amt *= 1.0 - smoothstep(5.0, 11.0, -vp.z / vp.w);
+	}
+	if (brush_amt > 0.01) {
 		vec2 px = brush * max(VIEWPORT_SIZE.y / 1080.0, 0.5) / VIEWPORT_SIZE;
-		c = mix(c, kuwahara(uv, px), paint);
+		c = mix(c, kuwahara(uv, px), brush_amt);
 	}
 	float lum = dot(c, vec3(0.3, 0.59, 0.11));
 	// 午後的暖光：亮部偏金黃、暗部偏一點藍紫，飽和度稍微拉高

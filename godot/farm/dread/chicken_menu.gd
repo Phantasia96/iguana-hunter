@@ -9,6 +9,8 @@ const FONT_BOLD := "res://fonts/NotoSansTC_900Black.ttf"
 const BROWN := Color(0.29, 0.15, 0.06)
 const BROWN_SOFT := Color(0.42, 0.26, 0.13)
 
+const RES_AUTO := 0.45        # 解析度滑桿最左邊 = 自動
+
 # 「新遊戲」會重新載入場景；這個旗子讓重新載入後直接開始，不再停在主選單
 static var start_fresh := false
 
@@ -18,7 +20,8 @@ var fresh := true            # 這個場景還沒開始玩過（新遊戲不用�
 var autosave_t := 0.0
 var settings := {
 	"master": 0.8, "music": 0.7, "sfx": 0.9, "sens": 1.0,
-	"fullscreen": false, "bob": true, "low": false,
+	"fullscreen": false, "bob": true, "low": false, "fps": false,
+	"res": RES_AUTO, "paint": 0.0,
 }
 
 var dim: ColorRect
@@ -33,6 +36,8 @@ var continue_info: Label
 var endings_label: Label
 var settings_back_to := "main"
 var toast: Label
+var fps_label: Label
+var fps_t := 0.0
 var _sliders := {}
 var _checks := {}
 
@@ -94,6 +99,13 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	fps_t -= delta
+	if fps_label.visible and fps_t <= 0.0:
+		fps_t = 0.5
+		var sz := Vector2i(Vector2(get_window().size) * get_viewport().scaling_3d_scale)
+		fps_label.text = "%d FPS　3D %d×%d" % [Engine.get_frames_per_second(), sz.x, sz.y]
+	if state == "main" or get_tree().paused and fresh:
+		game.menu_audio(delta)
 	if state == "play" and not game.ending:
 		autosave_t += delta
 		if autosave_t >= AUTOSAVE_EVERY:
@@ -214,7 +226,7 @@ func _build() -> void:
 	title.position = Vector2(-500, 70)
 	title.size = Vector2(1000, 160)
 	title_box.add_child(title)
-	var sub := _label("外婆說：雞要全部抓完。通道每天都要餵。", 26, Color(1, 0.96, 0.88), false, 8)
+	var sub := _label("外婆說：雞要全部抓完。通道要一直餵。", 26, Color(1, 0.96, 0.88), false, 8)
 	sub.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	sub.position = Vector2(-500, 230)
 	sub.size = Vector2(1000, 40)
@@ -260,21 +272,24 @@ func _build() -> void:
 	pause_box = pp
 
 	# 設定
-	var sp := _panel(760, 640)
+	var sp := _panel(760, 770)
 	_centered(sp)
 	_ribbon(sp, "設定", 760)
 	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 12)
-	sv.position = Vector2(70, 90)
-	sv.size = Vector2(620, 580)
+	sv.add_theme_constant_override("separation", 6)
+	sv.position = Vector2(70, 74)
+	sv.size = Vector2(620, 670)
 	sp.add_child(sv)
 	_slider_row(sv, "master", "總音量", 0.0, 1.0)
 	_slider_row(sv, "music", "音樂", 0.0, 1.0)
 	_slider_row(sv, "sfx", "音效", 0.0, 1.0)
 	_slider_row(sv, "sens", "滑鼠靈敏度", 0.3, 2.5)
+	_slider_row(sv, "res", "3D 解析度", RES_AUTO, 1.0)
+	_slider_row(sv, "paint", "油畫筆刷", 0.0, 1.0)
 	_check_row(sv, "fullscreen", "全螢幕")
 	_check_row(sv, "bob", "手部晃動（會頭暈可以關掉）")
 	_check_row(sv, "low", "低畫質（電腦跑不動時打開）")
+	_check_row(sv, "fps", "顯示幀率")
 	var keys := _label("", 16, Color(1, 0.93, 0.8), true, 6)
 	keys_label = keys
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -316,6 +331,11 @@ func _build() -> void:
 	end_box.add_child(_button("離開遊戲", "gray", func(): get_tree().quit()))
 	_centered(end_box)
 	end_box.get_meta("holder").offset_top = 520
+
+	fps_label = _label("", 16, Color(1, 1, 0.8), true, 6)
+	fps_label.position = Vector2(8, 2)
+	fps_label.visible = false
+	add_child(fps_label)
 
 	toast = _label("", 18, Color(1, 0.96, 0.85), true, 6)
 	toast.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -360,9 +380,17 @@ func _slider_row(parent: Control, key: String, text: String, lo: float, hi: floa
 	row.add_child(v)
 	s.value_changed.connect(func(x: float):
 		settings[key] = x
-		v.text = ("%d%%" % roundi(x * 100)) if key != "sens" else ("×%.2f" % x)
+		v.text = _slider_text(key, x)
 		_apply_settings())
 	_sliders[key] = [s, v]
+
+
+func _slider_text(key: String, x: float) -> String:
+	if key == "sens":
+		return "×%.2f" % x
+	if key == "res" and x <= RES_AUTO + 0.01:
+		return "自動"
+	return "%d%%" % roundi(x * 100)
 
 
 func _check_row(parent: Control, key: String, text: String) -> void:
@@ -406,6 +434,12 @@ func _apply_settings() -> void:
 			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(float(settings[pair[1]]), 0.0001)))
 	game.mouse_sens = 0.0025 * float(settings["sens"])
 	game.hand_bob = bool(settings["bob"])
+	game.paint_amount = float(settings["paint"])
+	game.post_mat.set_shader_parameter("paint", game.paint_amount)
+	var rs := float(settings["res"])
+	game.render_scale = 0.0 if rs <= RES_AUTO + 0.01 else rs
+	game.apply_render_scale()
+	fps_label.visible = bool(settings["fps"])
 	if game.low_quality != bool(settings["low"]):
 		game.set_quality(bool(settings["low"]))
 	# 只在全螢幕開關真的變了才動視窗：最大化的視窗不會因為調音量就縮回去
@@ -417,7 +451,7 @@ func _apply_settings() -> void:
 func _sync_settings_ui() -> void:
 	for k in _sliders:
 		_sliders[k][0].set_value_no_signal(float(settings[k]))
-		_sliders[k][1].text = ("%d%%" % roundi(float(settings[k]) * 100)) if k != "sens" else ("×%.2f" % float(settings[k]))
+		_sliders[k][1].text = _slider_text(k, float(settings[k]))
 	for k in _checks:
 		_checks[k].set_pressed_no_signal(bool(settings[k]))
 

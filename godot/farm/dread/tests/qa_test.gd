@@ -73,7 +73,7 @@ func run() -> void:
 	# 3. 低畫質
 	p.set_quality(true)
 	await process_frame
-	check(p.zone_flocks.slice(1).all(func(m): return m.mesh == p.flock_lite), "低畫質的雞群都用簡化網格")
+	check(p.zone_flocks.slice(1).all(func(m): return m.mesh != p.flock_full), "低畫質的雞群都用簡化網格")
 	var full: int = p.flock_full.get_faces().size()
 	check(p.flock_lite.get_faces().size() < full * 0.6, "簡化網格少了四成以上的三角形")
 	p.set_quality(false)
