@@ -6261,7 +6261,7 @@ func _apply_tension(now: float) -> void:
 	moon.light_volumetric_fog_energy = lerpf(0.6, 3.0, d)
 	moon.shadow_blur = lerpf(1.0, 1.8, d)
 	moon.rotation_degrees = Vector3(lerpf(-38, -30, d), -35, 0)
-	post_mat.set_shader_parameter("vignette", lerpf(0.9 + tension * 0.8, 0.45, d) + hush * (0.75 + heart_pulse() * 0.35))
+	post_mat.set_shader_parameter("vignette", lerpf(0.9 + tension * 0.8, 0.45, d) + hush * (0.35 + heart_pulse() * 0.25))
 	post_mat.set_shader_parameter("grain", lerpf(0.06 + tension * 0.03, 0.01, d))
 	post_mat.set_shader_parameter("shadow_tint", Color(0.85, 0.95, 1.0).lerp(Color.WHITE, d))
 	post_mat.set_shader_parameter("high_tint", Color(1.05, 1.0, 0.9).lerp(Color.WHITE, d))

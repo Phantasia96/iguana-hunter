@@ -39,13 +39,16 @@ func run() -> void:
 	p.menu.settings["res"] = p.menu.RES_AUTO
 	p.menu._apply_settings()
 	# 選單音樂
-	await frames(240)
+	var t_menu := Time.get_ticks_msec()
+	while lin(p.mus_day) < 0.41 and Time.get_ticks_msec() - t_menu < 15000:
+		await process_frame
 	var menu_vol := lin(p.mus_day)
 	check(paused and menu_vol > 0.35, "主選單有音樂（%.2f）" % menu_vol)
 	p.menu._start_play()
 	var last := menu_vol
 	var jump := 0.0
-	for i in 240:
+	var go: float = p.play_time + 4.0
+	while p.play_time < go:
 		await process_frame
 		jump = maxf(jump, absf(lin(p.mus_day) - last))
 		last = lin(p.mus_day)
@@ -53,7 +56,8 @@ func run() -> void:
 	# 雞群一起看過來
 	p.watch_t = 4.0
 	var worst := 0
-	for i in 150:
+	var stop: float = p.play_time + 2.5
+	while p.play_time < stop:
 		var t0 := Time.get_ticks_usec()
 		p._process(0.0)
 		worst = maxi(worst, Time.get_ticks_usec() - t0)
@@ -62,7 +66,10 @@ func run() -> void:
 	check(p.hush > 0.99 and lin(p.loop_heart) > 0.6, "聽得到心跳")
 	check(lin(p.mus_day) > 0.15 and p.mus_day.pitch_scale < 0.8, "音樂沒有停，變慢變低")
 	check(float(p.flock_mat.get_shader_parameter("stare")) > 0.99, "遠處的雞群也轉過來")
-	await frames(420)
+	# 看遊戲時間，不數格數：沒加 --fixed-fps 時一格的長度不一定
+	var end: float = p.play_time + 7.0
+	while p.play_time < end:
+		await process_frame
 	check(p.hush == 0.0 and lin(p.loop_heart) < 0.01 and lin(p.mus_day) > 0.5, "結束後恢復原狀")
 	check(is_equal_approx(p.cam.fov, 68.0), "視角恢復")
 	# 投餵獎勵：餵到就立刻生效
