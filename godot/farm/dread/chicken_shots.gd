@@ -22,7 +22,12 @@ func _ready() -> void:
 	if i >= 0 and args.size() > i + 1:
 		out = args[i + 1]
 	p = get_parent()
+	get_viewport().disable_3d = "--feeding" in args
 	await frames(2)
+	if "--feeding" in args:
+		await feeding(args[args.find("--feeding") + 1])
+		get_tree().quit()
+		return
 	if "--faces" in args or "--film" in args:
 		await new_chicken(args)
 		get_tree().quit()
@@ -632,3 +637,82 @@ func film_hand() -> void:
 		p.pluck()
 		await frames(8)
 	await frames(44)
+
+
+# 餵洞和結局：--feeding sort|raid|eaten|home（搭配 --fixed-fps 10；加 --film 就連續拍）
+func feeding(kind: String) -> void:
+	var film := "--film" in OS.get_cmdline_user_args()      # 搭配 --write-movie 和 --fixed-fps 12
+	p.set_quality(true)
+	get_viewport().scaling_3d_scale = 1.0
+	p.helpers = 0
+	for n in p.get_children():
+		if n is MultiMeshInstance3D:
+			n.visible = false            # 雞寮裡的雞群關掉，拍得比較快
+	for i in 5:
+		p.buy("helper", true)
+	p.boon_i = 6
+	match kind:
+		"sort":
+			p.fed = 3400
+			p.sold = 9000
+			p.basket_lv = 3
+			p.basket = 12
+			p.basket_muts = [3, 2]
+			p.debug_pose(p.MACHINE_POS + Vector3(-2.4, 0, 0.6), -PI * 0.5, -0.1)
+			await skip(6)
+			await shot("feed_sort_machine")
+			p.debug_pose(p.CHUTE_POS + Vector3(0.4, 0, 2.2), 0.1, -0.35)
+			await skip(6)
+			await shot("feed_sort_chute")
+		"raid":
+			p.sold = 9000
+			p.event_i = 4
+			p.pool[5] -= 9000
+			p._counts_changed()
+			p.debug_pose(Vector3(0.0, 0, 1.0), 0.0, -0.2)
+			p.hunger.hunger = 0.999
+			if film:
+				await skip(3)
+				p.hunger.hunger = 0.999
+				await frames(66)
+				return
+			await skip(16)
+			p.hunger._grab_one()
+			await skip(3)
+			await shot("feed_raid")
+		"eaten", "home":
+			p.fed = 60000 if kind == "home" else 0
+			p.sold = 40000
+			p.event_i = p.EVENTS.size()
+			p.boon_i = p.BOONS.size()
+			p.pool.assign([0, 0, 0, 0, 0, 0])
+			p._counts_changed()
+			p._check_events()
+			await skip(10)
+			p.banner.visible = false
+			p.banner_sub.visible = false
+			if kind == "home":
+				p.debug_pose(p.endings.table.to_global(Vector3(0.6, 0, 3.4)), 0.0, -0.1)
+				p.yaw = p.endings.table.rotation.y + 0.15
+				await skip(8)
+				if film:
+					await frames(20)
+					p.start_ending()
+					await frames(165)
+					return
+				await shot("end_home_a")
+				p.start_ending()
+				await skip(58)
+				await shot("end_home_b")
+			else:
+				p.debug_pose(Vector3(3.6, -4.1, 1.5), PI * 0.5, 0.05)
+				await skip(8)
+				if film:
+					await frames(20)
+					p.start_ending()
+					await frames(80)
+					return
+				await shot("end_eaten_a")
+				p.start_ending()
+				await skip(16)
+				await shot("end_eaten_b")

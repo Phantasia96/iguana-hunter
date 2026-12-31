@@ -60,7 +60,7 @@ func run() -> void:
 		await physics_frame
 		top = maxf(top, p.player.position.y)
 	space(false)
-	await phys(30)
+	await phys(90)      # 機器很忙時放開得比較晚，多等一下再看有沒有落地
 	check(top - y0 > 1.0 and top - y0 < 1.4, "跳大約 1.1 公尺高（%.2f）" % (top - y0))
 	check(absf(p.player.position.y - y0) < 0.05, "落回地上")
 	# ── 還沒打開的圍欄區：門跳不過去

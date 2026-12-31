@@ -30,6 +30,7 @@ var confirm_box: Control
 var end_box: Control
 var continue_btn: Button
 var continue_info: Label
+var endings_label: Label
 var settings_back_to := "main"
 var toast: Label
 var _sliders := {}
@@ -218,6 +219,11 @@ func _build() -> void:
 	sub.position = Vector2(-500, 230)
 	sub.size = Vector2(1000, 40)
 	title_box.add_child(sub)
+	endings_label = _label("", 20, Color(1, 0.88, 0.6), true, 8)
+	endings_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	endings_label.position = Vector2(-500, 272)
+	endings_label.size = Vector2(1000, 32)
+	title_box.add_child(endings_label)
 
 	var mp := _panel(500, 470)
 	_centered(mp)
@@ -426,6 +432,8 @@ func _show_main() -> void:
 	_show(main_box.get_meta("panel"), true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var d := read_save()
+	var seen := seen_endings()
+	endings_label.text = "" if seen.is_empty() else "看過的結局 %d／3：%s" % [seen.size(), "、".join(seen.map(func(k: String) -> String: return ENDINGS.NAMES[k]))]
 	continue_btn.visible = not d.is_empty()
 	continue_info.visible = not d.is_empty()
 	game.viewmodel.visible = false
@@ -547,11 +555,26 @@ func _close_settings() -> void:
 		_show(main_box.get_meta("panel"), true)
 
 
-func on_ending() -> void:
+const ENDINGS := preload("res://farm/dread/endings.gd")
+const ENDINGS_PATH := "user://chicken_endings.cfg"
+
+
+# 看過哪些結局（跟存檔分開，重新開始也留著）
+func seen_endings() -> Array:
+	var cf := ConfigFile.new()
+	cf.load(ENDINGS_PATH)
+	return ENDINGS.ORDER.filter(func(k: String) -> bool: return cf.get_value("seen", k, false))
+
+
+func on_ending(kind: String) -> void:
+	var cf := ConfigFile.new()
+	cf.load(ENDINGS_PATH)
+	cf.set_value("seen", kind, true)
+	cf.save(ENDINGS_PATH)
 	# 結局：遊戲破關了，存檔清掉；黑畫面出現文字之後給回主選單的按鈕
 	state = "ending"
 	delete_save()
-	get_tree().create_timer(8.0).timeout.connect(func():
+	get_tree().create_timer(14.0).timeout.connect(func():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_show(end_box, true))
 

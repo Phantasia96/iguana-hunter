@@ -103,6 +103,9 @@ def run(cfg, verbose=False, feed_frac=0.0):
         helper_rate = L['helper'] / cyc
         nb = sum(bins[k] for k in range(1, 6) if pool[k] > 0)
         line_rate = LINE_RATES[L['line']] * line_mult * nb
+        if cfg.get('feed_cost') is not None:
+            d = cfg['feed_cost'].drag(fed)
+            helper_rate *= d; line_rate *= d
         take = (hr + helper_rate + line_rate) * dt
         got = 0.0
         for k in ([zone] + list(range(5, -1, -1))):
@@ -111,9 +114,17 @@ def run(cfg, verbose=False, feed_frac=0.0):
             if not unlocked[k]:
                 continue
             x = min(take, pool[k]); pool[k] -= x; take -= x; got += x
-        ff = min(feed_frac * helper_rate * dt + cfg.get('hand_feed', 0.0) * hr * dt, got)
-        fed += ff; sold += got - ff
-        inc = (got - ff) * price() + ff * price() * 0.3
+        ff = min(feed_frac * helper_rate * dt + cfg.get('hand_feed', 0.0) * hr * dt
+                 + cfg.get('line_feed', 0.0) * line_rate * dt, got)
+        fc = cfg.get('feed_cost')                          # 餵洞的代價（feed_sim.py）；沒有就照舊
+        if fc is None:
+            fed += ff; sold += got - ff
+            inc = (got - ff) * price() + ff * price() * 0.3
+        else:
+            fc.by_hand = cfg.get('hand_feed', 0.0) * hr * dt / cfg['basket'][L['basket']]      # 親手丟了幾簍
+            inc, ff, sl = fc.step(t, dt, got, ff, hr * dt / max(1e-9, (hr + helper_rate + line_rate) * dt),
+                                  fed, sold, price(), money)
+            fed += ff; sold += sl
         money += inc
         rate_log.append((done_pct(), inc / dt))
         while sell_i < len(SELL) and sold >= SELL[sell_i]:

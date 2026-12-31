@@ -166,22 +166,29 @@ func _process(_d: float) -> bool:
 		for i in 5:
 			p.buy("line", true)
 		p.line_mult = 2000.0
-	if frame > 520 and frame < 8000 and p.finished and p.depth >= p.MAX_DEPTH and not p.ending:
+	if frame > 520 and frame < 8000 and p.finished and (p.depth >= p.MAX_DEPTH or p.endings.table != null) and not p.ending:
 		check(p.remaining == 0, "count reaches 0")
 		check(p.worker_delivered > 0, "helpers walk, catch, pluck and deliver on their own (%d)" % p.worker_delivered)
 		check(p.event_i == p.EVENTS.size(), "all strange events happened")
 		check(p.boon_i == p.BOONS.size(), "all feeding boons happened")
 		check(p.sell_i > 0, "selling milestones paid out (%d)" % p.sell_i)
-		check(p.cellar_pit.visible, "cellar opens after the last chicken")
-		p.debug_pose(Vector3(2.0, -4.1, 1.2), PI * 0.5, 0.0)
+		if p.endings.kind() == "home":      # 餵得夠多：地窖不開，外婆擺好飯桌
+			check(p.depth < p.MAX_DEPTH, "well fed: the cellar stays shut and the table is set")
+			var tp: Vector3 = p.endings.table.to_global(Vector3(0, 0, 1.5))
+			p.debug_pose(tp, 0.0, 0.0)
+		else:
+			check(p.cellar_pit.visible, "cellar opens after the last chicken")
+			p.debug_pose(Vector3(2.0, -4.1, 1.2), PI * 0.5, 0.0)
 		frame = 9000
 	if frame == 9010:
-		check(p._near_heart(), "can reach the mother")
-		p.interact()
-		check(p.ending and "餵了她" in p.ending_text, "ending mentions how many were fed")
+		check(p.endings.near_table() if p.endings.kind() == "home" else p._near_heart(), "can reach grandma")
+		if not p.ending:
+			p.interact()
+		check(p.ending, "the ending starts (%s)" % p.endings.kind())
 		print("RESULT ", "PASS" if fails.is_empty() else "FAIL")
 		quit(0 if fails.is_empty() else 1)
 	if frame == 8000:
+		print("     finished ", p.finished, " remaining ", p.remaining, " fed ", p.fed, " sold ", p.sold, " kind ", p.endings.kind())
 		print("     pools ", p.pool, " workers ", p.workers.map(func(w): return w["state"] + "@" + str(w["where"]) + " zone " + str(w["zone"]) + " path " + str(w["path"].size())))
 		check(false, "finished within time")
 		quit(1)
