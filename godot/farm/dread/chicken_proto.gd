@@ -1167,42 +1167,207 @@ func _build_machine() -> void:
 		ar.position = Vector3(0, BELT_H + 0.012, MACHINE_HALF + 0.3)
 		ar.rotation = Vector3(-PI * 0.5, 0, 0)
 		edge.add_child(ar)
-	# 機身
-	_solid(Vector3(MACHINE_HALF * 2, 1.5, MACHINE_HALF * 2), Vector3(0, BELT_H + 0.75, 0), m, m_rust)
+	# 機身：紅漆鐵殼＋不鏽鋼框，一看就是工廠的機器
+	var paint := _mat(Color(0.6, 0.13, 0.08), 0.55)
+	var steel := _mat(Color(0.72, 0.73, 0.75), 0.3)
+	steel.metallic = 0.6
+	_solid(Vector3(MACHINE_HALF * 2, 1.5, MACHINE_HALF * 2), Vector3(0, BELT_H + 0.75, 0), m, paint)
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			_mi(_box(Vector3(0.1, 1.55, 0.1)), steel, m, Vector3(sx * (MACHINE_HALF - 0.02), BELT_H + 0.77, sz * (MACHINE_HALF - 0.02)))
+	_mi(_box(Vector3(MACHINE_HALF * 2 + 0.06, 0.1, MACHINE_HALF * 2 + 0.06)), steel, m, Vector3(0, BELT_H + 1.52, 0))
+	# 前面上方：拔毛滾筒（一根轉動的大滾筒，上面插滿橡膠指頭）＋半圓的護罩
+	machine_drum = Node3D.new()
+	machine_drum.position = Vector3(0, BELT_H + 1.95, -0.35)
+	m.add_child(machine_drum)
+	_mi(_cyl(0.36, 0.36, 1.7, 16), steel, machine_drum, Vector3.ZERO, Vector3(0, 0, PI * 0.5))
+	var rubber := _mat(Color(0.95, 0.55, 0.15), 0.7)
+	for ring in 7:
+		for k in 8:
+			var a := k * TAU / 8.0 + ring * 0.4
+			var f := _mi(_cyl(0.025, 0.035, 0.2, 5), rubber, machine_drum,
+				Vector3(-0.72 + ring * 0.24, cos(a) * 0.44, sin(a) * 0.44))
+			f.rotation = Vector3(a, 0, 0)
+	# 滾筒兩端的軸承座和上面一片斜的鐵蓋（滾筒本身露出來，看得到手指在轉）
+	for sx in [-1, 1]:
+		_mi(_box(Vector3(0.12, 0.55, 0.3)), steel, m, Vector3(sx * 0.9, BELT_H + 1.8, -0.35))
+	var lid := _mi(_box(Vector3(1.9, 0.05, 0.55)), steel, m, Vector3(0, BELT_H + 2.5, -0.2))
+	lid.rotation.x = 0.35
+	# 後面上方：圓的不鏽鋼漏斗（雞從這裡倒進去）
 	var hopper := CylinderMesh.new()
-	hopper.top_radius = 0.9
-	hopper.bottom_radius = 0.45
-	hopper.height = 0.6
-	hopper.radial_segments = 4
-	_mi(hopper, m_rust, m, Vector3(0, BELT_H + 1.8, 0), Vector3(0, PI * 0.25, 0))
-	_mi(_cyl(0.15, 0.15, 1.4, 10), m_metal, m, Vector3(0.65, BELT_H + 2.1, 0.65))
+	hopper.top_radius = 0.72
+	hopper.bottom_radius = 0.28
+	hopper.height = 0.75
+	hopper.radial_segments = 18
+	hopper.cap_top = false
+	var hop_m := steel.duplicate()
+	hop_m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mi(hopper, hop_m, m, Vector3(0.1, BELT_H + 1.92, 0.45))
+	_mi(_cyl(0.6, 0.6, 0.02, 18), _black(), m, Vector3(0.1, BELT_H + 2.1, 0.45))
+	# 煙囪：在跑的時候噴蒸氣和羽毛
+	_mi(_cyl(0.11, 0.13, 1.3, 10), steel, m, Vector3(0.78, BELT_H + 2.2, 0.75))
+	_mi(_cyl(0.17, 0.17, 0.08, 10), steel, m, Vector3(0.78, BELT_H + 2.86, 0.75))
+	machine_puff = CPUParticles3D.new()
+	machine_puff.amount = 28
+	machine_puff.lifetime = 2.2
+	machine_puff.direction = Vector3(0, 1, 0)
+	machine_puff.spread = 18.0
+	machine_puff.initial_velocity_min = 0.8
+	machine_puff.initial_velocity_max = 1.4
+	machine_puff.gravity = Vector3(0.25, 0.15, 0)
+	machine_puff.scale_amount_min = 0.25
+	machine_puff.scale_amount_max = 0.6
+	var pq := QuadMesh.new()
+	pq.size = Vector2(0.5, 0.5)
+	machine_puff.mesh = pq
+	var pm_m := StandardMaterial3D.new()
+	pm_m.albedo_color = Color(0.92, 0.9, 0.86, 0.35)
+	pm_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm_m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	machine_puff.material_override = pm_m
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.8))
+	grad.set_color(1, Color(1, 1, 1, 0.0))
+	machine_puff.color_ramp = grad
+	machine_puff.position = Vector3(0.78, BELT_H + 2.95, 0.75)
+	machine_puff.emitting = false
+	m.add_child(machine_puff)
+	# 側面的齒輪（會轉）和活塞（會上下）
+	machine_gears.clear()
 	for k in 3:
-		var gear := TorusMesh.new()
-		gear.inner_radius = 0.1
-		gear.outer_radius = 0.19
-		_mi(gear, m_metal, m, Vector3(MACHINE_HALF + 0.02, BELT_H + 1.05 + (k % 2) * 0.12, -0.5 + k * 0.45), Vector3(0, 0, PI * 0.5))
-	# 錶和紅燈
-	_mi(_cyl(0.12, 0.12, 0.04, 14), _mat(Color(0.8, 0.78, 0.7), 0.4), m, Vector3(0.45, BELT_H + 1.05, -MACHINE_HALF - 0.02), Vector3(PI * 0.5, 0, 0))
-	var lamp_m := StandardMaterial3D.new()
-	lamp_m.albedo_color = Color(0.3, 0.05, 0.03)
-	lamp_m.emission_enabled = true
-	lamp_m.emission = Color(1.0, 0.25, 0.1)
-	lamp_m.emission_energy_multiplier = 2.0
-	_mi(_sphere(0.07, 10), lamp_m, m, Vector3(-0.45, BELT_H + 1.05, -MACHINE_HALF - 0.02))
+		var g := Node3D.new()
+		g.position = Vector3(MACHINE_HALF + 0.04, BELT_H + 0.95 + (k % 2) * 0.28, -0.55 + k * 0.5)
+		m.add_child(g)
+		var r := 0.2 + (k % 2) * 0.06
+		_mi(_cyl(r, r, 0.06, 14), m_metal, g, Vector3.ZERO, Vector3(0, 0, PI * 0.5))
+		for t in 10:
+			var a := t * TAU / 10.0
+			_mi(_box(Vector3(0.07, 0.07, 0.06)), m_metal, g, Vector3(0, cos(a) * (r + 0.03), sin(a) * (r + 0.03)))
+		_mi(_cyl(0.05, 0.05, 0.08, 8), steel, g, Vector3(0.02, 0, 0), Vector3(0, 0, PI * 0.5))
+		machine_gears.append(g)
+	machine_piston = _mi(_cyl(0.05, 0.05, 0.7, 8), steel, m, Vector3(-MACHINE_HALF - 0.08, BELT_H + 1.3, 0.5))
+	_mi(_cyl(0.09, 0.09, 0.4, 10), m_metal, m, Vector3(-MACHINE_HALF - 0.08, BELT_H + 0.95, 0.5))
+	# 出貨口：角落一條斜槽，包好的雞肉盒子滑進木箱
+	var tray_chute := _mi(_box(Vector3(0.36, 0.03, 0.75)), steel, m, Vector3(MACHINE_HALF + 0.12, BELT_H + 0.62, MACHINE_HALF - 0.15))
+	tray_chute.rotation = Vector3(-0.55, 0, 0)
+	tray_chute.rotation_order = EULER_ORDER_YXZ
+	_mi(_box(Vector3(0.5, 0.05, 0.08)), _black(), m, Vector3(MACHINE_HALF + 0.12, BELT_H + 0.86, MACHINE_HALF - 0.47))
+	var crate := Node3D.new()
+	crate.position = Vector3(MACHINE_HALF + 0.12, BELT_H, MACHINE_HALF + 0.38)
+	m.add_child(crate)
+	for sd in 4:
+		var e := Node3D.new()
+		e.rotation.y = sd * PI * 0.5
+		crate.add_child(e)
+		_mi(_box(Vector3(0.56, 0.32, 0.04)), m_wood, e, Vector3(0, 0.16, 0.26))
+	_mi(_box(Vector3(0.52, 0.03, 0.52)), m_wood, crate, Vector3(0, 0.015, 0))
+	machine_crate = crate
+	# 招牌：「雞肉加工」＋一支雞腿，架在兩根柱子上，從遠處就看得到
+	for sx in [-1, 1]:
+		_mi(_cyl(0.035, 0.035, 1.9, 8), steel, m, Vector3(sx * 0.8, BELT_H + 2.45, 0.2))
+	for face in [-1, 1]:
+		var board := Node3D.new()
+		board.position = Vector3(0, BELT_H + 3.35, face * 0.05 + 0.2)
+		board.rotation.y = 0.0 if face < 0 else PI
+		m.add_child(board)
+		_mi(_box(Vector3(1.7, 0.5, 0.04)), _mat(Color(0.95, 0.9, 0.78), 0.6), board, Vector3.ZERO)
+		_mi(_box(Vector3(1.78, 0.58, 0.03)), paint, board, Vector3(0, 0, 0.012))
+		var sign := Label3D.new()
+		sign.text = "雞肉加工"
+		sign.font_size = 96
+		sign.pixel_size = 0.0035
+		sign.modulate = Color(0.62, 0.1, 0.06)
+		sign.outline_size = 0
+		sign.position = Vector3(0.18, 0, -0.025)
+		sign.rotation.y = PI
+		board.add_child(sign)
+		# 雞腿：肉（圓）＋骨頭（白色棒子和兩顆圓頭）
+		var meat := _mi(_sphere(0.12, 10), _mat(Color(0.75, 0.4, 0.18), 0.6), board, Vector3(-0.6, 0.03, -0.04))
+		meat.scale = Vector3(1.0, 1.25, 0.5)
+		var bone := _mat(Color(0.96, 0.94, 0.88), 0.5)
+		var b0 := _mi(_cyl(0.025, 0.025, 0.2, 6), bone, board, Vector3(-0.66 + 0.0, -0.14, -0.04))
+		b0.rotation.z = -0.5
+		_mi(_sphere(0.035, 6), bone, board, Vector3(-0.73, -0.22, -0.04))
+		_mi(_sphere(0.035, 6), bone, board, Vector3(-0.68, -0.25, -0.04))
+	# 前面的控制盤：錶、運轉燈、紅色急停鈕
+	_mi(_box(Vector3(0.9, 0.5, 0.06)), steel, m, Vector3(0, BELT_H + 1.15, -MACHINE_HALF - 0.04))
+	_mi(_cyl(0.11, 0.11, 0.04, 14), _mat(Color(0.95, 0.93, 0.85), 0.4), m, Vector3(-0.22, BELT_H + 1.17, -MACHINE_HALF - 0.08), Vector3(PI * 0.5, 0, 0))
+	machine_needle = _mi(_box(Vector3(0.012, 0.09, 0.01)), _black(), m, Vector3(-0.22, BELT_H + 1.17, -MACHINE_HALF - 0.105))
+	_mi(_cyl(0.06, 0.06, 0.05, 10), _mat(Color(0.8, 0.08, 0.05), 0.4), m, Vector3(0.3, BELT_H + 1.08, -MACHINE_HALF - 0.08), Vector3(PI * 0.5, 0, 0))
+	machine_lamp_mat = StandardMaterial3D.new()
+	machine_lamp_mat.albedo_color = Color(0.1, 0.3, 0.05)
+	machine_lamp_mat.emission_enabled = true
+	machine_lamp_mat.emission = Color(0.3, 1.0, 0.2)
+	machine_lamp_mat.emission_energy_multiplier = 2.0
+	_mi(_sphere(0.06, 10), machine_lamp_mat, m, Vector3(0.12, BELT_H + 1.28, -MACHINE_HALF - 0.08))
 	machine_lamp = OmniLight3D.new()
 	machine_lamp.light_color = Color(1.0, 0.5, 0.25)
 	machine_lamp.light_energy = 2.2
 	machine_lamp.omni_range = 4.5
 	machine_lamp.position = Vector3(0, BELT_H + 1.3, -MACHINE_HALF - 0.6)
 	m.add_child(machine_lamp)
-	var sign := Label3D.new()
-	sign.text = "加工機"
-	sign.font_size = 64
-	sign.pixel_size = 0.004
-	sign.modulate = Color(0.75, 0.68, 0.55)
-	sign.position = Vector3(0, BELT_H + 1.32, -MACHINE_HALF - 0.02)
-	sign.rotation.y = PI
-	m.add_child(sign)
+
+
+# 加工機在跑：滾筒、齒輪轉，活塞上下，煙囪冒煙，出貨口一盒一盒掉進木箱
+var machine_drum: Node3D
+var machine_gears: Array = []
+var machine_piston: MeshInstance3D
+var machine_puff: CPUParticles3D
+var machine_crate: Node3D
+var machine_needle: MeshInstance3D
+var machine_lamp_mat: StandardMaterial3D
+var machine_busy_t := 0.0
+var machine_spin := 0.0
+var machine_tray_t := 0.0
+var machine_trays: Array = []
+
+
+func _animate_machine(delta: float) -> void:
+	if machine_drum == null:
+		return
+	machine_busy_t = maxf(0.0, machine_busy_t - delta)
+	var on := machine_busy_t > 0.0 or (auto_rate() > 0.0 and remaining > 0)
+	if machine_cough > 0.0 or stare_t > 0.0:
+		on = false
+	machine_spin = move_toward(machine_spin, 1.0 if on else 0.0, delta * (1.5 if on else 0.7))
+	var now := Time.get_ticks_msec() / 1000.0
+	machine_drum.rotation.x -= delta * 9.0 * machine_spin
+	for i in machine_gears.size():
+		machine_gears[i].rotation.x += delta * 3.0 * machine_spin * (1.0 if i % 2 == 0 else -1.3)
+	machine_piston.position.y = BELT_H + 1.3 + sin(now * 7.0) * 0.12 * machine_spin
+	machine_needle.rotation.z = lerpf(0.9, -0.7, machine_spin) + sin(now * 13.0) * 0.05 * machine_spin
+	machine_puff.emitting = machine_spin > 0.3
+	machine_lamp_mat.emission = Color(0.3, 1.0, 0.2) if on else Color(1.0, 0.25, 0.1)
+	machine_drum.position.y = BELT_H + 1.95 + sin(now * 40.0) * 0.006 * machine_spin
+	# 出貨：在跑的時候每隔一下掉一盒；箱子滿了就清掉重來
+	if machine_spin > 0.6:
+		machine_tray_t -= delta
+		if machine_tray_t <= 0.0:
+			machine_tray_t = 1.1
+			_machine_tray()
+
+
+func _machine_tray() -> void:
+	var tray := Node3D.new()
+	machine_crate.get_parent().add_child(tray)
+	_mi(_box(Vector3(0.24, 0.06, 0.16)), _mat(Color(0.95, 0.95, 0.93), 0.4), tray, Vector3.ZERO)
+	_mi(_box(Vector3(0.2, 0.05, 0.12)), _mat(Color(0.92, 0.55, 0.5), 0.6), tray, Vector3(0, 0.03, 0))
+	var start := Vector3(MACHINE_HALF + 0.12, BELT_H + 0.88, MACHINE_HALF - 0.45)
+	var n := machine_trays.size()
+	var end := machine_crate.position + Vector3((n % 2) * 0.24 - 0.12, 0.06 + (n / 4) * 0.065, ((n / 2) % 2) * 0.18 - 0.09)
+	tray.position = start
+	var t := create_tween()
+	t.tween_property(tray, "position", Vector3(start.x, BELT_H + 0.42, MACHINE_HALF + 0.12), 0.35).set_ease(Tween.EASE_IN)
+	t.tween_property(tray, "position", end, 0.2).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	machine_trays.append(tray)
+	if machine_trays.size() >= 12:
+		for tr in machine_trays:
+			var t2 := create_tween()
+			t2.tween_interval(0.8)
+			t2.tween_property(tr, "scale", Vector3.ONE * 0.01, 0.3)
+			t2.tween_callback(tr.queue_free)
+		machine_trays.clear()
 
 
 # ───────────────────────── 自己蓋的傳輸帶
@@ -2982,11 +3147,11 @@ const NET_CD := 0.8
 const NET_RANGE := 3.4
 const VAC_RATE := [2.5, 3.2, 4.0, 5.0, 6.5, 8.0]
 const VAC_CAP := [6, 8, 11, 15, 20, 26]
-const VAC_K := [0.42, 0.38, 0.34, 0.3, 0.27, 0.24]
+const VAC_K := [0.06, 0.05, 0.04, 0.03, 0.02, 0.0]   # 吸進去時毛已經扯掉大半：一批幾乎跟一隻一樣好拔
 const VAC_TIME := [3.5, 4.0, 4.5, 5.0, 5.5, 6.0]     # 連續吸幾秒會過熱
 const VAC_RANGE := 7.0
 const CLAW_N := [10, 13, 16, 20, 25, 30]
-const CLAW_K := [0.16, 0.14, 0.12, 0.1, 0.09, 0.08]
+const CLAW_K := [0.3, 0.27, 0.24, 0.21, 0.18, 0.15]   # 從地底拖上來的雞濕濕黏黏，一大把要拔很久
 const CLAW_CD := [8.0, 7.5, 7.0, 6.5, 6.0, 5.5]
 const CLAW_RANGE := 26.0
 const CLAW_RADIUS := 3.0
@@ -3050,12 +3215,12 @@ func basket_space() -> int:
 
 
 # 範圍裡的普通雞（真的雞＋雞群裡的雞，特殊雞不算），由近到遠最多 n 隻
-func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n: int, peek := false) -> Array:
+func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n: int, peek := false, rules := true) -> Array:
 	var cand := []
 	for ch in chickens:
 		if ch.special != "" or not unlocked[ch.zone]:
 			continue
-		if ch.zone == GAZE_ZONE and gaze_sees_player(ch.node.global_position):
+		if rules and ch.zone == GAZE_ZONE and gaze_sees_player(ch.node.global_position):
 			continue
 		var d: Vector3 = ch.node.global_position - center
 		if absf(d.y) > 1.6:
@@ -3074,7 +3239,7 @@ func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n
 	if out.size() < n:
 		var fc := []
 		for k in range(1, ZONE_POOL.size()):
-			if not unlocked[k] or absf(center.y - zone_y(k)) > 1.6 or k == WATCH_ZONE:
+			if not unlocked[k] or absf(center.y - zone_y(k)) > 1.6 or (rules and k == WATCH_ZONE):
 				continue
 			if not zone_rect(k).grow(reach + 0.5).has_point(Vector2(center.x, center.z)):
 				continue
@@ -3084,7 +3249,7 @@ func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n
 			for i in mm.visible_instance_count:
 				if gone[i] == 1:
 					continue
-				if k == GAZE_ZONE and gaze_sees_player(fpos[i]):
+				if rules and k == GAZE_ZONE and gaze_sees_player(fpos[i]):
 					continue
 				var d: Vector3 = fpos[i] - center
 				d.y = 0.0
@@ -3204,18 +3369,26 @@ func _swing_net() -> void:
 		sfx("ui_denied", -8.0, 0.0)
 		return
 	tool_cd = NET_CD
-	swing_t = 1.0
+	net_anim_t = 1.0
 	var fwd := -cam.global_basis.z
 	fwd.y = 0.0
 	var got := _chickens_in(player.global_position, fwd.normalized(), NET_RANGE, 0.62, mini(NET_N[net_lv], space))
-	sfx("belt_remove", -4.0, 0.15)
+	sfx("net_swing", -2.0, 0.08)
 	if got.is_empty():
 		return
 	for ch in got:
 		_fly_to_hand(ch.node.global_position)
 	_take_bundle(got, NET_K[net_lv])
-	sfx("squawk", 2.0, 0.06)
+	sfx("net_catch", -1.0, 0.05)
+	sfx("squawk", 0.0, 0.06)
 	_feather_burst(player.global_position + (-cam.global_basis.z) * 1.5 + Vector3(0, 0.5, 0), 6 + got.size() * 2)
+
+
+# 吸雞機的吸嘴在世界裡的位置（畫面右下角那支管子的口）
+func _vac_mouth() -> Vector3:
+	if vac_mouth_node and is_instance_valid(vac_mouth_node):
+		return vac_mouth_node.global_position
+	return cam.global_position + (-cam.global_basis.z) * 1.0 + cam.global_basis.x * 0.35 + Vector3(0, -0.4, 0)
 
 
 func _vac_pull_one(cap: int) -> bool:
@@ -3225,7 +3398,7 @@ func _vac_pull_one(cap: int) -> bool:
 	if got.is_empty():
 		return false
 	var ch: Chicken = got[0]
-	_fly_to_hand(ch.node.global_position)
+	_vac_fly(ch.node.global_position)
 	if held == null or held_naked or not bundle_open:
 		_take_bundle(got, VAC_K[vac_lv])
 		bundle_open = true
@@ -3233,12 +3406,35 @@ func _vac_pull_one(cap: int) -> bool:
 		_add_to_bundle(ch)
 	if held_n >= cap:
 		bundle_open = false
-	if _ok_throttle("vacpop", 0.12):
-		sfx("buk_%d" % (rng.randi() % 3), -6.0, 0.1)
 	return true
 
 
+# 被吸的雞：先在地上被拖著滑過來、翻滾，最後縮進吸嘴，羽毛從排氣口噴出來
+func _vac_fly(from: Vector3) -> void:
+	var c := _make_chicken()
+	add_child(c)
+	c.global_position = from
+	c.play("held")
+	var mid := from.lerp(player.global_position, 0.45)
+	mid.y = from.y + 0.15
+	var t := create_tween()
+	t.tween_property(c, "global_position", mid, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(c, "rotation", Vector3(rng.randf_range(-1, 1), rng.randf() * TAU, rng.randf_range(1.5, 3.0)), 0.4)
+	t.tween_method(func(k: float) -> void:
+		if is_instance_valid(c):
+			c.global_position = mid.lerp(_vac_mouth(), k)
+			c.scale = Vector3.ONE * lerpf(1.0, 0.08, k * k), 0.0, 1.0, 0.2).set_ease(Tween.EASE_IN)
+	t.tween_callback(func() -> void:
+		sfx("vac_pop", -4.0, 0.12)
+		if _ok_throttle("vacsquawk", 0.5):
+			sfx("buk_%d" % (rng.randi() % 3), -9.0, 0.15)
+		if vac_exhaust_node and is_instance_valid(vac_exhaust_node):
+			_feather_burst(vac_exhaust_node.global_position, 5)
+		c.queue_free())
+
+
 func _update_vacuum(delta: float, lmb: bool) -> void:
+	var was_on := vac_on
 	vac_on = false
 	var can := tool == 2 and lmb and not vac_locked and remaining > 0
 	if can and (held == null or held_naked or bundle_open):
@@ -3262,11 +3458,19 @@ func _update_vacuum(delta: float, lmb: bool) -> void:
 				vac_heat = 100.0
 				vac_locked = true
 				bundle_open = false
-				sfx("ui_denied", -4.0, 0.0)
+				vac_on = false
+				sfx("vac_overheat", -1.0, 0.0)
+				if vac_exhaust_node and is_instance_valid(vac_exhaust_node):
+					_feather_burst(vac_exhaust_node.global_position, 10, Color(0.35, 0.33, 0.3))
 				show_text("吸雞機過熱了，等它冷下來。手上這批先拔毛。")
 	else:
 		if bundle_open and not lmb:
 			bundle_open = false   # 放開左鍵：這一批收口，可以開始拔
+	if vac_on and not was_on:
+		sfx("vac_start", -3.0, 0.03)
+	elif was_on and not vac_on and not vac_locked:
+		sfx("vac_stop", -4.0, 0.03)
+	_vac_sound(delta)
 	if not vac_on:
 		vac_heat = maxf(0.0, vac_heat - delta * 30.0)
 		if vac_locked and vac_heat <= 0.0:
@@ -3277,8 +3481,75 @@ func _update_vacuum(delta: float, lmb: bool) -> void:
 		var fill: StyleBoxFlat = heat_bar.get_theme_stylebox("fill")
 		if fill:
 			fill.bg_color = Color(0.9, 0.25, 0.15) if vac_locked else Color(1.0, 0.7, 0.2).lerp(Color(0.95, 0.3, 0.15), vac_heat / 100.0)
-	if gear and tool == 2:
-		gear.position = Vector3(0.4, -0.48, -0.72) + (Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.006 if vac_on else Vector3.ZERO)
+	_animate_gear(delta)
+
+
+# 吸雞機運轉的嗡嗡聲：開著才響，越熱音調越高
+func _vac_sound(delta: float) -> void:
+	if vac_loop_p == null:
+		if _p2d.is_empty():
+			return
+		vac_loop_p = AudioStreamPlayer.new()
+		var st := _snd("vac_loop")
+		if st is AudioStreamOggVorbis:
+			st = st.duplicate()
+			st.loop = true
+		vac_loop_p.stream = st
+		vac_loop_p.bus = "SFX"
+		vac_loop_p.volume_db = -80.0
+		add_child(vac_loop_p)
+	var want := -6.0 if vac_on else -80.0
+	vac_loop_p.volume_db = move_toward(vac_loop_p.volume_db, want, delta * (120.0 if vac_on else 160.0))
+	vac_loop_p.pitch_scale = 1.0 + vac_heat / 100.0 * 0.25
+	if vac_loop_p.volume_db > -79.0 and not vac_loop_p.playing:
+		vac_loop_p.play()
+	elif vac_loop_p.volume_db <= -79.0 and vac_loop_p.playing:
+		vac_loop_p.stop()
+
+
+# 手上工具的動作：撈網揮一大圈、吸雞機抖動和吸力、通道的手的手指在動
+func _animate_gear(delta: float) -> void:
+	if gear == null:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var rest := Vector3(0.4, -0.48, -0.72)
+	match tool:
+		1:
+			net_anim_t = maxf(0.0, net_anim_t - delta / 0.5)
+			if net_anim_t > 0.0:
+				var p := 1.0 - net_anim_t
+				# 先往右上拉（0–0.2），再往左下一甩（0.2–0.6），最後收回來
+				var wind := smoothstep(0.0, 0.2, p) * (1.0 - smoothstep(0.2, 0.45, p))
+				var sweep := smoothstep(0.2, 0.55, p) * (1.0 - smoothstep(0.65, 1.0, p))
+				gear.rotation = Vector3(0.25 * wind - 0.55 * sweep, -0.5 * wind + 1.1 * sweep, -0.35 * wind + 0.5 * sweep)
+				gear.position = rest + Vector3(0.12 * wind - 0.32 * sweep, 0.06 * wind - 0.05 * sweep, 0.05 * sweep)
+			else:
+				gear.rotation = Vector3(sin(now * 1.3) * 0.015, 0, sin(now * 0.9) * 0.02)
+				gear.position = rest
+		2:
+			var shake := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * (0.006 if vac_on else 0.0)
+			if vac_locked:
+				shake = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.003
+			gear.position = rest + shake
+			vac_spin = move_toward(vac_spin, 1.0 if vac_on else 0.0, delta * 3.0)
+			if vac_fan:
+				vac_fan.rotation.z += delta * 40.0 * vac_spin
+			if vac_cone:
+				vac_cone.visible = vac_spin > 0.02
+				var cm: StandardMaterial3D = vac_cone.material_override
+				cm.uv1_offset.y = fposmod(cm.uv1_offset.y + delta * 2.2, 1.0)
+				cm.albedo_color.a = 0.55 * vac_spin
+			if vac_glow_mat:
+				var h := vac_heat / 100.0
+				vac_glow_mat.emission = Color(0.3, 1.0, 0.35).lerp(Color(1.0, 0.15, 0.05), h)
+				vac_glow_mat.emission_energy_multiplier = 1.2 + h * 2.5 + (sin(now * 20.0) * 1.5 if vac_locked else 0.0)
+			if vac_ring_mat:
+				vac_ring_mat.emission_energy_multiplier = 0.2 + vac_spin * 2.5
+		3:
+			gear.position = rest + Vector3(0, sin(now * 1.1) * 0.006, 0)
+			for i in claw_fingers.size():
+				var f: Node3D = claw_fingers[i]
+				f.rotation.x = 0.35 + sin(now * 2.3 + i * 1.3) * 0.12 + (0.5 if tool_cd > 0.0 else 0.0)
 
 
 func _claw_point() -> Vector3:
@@ -3306,19 +3577,21 @@ func _claw() -> void:
 		sfx("ui_denied", -8.0, 0.0)
 		return
 	var p := _claw_point()
-	var got := _chickens_in(p, Vector3.FORWARD, CLAW_RADIUS, PI, mini(CLAW_N[claw_lv], space))
+	# 通道的手不管三樓、四樓的規則：裝死的、盯著你的，照樣拖走
+	var got := _chickens_in(p, Vector3.FORWARD, CLAW_RADIUS, PI, mini(CLAW_N[claw_lv], space), false, false)
 	if got.is_empty():
 		show_text("那裡沒有雞。通道的手縮了回去。")
 		tool_cd = 1.0
 		return
 	tool_cd = CLAW_CD[claw_lv]
-	_claw_fx(p)
+	var pts := []
 	for ch in got:
-		_fly_to_hand(ch.node.global_position)
+		pts.append(ch.node.global_position)
 	_take_bundle(got, CLAW_K[claw_lv])
+	_claw_fx(p, pts)
 	claw_uses += 1
 	tension = minf(1.0, tension + 0.01)
-	sfx("stinger", -20.0 + minf(claw_uses, 30) * 0.3, 0.1)
+	sfx("stinger", -24.0 + minf(claw_uses, 30) * 0.3, 0.1)
 	# 越用越詭異：每用幾次，雞群就停下來盯著你，通道說一句話
 	if claw_uses % 6 == 0:
 		watch_t = 3.0 + minf(claw_uses / 6.0, 5.0)
@@ -3328,110 +3601,481 @@ func _claw() -> void:
 		_feather_burst_red(player.global_position + Vector3(0, 1.0, 0))
 
 
-# 地上裂開，幾條黑色的手指從下面伸出來把雞抓走，一下子就縮回去
-func _claw_fx(p: Vector3) -> void:
-	var arm := Node3D.new()
-	add_child(arm)
-	arm.global_position = p
-	var black := _black()
-	var hole := _mi(_cyl(1.9, 1.9, 0.02, 20), black, arm, Vector3(0, 0.02, 0))
-	hole.scale = Vector3(0.2, 1, 0.2)
+# 通道的手：地面裂開、土噴起來，七根濕亮的黑手指從洞裡伸出來，
+# 往中間合攏把雞抓成一團，再整把拖回地底。洞慢慢闔上。
+# 雞被拖下去之後，過一下才從你腳邊的土裡送到手上。
+func _claw_fx(p: Vector3, pts: Array) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	root.global_position = p + Vector3(0, 0.03, 0)
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color(0.03, 0.025, 0.03)
+	wet.roughness = 0.12
+	wet.metallic_specular = 0.9
+	var pit := StandardMaterial3D.new()
+	pit.albedo_color = Color(0, 0, 0)
+	pit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var dirt := _mat(Color(0.22, 0.15, 0.09), 1.0)
+	# 洞＋土堆的邊＋往外裂的縫
+	var hole := _mi(_cyl(1.7, 1.7, 0.02, 24), pit, root, Vector3(0, 0.01, 0))
+	var lip := TorusMesh.new()
+	lip.inner_radius = 1.6
+	lip.outer_radius = 2.05
+	lip.rings = 24
+	var lip_mi := _mi(lip, dirt, root, Vector3(0, 0.02, 0))
+	lip_mi.scale = Vector3(1, 0.5, 1)
+	var cracks := Node3D.new()
+	root.add_child(cracks)
+	for i in 11:
+		var a := i * TAU / 11.0 + rng.randf_range(-0.2, 0.2)
+		var L := rng.randf_range(1.2, 2.6)
+		var c := _mi(_box(Vector3(L, 0.015, rng.randf_range(0.05, 0.12))), pit, cracks,
+			Vector3(cos(a), 0, sin(a)) * (1.7 + L * 0.5) + Vector3(0, 0.012, 0))
+		c.rotation.y = -a
+	for n in [hole, lip_mi, cracks]:
+		n.scale = Vector3(0.05, n.scale.y, 0.05)
+	var dust := CPUParticles3D.new()
+	dust.one_shot = true
+	dust.amount = 48
+	dust.lifetime = 1.4
+	dust.explosiveness = 0.95
+	dust.mesh = _box(Vector3(0.09, 0.09, 0.09))
+	dust.material_override = dirt
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	dust.emission_ring_axis = Vector3.UP
+	dust.emission_ring_radius = 1.7
+	dust.emission_ring_inner_radius = 1.2
+	dust.emission_ring_height = 0.1
+	dust.direction = Vector3(0, 1, 0)
+	dust.spread = 35.0
+	dust.initial_velocity_min = 2.5
+	dust.initial_velocity_max = 5.0
+	dust.gravity = Vector3(0, -12, 0)
+	dust.scale_amount_min = 0.4
+	dust.scale_amount_max = 1.6
+	root.add_child(dust)
+	dust.emitting = true
+	# 手指：三節，關節是圓的，指尖很尖
 	var fingers := []
-	for i in 6:
-		var a := i * TAU / 6.0 + rng.randf_range(-0.2, 0.2)
+	var joints := []
+	for i in 7:
+		var a := i * TAU / 7.0 + rng.randf_range(-0.15, 0.15)
 		var f := Node3D.new()
-		f.position = Vector3(cos(a), 0, sin(a)) * 1.5
+		f.position = Vector3(cos(a), 0, sin(a)) * 1.45
 		f.rotation = Vector3(0, -a, 0)
-		arm.add_child(f)
-		# 三節，往中間彎
+		root.add_child(f)
 		var seg_parent: Node3D = f
+		var lens := [1.2, 1.0, 0.85]
 		for k in 3:
 			var j := Node3D.new()
-			j.position = Vector3(0, 0.0 if k == 0 else 1.1, 0)
-			j.rotation.z = 0.3 + k * 0.35
+			j.position = Vector3(0, 0.0 if k == 0 else lens[k - 1], 0)
+			j.rotation.z = -0.15 + k * 0.05     # 一開始往外張開
 			seg_parent.add_child(j)
-			_mi(_cyl(0.1 - k * 0.025, 0.15 - k * 0.025, 1.15, 6), black, j, Vector3(0, 0.57, 0))
+			var r0 := 0.17 - k * 0.045
+			var r1 := 0.13 - k * 0.045 if k < 2 else 0.012
+			_mi(_cyl(r1, r0, lens[k], 8), wet, j, Vector3(0, lens[k] * 0.5, 0))
+			_mi(_sphere(r0 * 1.15, 8), wet, j, Vector3.ZERO)
+			joints.append(j)
 			seg_parent = j
 		f.scale = Vector3(1, 0.01, 1)
 		fingers.append(f)
+	# 被抓的雞：在原地被拉到中間，跟手指一起沉下去
+	var dummies := []
+	for q in pts:
+		var c := _make_chicken()
+		add_child(c)
+		c.global_position = q
+		c.play("held")
+		dummies.append(c)
+	sfx_at("claw_rise", p + Vector3(0, 0.5, 0), 2.0, 0.05)
 	var t := create_tween()
-	t.tween_property(hole, "scale", Vector3.ONE, 0.12)
+	# 1. 地面裂開（0.15 秒）
+	t.set_parallel(true)
+	t.tween_property(hole, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(lip_mi, "scale", Vector3(1, 0.5, 1), 0.15)
+	t.tween_property(cracks, "scale", Vector3.ONE, 0.25).set_ease(Tween.EASE_OUT)
+	# 2. 手指衝出來（0.3 秒）
+	for f in fingers:
+		t.tween_property(f, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.08 + rng.randf() * 0.06)
+	# 3. 雞被扯到中間
+	for c in dummies:
+		var to := p + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.3, 1.1), rng.randf_range(-0.5, 0.5))
+		t.tween_property(c, "global_position", to, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN).set_delay(0.3)
+		t.tween_property(c, "rotation", Vector3(rng.randf_range(-1, 1), rng.randf() * TAU, rng.randf_range(-1, 1)), 0.35).set_delay(0.3)
+	# 4. 手指往中間合攏（0.35–0.7）
+	for i in joints.size():
+		t.tween_property(joints[i], "rotation:z", [0.35, 0.75, 0.95][i % 3], 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN).set_delay(0.38)
+	t.set_parallel(false)
+	t.tween_interval(0.12)
+	t.tween_callback(func() -> void:
+		sfx_at("claw_drag", p + Vector3(0, 0.3, 0), 2.0, 0.05)
+		sfx_at("squawk", p + Vector3(0, 0.8, 0), -2.0, 0.1))
+	# 5. 整把拖回地底（0.55 秒）
 	t.set_parallel(true)
 	for f in fingers:
-		t.tween_property(f, "scale", Vector3(1, 1.3, 1), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t.tween_property(f, "position:y", -3.6, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	for c in dummies:
+		t.tween_property(c, "global_position:y", p.y - 2.5, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN).set_delay(0.05)
 	t.set_parallel(false)
-	t.tween_interval(0.45)
+	t.tween_callback(func() -> void:
+		for c in dummies:
+			if is_instance_valid(c):
+				c.queue_free()
+		for f in fingers:
+			f.visible = false)
+	# 6. 洞闔上
+	t.tween_interval(0.5)
 	t.set_parallel(true)
-	for f in fingers:
-		t.tween_property(f, "scale", Vector3(1, 0.01, 1), 0.25).set_ease(Tween.EASE_IN)
-	t.tween_property(hole, "scale", Vector3(0.05, 1, 0.05), 0.4).set_delay(0.2)
+	t.tween_property(hole, "scale", Vector3(0.02, 1, 0.02), 0.6).set_ease(Tween.EASE_IN)
+	t.tween_property(lip_mi, "scale", Vector3(0.02, 0.5, 0.02), 0.7).set_ease(Tween.EASE_IN)
+	t.tween_property(cracks, "scale", Vector3(0.02, 1, 0.02), 0.8).set_ease(Tween.EASE_IN)
 	t.set_parallel(false)
-	t.tween_callback(arm.queue_free)
-	sfx_at("stinger", p + Vector3(0, 0.5, 0), -8.0, 0.1)
+	t.tween_callback(root.queue_free)
+	# 雞從你腳邊的土裡被送上來
+	var bundle := held
+	if bundle:
+		bundle.visible = false
+		get_tree().create_timer(1.05).timeout.connect(func() -> void:
+			if is_instance_valid(bundle):
+				bundle.visible = true
+				_feather_burst(player.global_position + (-cam.global_basis.z) * 0.6 + Vector3(0, 0.1, 0), 8, Color(0.25, 0.18, 0.12))
+				sfx("belt_place", -6.0, 0.1))
 
 
 # 吸雞機開著：羽毛和灰塵被吸向吸嘴
 func _vac_fx() -> void:
 	var f := -cam.global_basis.z
-	var nozzle := cam.global_position + f * 0.8 + cam.global_basis.x * 0.3 + Vector3(0, -0.35, 0)
-	var dist := rng.randf_range(2.0, VAC_RANGE)
+	var nozzle := _vac_mouth()
+	var dist := rng.randf_range(1.5, VAC_RANGE)
 	var side := cam.global_basis.x * rng.randf_range(-1, 1) * dist * 0.35
 	var from := cam.global_position + f * dist + side
-	from.y = player.global_position.y + rng.randf_range(0.1, 0.9)
+	from.y = player.global_position.y + rng.randf_range(0.05, 0.9)
 	var q := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.03, 0.05)
-	q.mesh = qm
+	q.mesh = _feather_mesh()
 	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color(0.9, 0.87, 0.8) if rng.randf() < 0.7 else Color(0.6, 0.45, 0.3)
+	fm.albedo_color = Color(0.92, 0.89, 0.82) if rng.randf() < 0.7 else Color(0.5, 0.38, 0.25)
 	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	q.material_override = fm
 	add_child(q)
 	q.global_position = from
+	q.scale = Vector3.ONE * rng.randf_range(0.6, 1.2)
 	var t := create_tween()
-	t.tween_property(q, "global_position", nozzle, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(q, "global_position", nozzle, rng.randf_range(0.3, 0.5)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(q, "scale", Vector3.ONE * 0.1, 0.45).set_ease(Tween.EASE_IN)
 	t.tween_callback(q.queue_free)
+
+
+var net_anim_t := 0.0
+var vac_loop_p: AudioStreamPlayer
+var vac_spin := 0.0
+var vac_fan: Node3D
+var vac_cone: MeshInstance3D
+var vac_glow_mat: StandardMaterial3D
+var vac_ring_mat: StandardMaterial3D
+var vac_mouth_node: Node3D
+var vac_exhaust_node: Node3D
+var claw_fingers: Array = []
+var _net_tex: ImageTexture
+var _streak_tex: ImageTexture
+
+
+# 菱形的網目（尼龍繩），中間透明
+func _net_texture() -> ImageTexture:
+	if _net_tex:
+		return _net_tex
+	var S := 256
+	var cell := 32
+	var img := Image.create(S, S, true, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in S:
+		for x in S:
+			var a := posmod(x + y, cell)
+			var b := posmod(x - y, cell)
+			var d := mini(mini(a, cell - a), mini(b, cell - b))
+			var knot := mini(a, cell - a) <= 4 and mini(b, cell - b) <= 4
+			if d <= 4 or knot:
+				var k := clampf(1.15 - d / 4.5, 0.0, 1.0)
+				img.set_pixel(x, y, Color(0.9, 0.87, 0.78, 1.0 if knot else k))
+			else:
+				img.set_pixel(x, y, Color(0.85, 0.82, 0.74, 0.07))   # 網目之間淡淡的一層，網袋的形狀才看得出來
+	img.generate_mipmaps()
+	_net_tex = ImageTexture.create_from_image(img)
+	return _net_tex
+
+
+# 網袋：從鐵圈往下垂的一個袋子（用面做，貼網目的圖）
+func _net_bag_mesh(R: float, depth: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var RINGS := 10
+	var SEG := 28
+	var pts := []
+	for i in RINGS + 1:
+		var u := float(i) / RINGS
+		var row := []
+		for j in SEG + 1:
+			var a := float(j) / SEG * TAU
+			var r := R * (1.0 - 0.82 * pow(u, 1.6)) * (1.0 + 0.04 * sin(a * 3.0 + u * 4.0) * u)
+			var sag := 0.25 * depth * u * u * (0.5 + 0.5 * cos(a))   # 網底被重量拉向一邊
+			row.append(Vector3(cos(a) * r, -depth * u - sag, sin(a) * r + 0.05 * u * u))
+		pts.append(row)
+	for i in RINGS:
+		for j in SEG:
+			var quad := [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]
+			for q in quad:
+				var v: Vector3 = pts[q[0]][q[1]]
+				st.set_uv(Vector2(float(q[1]) / SEG * 5.0, float(q[0]) / RINGS * 1.3))
+				st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+# 吸力的漩渦：一條條往吸嘴流的白線，越遠越淡
+func _streak_texture() -> ImageTexture:
+	if _streak_tex:
+		return _streak_tex
+	var W := 64
+	var H := 128
+	var img := Image.create(W, H, true, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	for s in 26:
+		var x := r.randi() % W
+		var y0 := r.randi() % H
+		var L := r.randi_range(10, 40)
+		var b := r.randf_range(0.4, 1.0)
+		for k in L:
+			var y := posmod(y0 + k, H)
+			var a := b * sin(float(k) / L * PI)
+			img.set_pixel(x, y, Color(1, 1, 1, maxf(img.get_pixel(x, y).a, a)))
+	img.generate_mipmaps()
+	_streak_tex = ImageTexture.create_from_image(img)
+	return _streak_tex
 
 
 func _rebuild_gear() -> void:
 	if gear:
 		gear.queue_free()
 		gear = null
+	vac_fan = null
+	vac_cone = null
+	vac_glow_mat = null
+	vac_ring_mat = null
+	vac_mouth_node = null
+	vac_exhaust_node = null
+	claw_fingers.clear()
 	if tool == 0 or viewmodel == null:
 		return
 	gear = Node3D.new()
 	gear.position = Vector3(0.4, -0.48, -0.72)
 	viewmodel.add_child(gear)
-	var wood := m_wood
 	match tool:
-		1:
-			# 撈網：木柄＋鐵圈＋網
-			_mi(_cyl(0.02, 0.025, 0.7, 8), wood, gear, Vector3(0, 0.05, 0.15), Vector3(-1.1, 0, 0))
-			var ring := TorusMesh.new()
-			ring.inner_radius = 0.2
-			ring.outer_radius = 0.23
-			_mi(ring, m_metal, gear, Vector3(0, 0.25, -0.22), Vector3(-0.5, 0, 0))
-			var netm := StandardMaterial3D.new()
-			netm.albedo_color = Color(0.85, 0.82, 0.72, 0.55)
-			netm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			netm.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var cone := CylinderMesh.new()
-			cone.top_radius = 0.2
-			cone.bottom_radius = 0.05
-			cone.height = 0.25
-			_mi(cone, netm, gear, Vector3(0, 0.15, -0.28), Vector3(-0.5, 0, 0))
-		2:
-			# 吸雞機：鐵桶＋長吸嘴
-			_mi(_cyl(0.1, 0.1, 0.3, 12), m_rust, gear, Vector3(0.05, -0.05, 0.1), Vector3(PI * 0.5, 0, 0))
-			_mi(_cyl(0.045, 0.06, 0.45, 10), m_metal, gear, Vector3(0, 0.02, -0.25), Vector3(PI * 0.5, 0, 0))
-			_mi(_cyl(0.07, 0.05, 0.06, 10), _black(), gear, Vector3(0, 0.02, -0.48), Vector3(PI * 0.5, 0, 0))
-		3:
-			# 通道的手：黑色的手套，指尖太長
-			var b := _black()
-			_mi(_sphere(0.09, 10), b, gear, Vector3(0, 0, -0.05), Vector3.ZERO, Vector3(1.1, 0.6, 1.3))
-			for k in 4:
-				_mi(_cyl(0.012, 0.02, 0.22, 6), b, gear, Vector3(-0.06 + k * 0.04, 0.0, -0.2), Vector3(PI * 0.5 - 0.3, 0, 0))
+		1: _build_net_gear()
+		2: _build_vac_gear()
+		3: _build_claw_gear()
+
+
+# 撈網：鋁桿＋黑色握把膠帶＋鐵圈＋白色尼龍網袋
+func _build_net_gear() -> void:
+	var alu := _mat(Color(0.78, 0.79, 0.8), 0.35)
+	alu.metallic = 0.75
+	var grip := _mat(Color(0.08, 0.08, 0.09), 0.85)
+	var hoop_m := _mat(Color(0.55, 0.56, 0.58), 0.4)
+	hoop_m.metallic = 0.8
+	# 桿子從手裡往前上方伸出去
+	var dir := Vector3(0, 0.36, -0.93).normalized()
+	var base := Vector3(0, -0.1, 0.16)
+	var L := 0.9
+	var rot_x := atan2(dir.z, dir.y)
+	var mid := base + dir * L * 0.5
+	_mi(_cyl(0.013, 0.015, L, 12), alu, gear, mid, Vector3(rot_x, 0, 0))
+	# 握把：手抓的那一段纏膠帶，尾端有塞子
+	_mi(_cyl(0.019, 0.019, 0.26, 12), grip, gear, base + dir * 0.13, Vector3(rot_x, 0, 0))
+	for k in 6:
+		_mi(_cyl(0.0205, 0.0205, 0.008, 12), grip, gear, base + dir * (0.02 + k * 0.045), Vector3(rot_x, 0, 0))
+	_mi(_cyl(0.021, 0.021, 0.02, 12), _mat(Color(0.6, 0.1, 0.08), 0.6), gear, base - dir * 0.005, Vector3(rot_x, 0, 0))
+	# 桿頭的接頭
+	var tip := base + dir * L
+	_mi(_cyl(0.02, 0.017, 0.06, 10), hoop_m, gear, tip - dir * 0.02, Vector3(rot_x, 0, 0))
+	# 鐵圈＋網袋：圈子稍微往上翻，網袋往下垂
+	var R := 0.23
+	var head := Node3D.new()
+	head.position = tip + dir * (R - 0.01)
+	head.rotation = Vector3(-0.6, 0, 0.15)
+	gear.add_child(head)
+	var ring := TorusMesh.new()
+	ring.inner_radius = R - 0.007
+	ring.outer_radius = R + 0.007
+	ring.rings = 40
+	ring.ring_segments = 8
+	_mi(ring, hoop_m, head)
+	var netm := StandardMaterial3D.new()
+	netm.albedo_texture = _net_texture()
+	netm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	netm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	netm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	netm.roughness = 0.9
+	var bag := MeshInstance3D.new()
+	bag.mesh = _net_bag_mesh(R - 0.004, 0.42)
+	bag.material_override = netm
+	head.add_child(bag)
+	# 網子綁在圈上的一圈繩
+	var cord := TorusMesh.new()
+	cord.inner_radius = R - 0.012
+	cord.outer_radius = R - 0.002
+	cord.rings = 40
+	cord.ring_segments = 6
+	_mi(cord, _mat(Color(0.85, 0.82, 0.72), 0.9), head, Vector3(0, -0.008, 0))
+
+
+# 吸雞機：黃色鐵桶（後面有排氣口和溫度燈）＋波紋軟管＋大喇叭口吸嘴（裡面有扇葉）
+func _build_vac_gear() -> void:
+	var paint := _mat(Color(0.85, 0.62, 0.1), 0.45)
+	var dark := _mat(Color(0.12, 0.12, 0.13), 0.6)
+	var steel := _mat(Color(0.7, 0.71, 0.73), 0.3)
+	steel.metallic = 0.7
+	var hose_m := _mat(Color(0.16, 0.16, 0.17), 0.7)
+	# 鐵桶（橫著，夾在手臂下）
+	var tank := Node3D.new()
+	tank.position = Vector3(0.1, -0.12, 0.16)
+	gear.add_child(tank)
+	_mi(_cyl(0.12, 0.12, 0.36, 20), paint, tank, Vector3.ZERO, Vector3(PI * 0.5, 0, 0))
+	for z in [-0.15, 0.0, 0.15]:
+		_mi(_cyl(0.124, 0.124, 0.025, 20), dark, tank, Vector3(0, 0, z), Vector3(PI * 0.5, 0, 0))
+	_mi(_cyl(0.1, 0.12, 0.03, 20), steel, tank, Vector3(0, 0, -0.195), Vector3(PI * 0.5, 0, 0))
+	# 把手
+	_mi(_box(Vector3(0.03, 0.02, 0.2)), dark, tank, Vector3(0, 0.15, 0))
+	_mi(_box(Vector3(0.03, 0.05, 0.02)), dark, tank, Vector3(0, 0.13, 0.09))
+	_mi(_box(Vector3(0.03, 0.05, 0.02)), dark, tank, Vector3(0, 0.13, -0.09))
+	# 溫度燈：綠→紅，過熱時閃
+	vac_glow_mat = StandardMaterial3D.new()
+	vac_glow_mat.albedo_color = Color(0.1, 0.1, 0.1)
+	vac_glow_mat.emission_enabled = true
+	vac_glow_mat.emission = Color(0.3, 1.0, 0.35)
+	vac_glow_mat.emission_energy_multiplier = 1.2
+	_mi(_box(Vector3(0.05, 0.012, 0.12)), vac_glow_mat, tank, Vector3(-0.07, 0.1, 0.02), Vector3(0, 0, 0.6))
+	# 排氣口（羽毛從這裡噴出去）
+	_mi(_cyl(0.035, 0.035, 0.06, 10), dark, tank, Vector3(0.11, 0.05, 0.1), Vector3(0, 0, PI * 0.5))
+	vac_exhaust_node = Node3D.new()
+	vac_exhaust_node.position = Vector3(0.18, 0.06, 0.1)
+	tank.add_child(vac_exhaust_node)
+	# 軟管：一節一節的波紋
+	var a := Vector3(0.1, -0.1, -0.04)
+	var c := Vector3(0.0, -0.02, -0.36)
+	var mid := Vector3(0.12, -0.16, -0.22)
+	for k in 14:
+		var u := float(k) / 13.0
+		var p := a.lerp(mid, u).lerp(mid.lerp(c, u), u)
+		var r := TorusMesh.new()
+		r.inner_radius = 0.026
+		r.outer_radius = 0.042
+		r.rings = 12
+		r.ring_segments = 6
+		var tan := (mid - a).lerp(c - mid, u).normalized()
+		var mi := _mi(r, hose_m, gear, p)
+		mi.basis = Basis(Quaternion(Vector3.UP, tan))
+	# 吸管＋喇叭口
+	var tube_len := 0.34
+	_mi(_cyl(0.035, 0.035, tube_len, 14), steel, gear, c + Vector3(0, 0, -tube_len * 0.5), Vector3(PI * 0.5, 0, 0))
+	_mi(_box(Vector3(0.025, 0.06, 0.05)), dark, gear, c + Vector3(0, -0.05, -0.05))   # 前手把
+	var mouth_z := c.z - tube_len
+	var horn := CylinderMesh.new()
+	horn.top_radius = 0.035
+	horn.bottom_radius = 0.11
+	horn.height = 0.14
+	horn.radial_segments = 20
+	horn.cap_top = false
+	horn.cap_bottom = false
+	var horn_m := steel.duplicate()
+	horn_m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mi(horn, horn_m, gear, Vector3(c.x, c.y, mouth_z - 0.07), Vector3(-PI * 0.5, 0, 0))
+	# 喇叭口邊緣的橡膠圈（會發光，越吸越亮）
+	vac_ring_mat = StandardMaterial3D.new()
+	vac_ring_mat.albedo_color = Color(0.1, 0.08, 0.06)
+	vac_ring_mat.emission_enabled = true
+	vac_ring_mat.emission = Color(1.0, 0.55, 0.2)
+	vac_ring_mat.emission_energy_multiplier = 0.2
+	var lip := TorusMesh.new()
+	lip.inner_radius = 0.1
+	lip.outer_radius = 0.125
+	lip.rings = 24
+	lip.ring_segments = 8
+	_mi(lip, vac_ring_mat, gear, Vector3(c.x, c.y, mouth_z - 0.14), Vector3(PI * 0.5, 0, 0))
+	# 裡面黑黑的，看得到扇葉在轉
+	_mi(_cyl(0.034, 0.034, 0.01, 14), _black(), gear, Vector3(c.x, c.y, mouth_z + 0.01), Vector3(PI * 0.5, 0, 0))
+	vac_fan = Node3D.new()
+	vac_fan.position = Vector3(c.x, c.y, mouth_z - 0.01)
+	gear.add_child(vac_fan)
+	for k in 5:
+		var b := _mi(_box(Vector3(0.012, 0.03, 0.004)), steel, vac_fan, Vector3.ZERO)
+		b.rotation = Vector3(0, 0.5, k * TAU / 5.0)
+		b.position = Vector3(cos(k * TAU / 5.0 + PI * 0.5), sin(k * TAU / 5.0 + PI * 0.5), 0) * 0.016
+	vac_mouth_node = Node3D.new()
+	vac_mouth_node.position = Vector3(c.x, c.y, mouth_z - 0.05)
+	gear.add_child(vac_mouth_node)
+	# 吸力的漩渦：從喇叭口往前張開的半透明錐體，紋路往吸嘴流
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.1
+	cone.bottom_radius = 1.5
+	cone.height = VAC_RANGE - 1.0
+	cone.radial_segments = 24
+	cone.cap_top = false
+	cone.cap_bottom = false
+	var cm := StandardMaterial3D.new()
+	cm.albedo_texture = _streak_texture()
+	cm.albedo_color = Color(0.95, 0.9, 0.8, 0.0)
+	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cm.no_depth_test = false
+	cm.uv1_scale = Vector3(3, 1, 1)
+	cm.proximity_fade_enabled = true
+	cm.proximity_fade_distance = 0.6
+	cm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	cm.distance_fade_min_distance = 6.0
+	cm.distance_fade_max_distance = 0.8
+	vac_cone = MeshInstance3D.new()
+	vac_cone.mesh = cone
+	vac_cone.material_override = cm
+	vac_cone.position = Vector3(c.x, c.y + 0.05, mouth_z - 0.14 - cone.height * 0.5)
+	vac_cone.rotation = Vector3(-PI * 0.5 + 0.06, 0, 0)
+	vac_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vac_cone.visible = false
+	gear.add_child(vac_cone)
+
+
+# 通道的手：一隻灰黑、濕亮、太長的手，手指一直在慢慢動
+func _build_claw_gear() -> void:
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color(0.06, 0.055, 0.06)
+	wet.roughness = 0.15
+	var palm := Node3D.new()
+	palm.position = Vector3(0, -0.02, -0.04)
+	palm.rotation = Vector3(-0.35, 0.25, 0)
+	gear.add_child(palm)
+	_mi(_sphere(0.075, 12), wet, palm, Vector3.ZERO, Vector3.ZERO, Vector3(1.15, 0.5, 1.4))
+	_mi(_cyl(0.045, 0.06, 0.2, 10), wet, palm, Vector3(0, -0.01, 0.15), Vector3(PI * 0.5, 0, 0))   # 手腕
+	for k in 5:
+		var f := Node3D.new()
+		var thumb := k == 4
+		f.position = Vector3(-0.055 + k * 0.035, 0.0, -0.08) if not thumb else Vector3(0.08, -0.01, -0.01)
+		f.rotation.y = 0.0 if not thumb else -0.9
+		palm.add_child(f)
+		var parent: Node3D = f
+		var segs := [0.085, 0.075, 0.07] if not thumb else [0.06, 0.055]
+		for s in segs.size():
+			var j := Node3D.new()
+			j.position = Vector3(0, 0, 0 if s == 0 else -segs[s - 1])
+			j.rotation.x = 0.0 if s == 0 else 0.35
+			parent.add_child(j)
+			var r := 0.012 - s * 0.003
+			_mi(_cyl(maxf(r - 0.003, 0.002), r, segs[s], 6), wet, j, Vector3(0, 0, -segs[s] * 0.5), Vector3(PI * 0.5, 0, 0))
+			_mi(_sphere(r * 1.25, 6), wet, j, Vector3.ZERO)
+			parent = j
+		claw_fingers.append(f)
 
 
 func _build_toolbar() -> void:
@@ -3510,12 +4154,14 @@ func _tool_prompt() -> String:
 				return ""
 			if bundle_open:
 				return "吸進來 %d 隻（放開左鍵就可以開始拔毛）" % held_n
-			return "[按住左鍵] 吸雞：對著雞群吸（最多 %d 隻，會過熱）" % mini(VAC_CAP[vac_lv], space)
+			return "[按住左鍵] 吸雞：靠近雞群一直吸，毛會被扯掉大半（最多 %d 隻，會過熱）" % mini(VAC_CAP[vac_lv], space)
 		3:
 			if space <= 0:
 				return ""
 			if tool_cd > 0.0:
 				return "通道的手縮回去了（%.0f 秒）" % ceilf(tool_cd)
+			if on_watch_floor() or on_gaze_floor():
+				return "[左鍵] 叫通道的手：這層的規則管不到它（最多 %d 隻）" % mini(CLAW_N[claw_lv], space)
 			return "[左鍵] 叫通道的手：抓你看著的地方附近的雞（最多 %d 隻）" % mini(CLAW_N[claw_lv], space)
 	return ""
 
@@ -4081,6 +4727,7 @@ func deliver(into_chute: bool, sorted := false) -> void:
 		earn(value)
 		_popup(MACHINE_POS + Vector3(0, 2.2, 0), value, false)
 		sfx_at("machine_sell", MACHINE_POS + Vector3(0, 1.2, 0), 0.0, 0.05)
+		machine_busy_t = 3.0
 		_check_sell_rewards()
 	_fly_to(dest, extra)
 
@@ -5028,8 +5675,8 @@ func _refresh_ledger() -> void:
 		"machine": ["加工機", "每隻雞賣多少錢。丟進通道只拿三成，但有投餵獎勵。"],
 		"route": ["幫手分工", "紅領巾的幫手送加工機賺錢，紫領巾的去通道投餵拿獎勵。新雇的幫手先送加工機。"],
 		"net": ["撈網", "按 2 拿出來。揮一下撈起前面好幾隻，一起拔毛（比一隻一隻拔快）。升級：撈更多隻、一起拔更省力。"],
-		"vac": ["吸雞機", "按 3 拿出來。按住左鍵把一整片雞吸過來，吸太久會過熱。升級：吸得更快更多、更耐熱。"],
-		"claw": ["通道的手", "按 4 拿出來。看著遠處的雞群點一下，通道會伸手抓一大把給你。用越多次，事情越奇怪。"],
+		"vac": ["吸雞機", "按 3 拿出來。按住左鍵，近處的雞一隻隻被吸進桶子，毛在桶子裡就被扯掉大半，一整批幾乎跟拔一隻一樣快。吸太久會過熱。適合：站在雞堆裡一直吸、不想狂點。"],
+		"claw": ["通道的手", "按 4 拿出來。看著遠處的雞群點一下，地面裂開，一把抓走一大群拖回地底再送到你手上。三樓裝死的、四樓盯著你的都抓得到。代價：雞濕濕黏黏，要拔很久；每次要等它縮回去。用越多次，事情越奇怪。"],
 	}
 	var lv_max := {"pluck": PLUCK_CLICKS.size() - 1, "basket": BASKET_SIZES.size() - 1, "autograb": AUTOGRAB_RANGE.size() - 1, "helper": HELPER_SLOTS.size(),
 		"worker": 4, "line": LINE_RATES.size() - 1, "machine": 999, "net": 5, "vac": 5, "claw": 5}
@@ -5384,6 +6031,7 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	_update_chickens(delta)
 	_run_automation(delta)
+	_animate_machine(delta)
 	stare_t = maxf(0.0, stare_t - delta)
 
 	# 按住左鍵：連續拔毛

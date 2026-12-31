@@ -76,6 +76,7 @@ def run(cfg, verbose=False, feed_frac=0.0):
         grab = 0.45 if L['autograb'] == 0 else 0.25
         per = grab + cl * 0.18                         # 徒手：一隻一隻
         opts = [per]
+        free = []                                      # 不受樓層規則限制的工具（通道的手）
         T = cfg.get('tools')
         if T and have['net']:
             n = T['net_n'][L['net']]; k = T['net_k'][L['net']]
@@ -86,14 +87,17 @@ def run(cfg, verbose=False, feed_frac=0.0):
             opts.append((B / r / duty + batch_time(B, k)) / B)
         if T and have['hand']:
             n = T['hand_n'][L['hand']]; k = T['hand_k'][L['hand']]
-            opts.append(max(T['hand_cd'][L['hand']], 1.0 + batch_time(n, k)) / n)
-        per = min(opts)
+            h = max(T['hand_cd'][L['hand']], 1.0 + batch_time(n, k)) / n
+            (free if T.get('hand_ignores_rule') else opts).append(h)
         dist = 5 if bins[zone] > 0 else D[zone]
         trip = 2 * dist / 5.5 + 1.0
         # 樓層規則：三樓要背對等雞爬過來、還會被叼走；四樓要繞到雞的背後。
         # tests/_bot.gd 量到三樓大約是二樓的 0.85–0.95 倍，這裡用 0.85
         rule = cfg.get('floor_rule', [1, 1, 1, 1, 1, 1])[zone]
-        return cfg['hand_eff'] * rule / (per + trip / b)
+        best = rule / (min(opts) + trip / b)
+        if free:
+            best = max(best, 1.0 / (min(free) + trip / b))
+        return cfg['hand_eff'] * best
 
     while sum(pool) > 0 and t < 5 * 3600:
         zone = max([k for k in range(6) if unlocked[k] and pool[k] > 0], default=0)
@@ -278,6 +282,10 @@ HAND['helper_list'] = [30, 50, 150, 600, 6000, 50000, 180000, 400000]
 HAND['sell_bonus'] = float(sys.argv[sys.argv.index('--sb') + 1]) if '--sb' in sys.argv else 1.0
 HAND['mud_to_chute'] = 0.6
 HAND['floor_rule'] = [1, 1, 1, 1, 0.85, 0.85]
+# 第 6 輪：吸雞機邊吸邊扯毛（拔一批幾乎跟拔一隻一樣快，但吸得慢、會過熱）；
+# 通道的手抓上來的雞濕濕黏黏、比較難拔，但不管三四樓的規則、可以遠距離抓
+HAND['tools'] = dict(HAND['tools'], vac_k=[0.06, 0.05, 0.04, 0.03, 0.02, 0.0],
+                     hand_k=[0.3, 0.27, 0.24, 0.21, 0.18, 0.15], hand_ignores_rule=True)
 
 if __name__ == '__main__':
     if '--hand' in sys.argv:

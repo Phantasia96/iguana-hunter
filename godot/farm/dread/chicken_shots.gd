@@ -93,6 +93,77 @@ func _ready() -> void:
 		await shot("m3_pause")
 		get_tree().quit()
 		return
+	if "--r8" in args:
+		# 第 6 輪：加工機、撈網、吸雞機、通道的手
+		p.calm = true
+		p.money = 30000
+		for j in 4:
+			p.pool[j] = p.unlock_at(j)
+			p._counts_changed()
+		await frames(3)
+		p.basket_lv = 4
+		p.fed = 1000
+		p._check_boons()
+		p.machine_busy_t = 30.0
+		p.debug_pose(Vector3(12.8, 0, -12.2), 2.5, -0.12)
+		for k in 30:
+			await frames(1)
+		await shot("g1_machine_front")
+		p.debug_pose(Vector3(6.0, 0, -3.6), -0.72, -0.15)
+		await frames(10)
+		await shot("g2_machine_back")
+		# 撈網：拿著、揮到一半
+		p.set_tool(1)
+		var ch = null
+		for c in p.chickens:
+			if c.zone == 2 and c.special == "":
+				ch = c
+				break
+		p.debug_pose(ch.node.global_position + Vector3(0, 0, 3.0), 0.0, -0.18)
+		await frames(10)
+		await shot("g3_net_hold")
+		Engine.time_scale = 0.02
+		p.tool_cd = 0.0
+		p._swing_net()
+		p.net_anim_t = 0.62
+		await frames(2)
+		await shot("g4_net_swing")
+		Engine.time_scale = 1.0
+		await frames(5)
+		for k in 60:
+			p.pluck()
+		# 吸雞機
+		p.set_tool(2)
+		var zc: Rect2 = p.zone_rect(3)
+		p.debug_pose(Vector3(zc.get_center().x, p.zone_y(3), zc.get_center().y + 4.0), 0.0, -0.22)
+		await frames(10)
+		for k in 25:
+			p._update_vacuum(1.0 / 30.0, true)
+			await frames(1)
+		await shot("g5_vac")
+		p._update_vacuum(0.1, false)
+		for k in 80:
+			p.pluck()
+		p.basket = 0
+		# 通道的手：冒出來、合攏、拖下去
+		p.set_tool(3)
+		p.debug_pose(Vector3(zc.get_center().x, p.zone_y(3), zc.get_center().y + 9.0), 0.0, -0.3)
+		await frames(10)
+		await shot("g6_claw_hold")
+		Engine.time_scale = 0.04
+		p.tool_cd = 0.0
+		p._claw()
+		var names := ["g7_claw_rise", "g8_claw_grab", "g9_claw_drag"]
+		var waits := [0.32, 0.72, 1.0]
+		var t0 := Time.get_ticks_msec()
+		for w in 3:
+			# 遊戲時間 = 真實時間 × 0.04
+			while (Time.get_ticks_msec() - t0) / 1000.0 * 0.04 < waits[w]:
+				await frames(1)
+			await shot(names[w])
+		Engine.time_scale = 1.0
+		get_tree().quit()
+		return
 	if "--r7" in args:
 		p.calm = true
 		for j in 5:
