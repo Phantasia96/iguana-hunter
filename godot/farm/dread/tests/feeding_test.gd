@@ -109,6 +109,12 @@ func run() -> void:
 	check(not h.active(), "不理她，30 秒後也會自己回去")
 	# 存檔
 	fill(6, 2, 1)
+	h.start_raid()
+	var dr: Dictionary = JSON.parse_string(JSON.stringify(h.save()))
+	h.raid_t = 0.0
+	h.restore(dr)
+	check(h.active() and near(h.raid_t, 30.0) and h.hunger == 1.0, "她在上面時存檔，讀檔後她還在")
+	h.raid_t = 0.0
 	h.hunger = 0.5
 	h.taken = 1234
 	var d: Dictionary = JSON.parse_string(JSON.stringify(p.save_data()))
@@ -160,6 +166,15 @@ func run() -> void:
 		await create_timer(16.0).timeout
 		check(p.ending and k[3] in p.end_label.text and p.endings.NAMES[k[0]] in p.end_label.text and p.fade.color.a > 0.99,
 				"結局文字：%s" % p.end_label.text.replace("\n", "｜"))
+		var menu := CanvasLayer.new()
+		menu.set_script(load("res://farm/dread/chicken_menu.gd"))
+		menu.game = p
+		menu.start_fresh = true
+		p.add_child(menu)
+		menu._show(menu.end_box, true)
+		await frames(3)
+		var bottom: float = p.end_label.position.y + p.end_label.get_minimum_size().y
+		check(bottom < menu.end_box.global_position.y - 20.0, "結局文字沒有被按鈕蓋住（%d < %d）" % [bottom, menu.end_box.global_position.y])
 		Engine.time_scale = 1.0
 	# 雞抓完以後，背簍裡剩下的不能再改變結局
 	for k in [["again", 34990, 65000, true], ["home", 35010, 65000, false]]:

@@ -694,6 +694,19 @@ func feeding(kind: String) -> void:
 			p.debug_pose(p.CHUTE_POS + Vector3(0.4, 0, 2.2), 0.1, -0.35)
 			await skip(6)
 			await shot("feed_sort_chute")
+		"text_eaten", "text_again", "text_home":      # 結局文字和按鈕
+			p.menu = CanvasLayer.new()
+			p.menu.set_script(load("res://farm/dread/chicken_menu.gd"))
+			p.menu.game = p
+			p.menu.start_fresh = true
+			p.add_child(p.menu)
+			p.endings.locked = kind.trim_prefix("text_")
+			if p.endings.locked == "home":
+				p.endings._build_table()
+			p.fed = 60000
+			p.start_ending()
+			await skip(200)
+			await shot("end_" + kind)
 		"raid":
 			p.sold = 9000
 			p.event_i = 4

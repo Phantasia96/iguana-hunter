@@ -2382,6 +2382,7 @@ func _layout_hud() -> void:
 		if not ending:      # 大字出現時獎勵板先淡掉，不要疊在一起
 			reward_panel.modulate.a = 1.0 - 0.92 * banner.modulate.a
 	var vs := get_viewport().get_visible_rect().size
+	end_label.position.y = 130.0      # 從上面開始寫，下面留給「回主選單」的按鈕
 	count_label.position = Vector2(vs.x * 0.5 - 250, 14)
 	count_caption.position = Vector2(vs.x * 0.5 - 400, 100)
 	prog_bg.position = Vector2(vs.x * 0.5 - 180, 84)
