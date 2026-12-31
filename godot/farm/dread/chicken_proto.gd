@@ -2409,7 +2409,7 @@ func _layout_hud() -> void:
 	# 字幕：在背簍和工具列上面；建造時下面有零件卡，挪到提示上面
 	note_label.size = note_label.get_minimum_size()
 	note_label.position = Vector2(24, (prompt_label.position.y - 8 if building else vs.y - 172) - note_label.size.y)
-	note_label.visible = not ledger.visible
+	note_label.visible = note_label.text != "" and not ledger.visible
 
 
 # ───────────────────────── 雞
