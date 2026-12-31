@@ -100,13 +100,13 @@ func _ready() -> void:
 			p._counts_changed()
 		await frames(3)
 		p.basket_lv = 4
-		p.watch_told = true
-		p.gaze_told = true
+		p.watch_told = false
+		p.gaze_told = false
 		# 三樓：背對雞群站 3 秒，再轉身
 		var zr: Rect2 = p.zone_rect(4)
 		var c := Vector3(zr.get_center().x, p.zone_y(4), zr.get_center().y + 4.0)
 		p.debug_pose(c, PI, -0.2)
-		await frames(2)
+		await frames(6)
 		await shot("f1_watch_back")
 		for step in 70:
 			p._update_chickens(0.05)

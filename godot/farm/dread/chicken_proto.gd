@@ -2355,9 +2355,13 @@ func _update_rewards_hud() -> void:
 		r[2].text = "通道很安靜。"
 
 
-func show_banner(title: String, sub := "") -> void:
+var banner_low := false     # 樓層規則的說明放低一點，免得蓋住要看的東西
+
+
+func show_banner(title: String, sub := "", low := false) -> void:
 	if loading:
 		return
+	banner_low = low
 	banner.text = title
 	banner_sub.text = sub
 	for l in [banner, banner_sub]:
@@ -2373,7 +2377,7 @@ func show_banner(title: String, sub := "") -> void:
 func _layout_hud() -> void:
 	super._layout_hud()
 	if banner:
-		banner.position = Vector2(vs_w() * 0.5 - 600, maxf(280.0, get_viewport().get_visible_rect().size.y * 0.26))
+		banner.position = Vector2(vs_w() * 0.5 - 600, get_viewport().get_visible_rect().size.y * 0.62 if banner_low else maxf(280.0, get_viewport().get_visible_rect().size.y * 0.26))
 		banner.visible = not ledger.visible
 		banner_sub.visible = not ledger.visible
 		banner_sub.position = banner.position + Vector2(0, 86)
@@ -2387,6 +2391,7 @@ func _layout_hud() -> void:
 	count_caption.position = Vector2(vs.x * 0.5 - 400, 100)
 	prog_bg.position = Vector2(vs.x * 0.5 - 180, 84)
 	reward_panel.position = Vector2(24, 116)
+	help_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	help_label.size = help_label.get_minimum_size()
 	help_label.position = Vector2(vs.x - help_label.size.x - 24, vs.y - help_label.size.y - 12)
 	help_label.visible = not building and not ledger.visible
@@ -2398,12 +2403,12 @@ func _layout_hud() -> void:
 	prompt_label.visible = prompt_label.text != "" and not ledger.visible
 	for c in [count_label, count_caption, prog_bg, reward_panel]:
 		c.visible = not ledger.visible
-	basket_label.position = Vector2(vs.x * 0.5 - 200, vs.y - 96)
+	basket_label.position = Vector2(vs.x * 0.5 - 200, minf(vs.y - 96, help_label.position.y - 38))
 	basket_label.visible = not building and not ledger.visible
 	if toolbar:
 		var tw := toolbar.get_combined_minimum_size().x
 		toolbar.size = Vector2(tw, 0)
-		toolbar.position = Vector2(vs.x - tw - 24, vs.y - 158)
+		toolbar.position = Vector2(vs.x - tw - 24, minf(vs.y - 158, help_label.position.y - 112))
 		toolbar.visible = tools_owned() > 1 and not ledger.visible and not building
 		heat_bar.position = Vector2(vs.x * 0.5 - 80, vs.y * 0.5 + 40)
 		heat_bar.size = Vector2(160, 10)
@@ -2644,7 +2649,7 @@ func _watch_wake(delta: float) -> void:
 	if not watch_told and not loading:
 		watch_told = true
 		watch_grace = WATCH_GRACE
-		show_banner("三樓的雞只在你沒看牠們的時候動", "轉過身，聽背後的腳步聲，再轉回來抓。別背對太久")
+		show_banner("三樓的雞只在你沒看牠們的時候動", "轉過身，聽背後的腳步聲，再轉回來抓。別背對太久", true)
 	watch_wake_t -= delta
 	var awake := 0
 	var creeping := 0
@@ -2774,7 +2779,7 @@ func _update_gaze(delta: float) -> void:
 		_gaze_face_flock()
 	if on_gaze_floor() and not gaze_told and not loading:
 		gaze_told = true
-		show_banner("四樓的雞都盯著那個東西", "看得到你的雞抓不起來。繞到牠們背後，朝著那個東西抓過去")
+		show_banner("四樓的雞都盯著那個東西", "看得到你的雞抓不起來。繞到牠們背後，朝著那個東西抓過去", true)
 	gaze_t -= delta
 	if gaze_slide <= 0.0 and gaze_t <= 0.0:
 		gaze_from = gaze_pos
@@ -3024,7 +3029,7 @@ func basket_space() -> int:
 
 
 # 範圍裡的普通雞（真的雞＋雞群裡的雞，特殊雞不算），由近到遠最多 n 隻
-func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n: int) -> Array:
+func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n: int, peek := false) -> Array:
 	var cand := []
 	for ch in chickens:
 		if ch.special != "" or not unlocked[ch.zone]:
@@ -3070,7 +3075,7 @@ func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n
 		for c in fc:
 			if out.size() >= n:
 				break
-			out.append(_promote_flock(c[1]))
+			out.append(c[1] if peek else _promote_flock(c[1]))   # peek：只看有沒有，不要把雞群換成真的雞
 	return out
 
 
@@ -3465,6 +3470,12 @@ func _refresh_toolbar() -> void:
 func _tool_prompt() -> String:
 	if held != null and not held_naked and not bundle_open:
 		return ""
+	# 三樓、四樓：面前沒有抓得動的雞時，別讓工具的說明跟規則打架
+	if tool in [1, 2] and not bundle_open and (on_watch_floor() or on_gaze_floor()):
+		var fw := -cam.global_basis.z
+		fw.y = 0.0
+		if _chickens_in(player.global_position, fw.normalized(), NET_RANGE if tool == 1 else VAC_RANGE, 0.62, 1, true).is_empty():
+			return "牠們在裝死，撈不動。轉過身，等牠們動起來" if on_watch_floor() else "前面的雞都看著你，撈不動。繞到牠們背後"
 	var space := basket_space()
 	match tool:
 		1:
@@ -4333,7 +4344,12 @@ func help_text() -> String:
 		t += "・1–4 或滾輪 換工具"
 	if belts_ok():
 		t += "・B 蓋傳輸帶"
-	return t + "・Tab 升級"
+	t += "・Tab 升級"
+	if on_watch_floor():
+		t = "三樓：雞只在你沒看牠們時動。背對牠們等一下，再轉身抓\n" + t
+	elif on_gaze_floor():
+		t = "四樓：看得到你的雞抓不起來。繞到牠們背後，朝紅色那個東西抓\n" + t
+	return t
 
 
 func _check_sell_rewards() -> void:
