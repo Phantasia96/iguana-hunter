@@ -14,9 +14,17 @@ var table: Node3D               # home 的飯桌
 var granny: Node3D
 var guests: Array = []
 var hat: Node3D
+var locked := ""                # 雞抓完那一刻定下來的結局；之後再賣、再餵都不變
+
+
+func lock() -> void:
+	if locked == "":
+		locked = kind()
 
 
 func kind() -> String:
+	if locked != "":
+		return locked
 	if g.fed < FED_MIN:
 		return "eaten"
 	return "home" if g.fed >= HOME_SHARE * (g.fed + g.sold) else "again"

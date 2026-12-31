@@ -290,9 +290,9 @@ func save_data() -> Dictionary:
 		"basket": basket, "event_i": event_i, "boon_i": boon_i, "sell_i": sell_i, "stock": stock.duplicate(), "boon_owed": boon_owed.duplicate(),
 		"pieces": pcs, "pos": [player.position.x, player.position.y, player.position.z], "yaw": yaw,
 		"finished": finished, "tension": tension, "play_time": play_time,
-		"mut_seen": mut_seen, "basket_muts": basket_muts.duplicate(), "her": hunger.save(), "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
-		"basket_specials": basket_specials.duplicate(), "held_special": held_special if held != null and not held_naked else "",
+		"mut_seen": mut_seen, "basket_muts": basket_muts.duplicate(), "her": hunger.save(), "ending_kind": endings.locked, "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
 		"watch_told": watch_told, "watch_steals": watch_steals, "gaze_told": gaze_told,
+		"basket_specials": basket_specials.duplicate(), "held_special": held_special if held != null and not held_naked else "",
 	}
 
 
@@ -332,6 +332,8 @@ func apply_save(d: Dictionary) -> void:
 	var bm: Array = d.get("basket_muts", [0, 0])
 	basket_muts = [int(bm[0]), int(bm[1])]
 	hunger.restore(d.get("her", {}))
+	var ek := str(d.get("ending_kind", ""))
+	endings.locked = ek if ek in endings.ORDER else ""
 	event_i = int(d.get("event_i", 0))
 	mut_seen = clampi(int(d.get("mut_seen", 0)), 0, MUT_LINES.size() - 1)
 	if ver < 2:
@@ -2580,7 +2582,7 @@ func _watch_step(ch: Chicken, delta: float) -> bool:
 	back.y = 0.0
 	back = back.normalized()
 	var side := Vector3(back.z, 0, -back.x)
-	var off := float(ch.get_instance_id() % 17) / 16.0 - 0.5
+	var off := float(posmod(ch.get_instance_id(), 17)) / 16.0 - 0.5
 	var spot := player.global_position + back * (1.1 + absf(off) * 1.2) + side * off * 2.0
 	var to := spot - n.global_position
 	to.y = 0.0
@@ -4338,6 +4340,7 @@ func sell_bonus(i: int) -> float:
 
 func _finish() -> void:
 	finished = true
+	endings.lock()
 	sfx("stinger", 0.0, 0.0)
 	remaining = 0
 	for k in pool.size():

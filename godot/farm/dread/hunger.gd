@@ -1,5 +1,5 @@
 # 她餓了：太久沒餵，她會自己上來搶幫手和產線的貨。丟一簍進通道就能趕她回去。
-# 由 chicken_proto.gd 建立。數字跟 tools/feed_sim.py 一樣，改了要一起改。
+# 由 chicken_proto.gd 建立。最多半簍就趕得走，畫面會寫還差幾隻。數字跟 tools/feed_sim.py 一樣，改了要一起改。
 extends Node
 
 const START_CAUGHT := 500       # 抓滿這個數量以後才會餓
@@ -42,6 +42,13 @@ func sate(n: int, by_hand := false) -> void:
 		hunger = minf(hunger, 0.25)
 		g.show_text("她縮回去了。通道裡傳來咀嚼的聲音。")
 		g.sfx_at("chute_feed", g.CHUTE_POS, 2.0, 0.0)
+	elif active() and by_hand:
+		g.show_text("不夠。她還在上面，再丟 %d 隻。" % more())
+
+
+# 她在上面時，親手還要丟幾隻才趕得走
+func more() -> int:
+	return maxi(1, ceili((hunger - 0.6) / maxf(1.0 / need(), HAND_BASKET / float(g.basket_size())) - 0.001))
 
 
 # 幫手和產線送出 n 隻時，有幾隻被她拿走
@@ -63,7 +70,7 @@ func start_raid() -> void:
 	raid_t = RAID_SEC
 	hunger = 1.0
 	_grab_cd = 1.2
-	g.show_banner("她上來拿雞了！", "幫手和產線的貨會被搶走，丟一簍進通道就能趕她回去")
+	g.show_banner("她上來拿雞了！", "幫手和產線的貨會被搶走，親手丟 %d 隻進通道，就能趕她回去" % more())
 	g.show_text(LINES[raids % LINES.size()])
 	g.sfx("stinger", -1.0, 0.0)
 	g.chute_flare = 1.0
@@ -124,7 +131,7 @@ func _grab_one() -> void:
 # 畫面右上角那一行：她現在怎麼看你。也是結局的提示
 func mood() -> String:
 	if active():
-		return "她上來了！丟一簍進通道"
+		return "她上來了！再丟 %d 隻進通道" % more()
 	if hunger >= WARN:
 		return "她餓了"
 	return {"eaten": "她不認得你", "again": "她好像認得你", "home": "她記得你的名字"}[g.endings.kind()]
