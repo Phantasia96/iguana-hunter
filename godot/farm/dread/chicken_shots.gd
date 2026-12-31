@@ -516,7 +516,7 @@ func new_chicken(args: PackedStringArray) -> void:
 	if kind == "hand":
 		await film_hand()
 		return
-	if kind in ["mutant1", "mutant2", "mutant_yard"]:
+	if kind in ["mutant1", "mutant2", "mutant3", "mutant4", "mutant_yard"]:
 		await mutant_play(kind)
 		return
 	if kind == "yard":
@@ -541,15 +541,15 @@ func new_chicken(args: PackedStringArray) -> void:
 				row.append(c)
 			look_from(c0 + Vector3(0.0, 0.48, 1.8), c0 + Vector3(0, 0.33, 0), 48.0)
 		"mutant":
-			# 上排有毛、下排拔光：0 正常、1 眼神不對、2 長牙
-			for k in 6:
+			# 上排有毛、下排拔光：從左到右第 0 到第 4 階段
+			for k in 10:
 				var c = p.ChickenModel.new()
-				c.setup(0, k >= 3, k % 3)
+				c.setup(0, k >= 5, k % 5)
 				p.add_child(c)
-				c.position = c0 + Vector3(-1.15 + k * 0.46, 0, 0)
-				c.rotation.y = PI + 0.3 - 0.12 * k
+				c.position = c0 + Vector3(-1.1 + (k % 5) * 0.55, 0, 0.0 if k >= 5 else -0.9)
+				c.rotation.y = PI + 0.3 - 0.12 * (k % 5)
 				c.play("idle", 0.0)
-			look_from(c0 + Vector3(0.0, 0.5, 2.1), c0 + Vector3(0, 0.33, 0), 48.0)
+			look_from(c0 + Vector3(0.0, 0.95, 2.1), c0 + Vector3(0, 0.33, -0.4), 52.0)
 		"special":
 			for k in 3:
 				var c = put(0, c0 + Vector3(-0.6 + k * 0.6, 0, 0), 0.4 - 0.4 * k, ["idle", "run", "peck"][k])
@@ -598,14 +598,14 @@ func mutant_play(kind: String) -> void:
 			n.visible = true
 	p.set_quality(true)
 	get_viewport().scaling_3d_scale = 1.0
-	p.fed = p.MUT_FED[2]
+	p.fed = p.MUT_FED[4]
 	p.boon_i = 5
 	if kind == "mutant_yard":
-		p.mut_seen = 2
+		p.mut_seen = 4
 		p.debug_pose(Vector3(1.0, 0, -3.0), 0.0, -0.3)
 		for i in 7:
 			var ch = p.Chicken.new()
-			ch.mut = 1 + i % 2
+			ch.mut = 1 + i % 4
 			ch.node = p._make_chicken(false, ch.mut)
 			p.add_child(ch.node)
 			ch.node.position = Vector3(-0.6 + 0.55 * i, 0, -4.9 - 0.4 * (i % 3))
@@ -616,7 +616,7 @@ func mutant_play(kind: String) -> void:
 		await skip(18)
 		await shot("mut_turn")
 		return
-	var m := 1 if kind == "mutant1" else 2
+	var m := int(kind.right(1))
 	p.mut_seen = m - 1
 	p.debug_pose(Vector3(1.0, 0, -3.6), 0.0, -0.4)
 	await skip(2)
@@ -634,15 +634,16 @@ func mutant_play(kind: String) -> void:
 	await shot("mut%d_d_open" % m)
 
 
-# 影片：第 1 階段、第 2 階段各拔一隻（--fixed-fps 12）
+# 影片：第 3、4 階段各拔一隻（--fixed-fps 12）
 func film_mutant() -> void:
 	for n in p.get_children():
 		if n is CanvasLayer:
 			n.visible = true
-	p.fed = p.MUT_FED[2]
+	p.fed = p.MUT_FED[4]
 	p.boon_i = 5
 	p.debug_pose(Vector3(1.0, 0, -3.6), 0.0, -0.4)
-	for m in 2:
+	for m in range(2, 4):      # 第 3、4 階段；要拍前兩個就改這裡
+		p.mut_seen = m
 		await frames(3)
 		p.basket = 0
 		p.grab(p.chickens[m * 7])
@@ -687,7 +688,7 @@ func feeding(kind: String) -> void:
 			p.sold = 9000
 			p.basket_lv = 3
 			p.basket = 12
-			p.basket_muts = [3, 2]
+			p.basket_muts = [3, 2, 0, 0]
 			p.debug_pose(p.MACHINE_POS + Vector3(-2.4, 0, 0.6), -PI * 0.5, -0.1)
 			await skip(6)
 			await shot("feed_sort_machine")

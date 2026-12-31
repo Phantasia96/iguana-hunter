@@ -32,7 +32,7 @@ func fresh() -> void:
 
 func fill(n: int, a: int, b: int) -> void:
 	p.basket = n
-	p.basket_muts = [a, b]
+	p.basket_muts = [a, b, 0, 0]
 
 
 func near(a: float, b: float) -> bool:
@@ -45,6 +45,9 @@ func run() -> void:
 	fill(10, 3, 2)
 	check(near(p.batch_value(false), 5 + 3 * 0.6 + 2 * 0.25), "加工機：變異的付得少")
 	check(near(p.batch_value(true), 5 * 0.7 + 3 * 0.9 + 2 * 1.1), "通道：變異的付得多")
+	p.basket_muts = [1, 1, 2, 1]
+	check(near(p.batch_value(false), 5 + 0.6 + 0.25 + 2 * 0.2 + 0.1) and near(p.batch_value(true), 3.5 + 0.9 + 1.1 + 2 * 1.15 + 1.3), "第 3、4 階段的價錢")
+	fill(10, 3, 2)
 	p.deliver(false, true)
 	check(p.basket == 5 and p.sold == 5 and near(p.money, 5.0), "F 在加工機：只賣正常的 5 隻，變異的留著")
 	check(not p.can_sort(), "背簍只剩變異的，沒有 F 可以按")
@@ -120,12 +123,16 @@ func run() -> void:
 	var d: Dictionary = JSON.parse_string(JSON.stringify(p.save_data()))
 	await fresh()
 	p.apply_save(d)
-	check(p.basket_counts() == [3, 2, 1] and near(p.hunger.hunger, 0.5) and p.hunger.taken == 1234, "存檔記得背簍裡的變異雞和她有多餓")
+	check(p.basket_counts() == [3, 2, 1, 0, 0] and near(p.hunger.hunger, 0.5) and p.hunger.taken == 1234, "存檔記得背簍裡的變異雞和她有多餓")
+	d["basket_muts"] = [2, 1]
+	await fresh()
+	p.apply_save(d)
+	check(p.basket_counts() == [3, 2, 1, 0, 0], "只有兩個階段的舊存檔讀得進來")
 	d.erase("basket_muts")
 	d.erase("her")
 	await fresh()
 	p.apply_save(d)
-	check(p.basket_counts() == [6, 0, 0] and p.hunger.hunger == 0.0, "舊存檔讀得進來")
+	check(p.basket_counts() == [6, 0, 0, 0, 0] and p.hunger.hunger == 0.0, "舊存檔讀得進來")
 	# 結局：看餵了多少
 	var e = p.endings
 	var kinds := []

@@ -3,8 +3,9 @@
 extends Node3D
 
 const SCENE := preload("res://assets/farm/dread_chicken.glb")
-# 變異雞（blender/farm/dread_chicken_mutate.py）：1 眼神不對、2 長牙。骨架和動作跟原本的一樣
-const SCENES := [SCENE, preload("res://assets/farm/dread_chicken_m1.glb"), preload("res://assets/farm/dread_chicken_m2.glb")]
+# 變異雞（blender/farm/dread_chicken_mutate.py）：1 眼神不對、2 長牙、3 長手、4 她。骨架和動作跟原本的一樣
+const SCENES := [SCENE, preload("res://assets/farm/dread_chicken_m1.glb"), preload("res://assets/farm/dread_chicken_m2.glb"),
+		preload("res://assets/farm/dread_chicken_m3.glb"), preload("res://assets/farm/dread_chicken_m4.glb")]
 const SHADER := preload("res://farm/dread/chicken.gdshader")
 const FLOCK_SHADER := preload("res://farm/dread/chicken_flock.gdshader")
 const STROKES := preload("res://farm/dread/tex/feathers.png")
@@ -32,7 +33,7 @@ var feathers: MeshInstance3D
 var naked: MeshInstance3D
 var common: MeshInstance3D
 var breed := 0
-var mut := 0                 # 變異階段：0 正常、1 眼神不對、2 長牙
+var mut := 0                 # 變異階段：0 正常、1 眼神不對、2 長牙、3 長手、4 她
 var main_color := Color.WHITE
 var plucked := false
 var base_anim := "idle"

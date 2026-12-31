@@ -154,7 +154,7 @@ var line_mult := 1.0
 var helper_mult := 1.0
 var calm := false
 var basket := 0
-var basket_muts := [0, 0]             # 背簍裡第 1、2 階段的變異雞各幾隻
+var basket_muts := [0, 0, 0, 0]       # 背簍裡第 1 到第 4 階段的變異雞各幾隻
 var hunger: Node                      # 她餓不餓（hunger.gd）
 var endings: Node                     # 三個結局（endings.gd）
 var held: ChickenModel = null
@@ -330,7 +330,8 @@ func apply_save(d: Dictionary) -> void:
 	calm = bool(d.get("calm", false))
 	basket = int(d.get("basket", 0))
 	var bm: Array = d.get("basket_muts", [0, 0])
-	basket_muts = [int(bm[0]), int(bm[1])]
+	for i in basket_muts.size():      # 舊存檔只有前兩個階段
+		basket_muts[i] = int(bm[i]) if i < bm.size() else 0
 	hunger.restore(d.get("her", {}))
 	var ek := str(d.get("ending_kind", ""))
 	endings.locked = ek if ek in endings.ORDER else ""
@@ -2453,7 +2454,11 @@ func _update_chickens(delta: float) -> void:
 			# 變異的雞不逃。你靠近，牠就停下來，慢慢轉過來盯著你
 			ch.scared = false
 			var see := player.global_position - n.global_position
-			if absf(see.y) < 1.0 and Vector2(see.x, see.z).length() < MUT_STARE_RANGE:
+			var sd := Vector2(see.x, see.z).length()
+			if ch.mut == 3 and absf(see.y) < 1.0 and sd < FOLLOW_RANGE and sd > FOLLOW_STOP:
+				if _follow(ch, see, delta):
+					continue
+			if absf(see.y) < 1.0 and sd < MUT_STARE_RANGE:
 				n.rotation.y = lerp_angle(n.rotation.y, atan2(-see.x, -see.z), delta * 1.6)
 				n.play("stare", 0.4)
 				continue
@@ -2490,6 +2495,22 @@ func _update_chickens(delta: float) -> void:
 			n.play("run", 0.12, clampf(v.length() / 0.83, 0.8, 2.0))
 		else:
 			n.play("walk", 0.18, clampf(v.length() / 0.31, 0.7, 2.4))
+
+
+# 長手的雞慢慢走到你旁邊。走到這一區的邊邊就停。回傳有沒有在走
+func _follow(ch: Chicken, see: Vector3, delta: float) -> bool:
+	var n := ch.node
+	var v := Vector3(see.x, 0, see.z).normalized() * 0.45
+	var zr := zone_rect(ch.zone)
+	var q := n.position + v * delta
+	q.x = clampf(q.x, zr.position.x, zr.end.x)
+	q.z = clampf(q.z, zr.position.y, zr.end.y)
+	if q.distance_to(n.position) < 0.2 * delta:
+		return false
+	n.position = q
+	n.rotation.y = lerp_angle(n.rotation.y, atan2(-v.x, -v.z), delta * 4.0)
+	n.play("walk", 0.25, 1.3)
+	return true
 
 
 # 雞群只有兩千隻左右，卻代表一兩萬隻：抓走的空位要補回來，不然那一層明明還剩很多，看起來卻是空的。
@@ -3570,16 +3591,21 @@ func pluck() -> void:
 	if held == null or held_naked or bundle_open:
 		return
 	pluck_progress += 1
+	if held_mut() == 4:
+		pluck_progress += 1      # 她自己也動手拔
+		_her_help()
 	sfx("pluck_%d" % (rng.randi() % 4), 2.0, 0.12)
 	if rng.randf() < 0.3:
 		sfx("buk_%d" % (rng.randi() % 3), -5.0, 0.1)
 	swing_t = 0.6
 	_feather_burst(held.global_position, (10 + 4 * pluck_lv) * mini(held_n, 4), held.main_color)
 	# 羽毛一塊一塊掉，露出底下的皮膚；每拔一下整隻縮起來叫
-	var f: float = 1.0 - float(pluck_progress) / clicks_needed()
+	if held_mut() == 3 and not bit and pluck_progress * 2 >= clicks_needed():
+		_grab_back()
+	var f: float = maxf(0.0, 1.0 - float(pluck_progress) / clicks_needed())
 	held.set_pluck(1.0 - f)
 	held.once("pluck")
-	if held_mut() >= 2 and not bit and pluck_progress * 2 >= clicks_needed():
+	if held_mut() == 2 and not bit and pluck_progress * 2 >= clicks_needed():
 		_bite()
 	if pluck_progress >= clicks_needed():
 		# 拔光了：光溜溜的雞繼續拿在手上，背簍變大以後抓下一隻時才塞進背簍
@@ -3628,17 +3654,26 @@ func _drop_held(dest: Vector3) -> bool:
 # 節奏照模擬：平常有賣有餵的玩家大約 8–13 分鐘遇到第 1 階段、20–23 分鐘遇到第 2 階段。
 # 一隻都不餵也會遇到第 1 階段（抓滿 1,000 隻，約 20 分鐘），但很少，也不會再往下變。
 
-const MUT_FED := [0, 50, 300]             # 餵到這個數量，開始出現第 1、2 階段
+const MUT_FED := [0, 50, 300, 1000, 3000]  # 餵到這個數量，開始出現第 1 到第 4 階段
 const MUT_CAUGHT := 1000                  # 沒怎麼餵的玩家：抓到這個數量也會出現第 1 階段
-# 餵到多少隻以後，新生的雞裡第 1、2 階段各佔幾成。數字跟 tools/feed_sim.py 一樣
-const MUT_SHARE := [[50, 0.18, 0.0], [300, 0.14, 0.14], [3000, 0.18, 0.22], [10000, 0.20, 0.32], [30000, 0.20, 0.45]]
+# 餵到多少隻以後，新生的雞裡第 1 到第 4 階段各佔幾成。數字跟 tools/feed_sim.py 一樣
+const MUT_SHARE := [
+	[50, 0.18, 0.0, 0.0, 0.0], [300, 0.14, 0.14, 0.0, 0.0], [1000, 0.14, 0.09, 0.06, 0.0],
+	[3000, 0.18, 0.11, 0.08, 0.03], [10000, 0.20, 0.14, 0.12, 0.06], [30000, 0.20, 0.17, 0.17, 0.11],
+]
 const MUT_CHANCE_UNFED := 0.06
 const MUT_STARE_RANGE := 5.0
 const MUT_LINES := [
 	["", ""],
 	["肚皮上有一條縫。不像傷口，比較像閉著的眼睛。", "外婆的筆記：不要一直看肚子。"],
 	["那條縫睜開了。是人的眼睛，而且牠認得你。", "外婆的筆記：餵越多，越像她。"],
+	["牠有手。兩隻手放在肚子上，像在等開飯。", "外婆的筆記：長了手的，會把毛搶回去。"],
+	["肚皮上是外婆的臉。她看了你很久，在想你是誰。", "筆記的最後一頁：每一隻都是我。"],
 ]
+# 之後每次拔出第 4 階段，她說一句
+const HER_SAYS := ["「你瘦了。」", "「天都黑了，還在做事。」", "「我記得你的手。」", "「不要賣掉我。」", "「雞夠不夠吃？」", "「你小時候也很會抓雞。」"]
+const FOLLOW_RANGE := 9.0                 # 長手的會慢慢走過來，停在你旁邊
+const FOLLOW_STOP := 1.5
 const HELD_POS := Vector3(-0.05, 0.02, -0.1)
 const HELD_LOOK := Vector3(-0.21, 0.15, 0.09)       # 第一次拔出來：舉到眼前
 const HELD_FACE := Vector3(0.15, PI, 0.0)
@@ -3647,31 +3682,39 @@ var held_extra_muts: Array = []           # 這一批裡，拿在後面那幾隻
 var bit := false                          # 手上這隻已經咬過了
 var reveal_t := 0.0                       # 正在看拔出來的東西（這段時間不自動抓下一隻）
 var _bite_told := false
+var _grab_told := false
+var _help_told := false
+var _sold_her := false                    # 第一次把有臉的賣給加工機
+var her_say := 0
 
 
 # 現在最深會出現第幾階段
 func mut_stage() -> int:
-	if fed >= MUT_FED[2]:
-		return 2
-	return 1 if fed >= MUT_FED[1] or TOTAL - remaining >= MUT_CAUGHT else 0
+	for m in range(MUT_FED.size() - 1, 0, -1):
+		if fed >= MUT_FED[m]:
+			return m
+	return 1 if TOTAL - remaining >= MUT_CAUGHT else 0
 
 
-func mut_share() -> Vector2:
+# 現在新生的雞裡，第 1 到第 4 階段各佔幾成
+func mut_share() -> Array:
 	if fed < MUT_FED[1]:
-		return Vector2(MUT_CHANCE_UNFED if mut_stage() > 0 else 0.0, 0.0)
-	var v := Vector2.ZERO
+		return [MUT_CHANCE_UNFED if mut_stage() > 0 else 0.0, 0.0, 0.0, 0.0]
+	var v: Array = MUT_SHARE[0]
 	for row in MUT_SHARE:
 		if fed >= row[0]:
-			v = Vector2(row[1], row[2])
-	return v
+			v = row
+	return v.slice(1)
 
 
 func roll_mut() -> int:
-	var c := mut_share()
-	if c == Vector2.ZERO:
-		return 0
 	var r := rng.randf()
-	return 1 if r < c.x else (2 if r < c.x + c.y else 0)
+	var c := mut_share()
+	for i in c.size():
+		r -= c[i]
+		if r < 0.0:
+			return i + 1
+	return 0
 
 
 # ───────────────────────── 餵洞的代價
@@ -3679,9 +3722,9 @@ func roll_mut() -> int:
 # 餵得越多，獎勵越多，但變異的也越多：賣不到好價錢，還會咬幫手、卡產線。
 # 完全不餵，她會自己上來拿（hunger.gd）。平衡用 tools/feed_sim.py 確認。
 
-const SELL_PAY := [1.0, 0.6, 0.25]        # 加工機付幾成：正常、第 1 階段、第 2 階段
-const FEED_PAY := [0.7, 0.9, 1.1]         # 通道付幾成
-const BITE_DRAG := 0.5                    # 長牙的雞佔幾成，幫手和產線就慢下來它的一半
+const SELL_PAY := [1.0, 0.6, 0.25, 0.2, 0.1]     # 加工機付幾成：正常、第 1 到第 4 階段
+const FEED_PAY := [0.7, 0.9, 1.1, 1.15, 1.3]     # 通道付幾成
+const BITE_DRAG := 0.5                    # 長牙、長手和有臉的雞佔幾成，幫手和產線就慢下來它的一半
 
 
 func pay_rate(into_chute: bool, m: int) -> float:
@@ -3691,48 +3734,68 @@ func pay_rate(into_chute: bool, m: int) -> float:
 # 幫手和產線送的雞：照現在的比例算平均
 func avg_pay(into_chute: bool) -> float:
 	var c := mut_share()
-	return pay_rate(into_chute, 0) * (1.0 - c.x - c.y) + pay_rate(into_chute, 1) * c.x + pay_rate(into_chute, 2) * c.y
+	var normal := 1.0
+	var v := 0.0
+	for i in c.size():
+		normal -= c[i]
+		v += c[i] * pay_rate(into_chute, i + 1)
+	return v + normal * pay_rate(into_chute, 0)
 
 
 func bite_drag() -> float:
-	return 1.0 - BITE_DRAG * mut_share().y
+	var c := mut_share()
+	return 1.0 - BITE_DRAG * (c[1] + c[2] + c[3])
 
 
-# 背簍裡正常、第 1、第 2 階段各幾隻
+# 背簍裡正常、第 1 到第 4 階段各幾隻
 func basket_counts() -> Array:
 	# 背簍裡的雞被叼走時，變異的數量跟著少，不會變回正常的
-	basket_muts[1] = mini(basket_muts[1], basket)
-	basket_muts[0] = mini(basket_muts[0], basket - basket_muts[1])
-	return [basket - basket_muts[0] - basket_muts[1], basket_muts[0], basket_muts[1]]
+	var left := basket
+	for i in range(basket_muts.size() - 1, -1, -1):
+		basket_muts[i] = mini(basket_muts[i], left)
+		left -= basket_muts[i]
+	return [left] + basket_muts
 
 
 # 這次要送的：全部，或分開送（加工機只收正常的、通道只收變異的）
 func _batch(into_chute: bool, sorted: bool) -> Array:
 	var c := basket_counts()
 	if sorted:
-		return [0, c[1], c[2]] if into_chute else [c[0], 0, 0]
+		for i in c.size():
+			if (i > 0) != into_chute:
+				c[i] = 0
 	return c
 
 
 func batch_size(into_chute: bool, sorted := false) -> int:
-	var c := _batch(into_chute, sorted)
-	return c[0] + c[1] + c[2]
+	var n := 0
+	for k in _batch(into_chute, sorted):
+		n += k
+	return n
 
 
 func batch_value(into_chute: bool, sorted := false) -> float:
 	var c := _batch(into_chute, sorted)
-	return (c[0] * pay_rate(into_chute, 0) + c[1] * pay_rate(into_chute, 1) + c[2] * pay_rate(into_chute, 2)) * price()
+	var v := 0.0
+	for i in c.size():
+		v += c[i] * pay_rate(into_chute, i)
+	return v * price()
 
 
 func can_sort() -> bool:
 	var c := basket_counts()
-	return c[0] > 0 and c[1] + c[2] > 0
+	return c[0] > 0 and c[0] < basket
 
 
 func _take_batch(into_chute: bool, sorted: bool) -> void:
 	var c := _batch(into_chute, sorted)
-	basket -= c[0] + c[1] + c[2]
-	basket_muts = [basket_muts[0] - c[1], basket_muts[1] - c[2]]
+	if c[4] > 0 and not into_chute and not _sold_her:
+		_sold_her = true
+		show_text("機器裡有人叫了一聲你的名字。")
+	for i in c.size():
+		basket -= c[i]
+		if i > 0:
+			basket_muts[i - 1] -= c[i]
 
 
 # 剛到新階段：下一隻親手抓的一定是，玩家不會因為運氣不好錯過。一次只前進一階段
@@ -3754,6 +3817,25 @@ func _bite() -> void:
 		show_text("牠咬住你的手，不肯放。嘴裡有牙，是人的牙。")
 
 
+# 長手的：拔到一半，把兩把毛搶回去貼好
+func _grab_back() -> void:
+	bit = true
+	pluck_progress = maxi(0, pluck_progress - 2)
+	held.once("panic")
+	sfx("squawk", 1.0, 0.1)
+	swing_t = 1.6
+	if not _grab_told and mut_seen < 3:
+		_grab_told = true
+		show_text("牠把毛搶回去，自己貼好。")
+
+
+# 有臉的：不掙扎，還幫你拔
+func _her_help() -> void:
+	if not _help_told and mut_seen < 4:
+		_help_told = true
+		show_text("牠沒有掙扎。牠自己也在拔，拔得比你快。")
+
+
 # 拔光了才看到肚皮上的東西。第一次遇到會停下來讓你看清楚，之後只是一瞬間
 func _reveal_mut() -> void:
 	var m := held.mut
@@ -3768,10 +3850,13 @@ func _reveal_mut() -> void:
 				if first:
 					sfx("stinger", -4.0, 0.0))
 	if not first:
+		if m == 4:
+			show_text("外婆：" + HER_SAYS[her_say % HER_SAYS.size()])
+			her_say += 1
 		return
 	mut_seen = m
-	if m == 1:
-		sfx("stinger", -9.0, 0.0)
+	if m != 2:
+		sfx("stinger", [0.0, -9.0, 0.0, -5.0, -2.0][m], 0.0)
 	show_text("%s\n%s" % [MUT_LINES[m][0], MUT_LINES[m][1]])
 
 
@@ -3787,7 +3872,7 @@ const SPECIALS := {
 func clicks_needed() -> int:
 	if held_special != "":
 		return SPECIALS[held_special]["clicks"]
-	var bite := 1 if held_mut() >= 2 else 0        # 長牙的會咬住你的手，要多拔一下
+	var bite := 1 if held_mut() == 2 else 0        # 長牙的會咬住你的手，要多拔一下
 	if held_n <= 1:
 		return PLUCK_CLICKS[pluck_lv] + bite
 	return int(ceil(PLUCK_CLICKS[pluck_lv] * (1.0 + (held_n - 1) * bundle_k))) + bite

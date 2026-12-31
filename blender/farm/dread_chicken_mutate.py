@@ -4,9 +4,10 @@ python dread_chicken_mutate.py <階段 1-4> <輸出.glb> [--preview 圖.png 動�
 
   1 眼神不對：兩顆眼睛一起盯著前方；拔光後肚皮有一條閉著的縫
   2 長牙：嘴裡有人的牙、長出白髮；那條縫睜開成一隻人的眼睛
-  3 長手、4 她：目前只有外形參考，還沒放進遊戲
+  3 長手：翅膀尖和胸口伸出手；拔光後肚皮有眼睛和嘴
+  4 她：眼鏡、白長髮；拔光後肚皮是外婆的臉
 
-輸出 godot/assets/farm/dread_chicken_m1.glb、_m2.glb。骨架、動作和物件名稱跟原本的雞一樣，只是沒有 Flock。
+輸出 godot/assets/farm/dread_chicken_m1.glb 到 _m4.glb。骨架、動作和物件名稱跟原本的雞一樣，只是沒有 Flock。
 """
 import math
 import os
@@ -22,7 +23,7 @@ import dread_chicken as D
 
 fx=D.fixed; mix=D.mix; srgb=D.srgb
 IRIS=srgb(.42,.24,.12); IRIS2=srgb(.62,.42,.2); TOOTH=srgb(.95,.89,.74); GUM=srgb(.85,.36,.38); HAIR=srgb(.93,.92,.9)
-OLD=srgb(.9,.68,.57); NAIL=srgb(.96,.86,.78); GOLD=srgb(.62,.48,.22); LID=srgb(.88,.55,.48)
+OLD=srgb(.9,.68,.57); NAIL=srgb(.96,.86,.78); RIM=srgb(.30,.19,.10); LID=srgb(.88,.55,.48)
 GLOSS=(2.0,1.0); SK=(2.0,.5); BK=(2.0,.7)
 
 def human_eye(p,c,n,r,w,lid=.45,look=(0,0)):
@@ -96,12 +97,12 @@ def glasses(p,crack=True):
     for s,r in ((-1,.047),(1,.053)):
         c=np.array((s*.051,.176,.590))
         pts=[c+np.array((math.cos(a)*r,-.012*abs(math.cos(a))**2,math.sin(a)*r)) for a in np.linspace(0,math.tau,25)]
-        D.tube(p,pts,[.0026]*25,6,lambda k:fx(GOLD),lambda k:w,BK)
-        D.tube(p,[c+(s*r*.98,-.012,0),(s*.105,.09,.598),(s*.09,.03,.592)],[.0023]*3,5,lambda k:fx(GOLD),lambda k:w,BK,3)
+        D.tube(p,pts,[.0046]*25,6,lambda k:fx(RIM),lambda k:w,BK)
+        D.tube(p,[c+(s*r*.98,-.012,0),(s*.105,.09,.598),(s*.09,.03,.592)],[.0038]*3,5,lambda k:fx(RIM),lambda k:w,BK,3)
         if crack and s>0:
             for a,b in (((-.02,.045),(.004,.006)),((.004,.006),(.03,-.022)),((.004,.006),(-.03,-.02)),((.004,.006),(.036,.02))):
-                D.tube(p,[c+(a[0],.006,a[1]),c+(b[0],.006,b[1])],[.0009]*2,4,lambda k:fx((1,1,1)),lambda k:w,GLOSS)
-    D.tube(p,[(-.006,.179,.598),(0,.186,.604),(.004,.179,.598)],[.0024]*3,5,lambda k:fx(GOLD),lambda k:w,BK,3)
+                D.tube(p,[c+(a[0],.006,a[1]),c+(b[0],.006,b[1])],[.0014]*2,4,lambda k:fx((1,1,1)),lambda k:w,GLOSS)
+    D.tube(p,[(-.006,.179,.598),(0,.186,.604),(.004,.179,.598)],[.0042]*3,5,lambda k:fx(RIM),lambda k:w,BK,3)
 
 def nk(t,u,out=0):
     return D.surf(D.NAKED,t,u)+D.surf_normal(D.NAKED,t,u)*out, D.surf_normal(D.NAKED,t,u)

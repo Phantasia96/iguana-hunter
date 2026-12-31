@@ -1,4 +1,4 @@
-# 變異第 1、2 階段：什麼時候出現、一定遇得到、咬手、拔光才發現、存檔
+# 變異第 1 到第 4 階段：什麼時候出現、一定遇得到、咬手、拔光才發現、存檔
 # godot --headless --path . -s res://farm/dread/tests/mutant_test.gd
 extends SceneTree
 
@@ -22,7 +22,7 @@ func frames(n: int) -> void:
 
 
 func share(n: int) -> Array:
-	var c := [0, 0, 0]
+	var c := [0, 0, 0, 0, 0]
 	for i in n:
 		c[p.roll_mut()] += 1
 	return c
@@ -44,7 +44,7 @@ func run() -> void:
 	p = load("res://farm/dread/chicken_proto.tscn").instantiate()
 	root.add_child(p)
 	await frames(3)
-	check(share(300) == [300, 0, 0] and p.mut_due() == 0, "一開始全部正常")
+	check(share(300) == [300, 0, 0, 0, 0] and p.mut_due() == 0, "一開始全部正常")
 	check(catch_and_pluck() == 8 and p.held.mut == 0, "正常雞拔 8 下")
 	# 餵到第 1 階段：下一隻一定是
 	p.fed = p.MUT_FED[1]
@@ -63,6 +63,26 @@ func run() -> void:
 	check(p.mut_seen == 2, "記得看過第 2 階段")
 	c = share(4000)
 	check(absf(c[1] / 4000.0 - 0.14) < 0.03 and absf(c[2] / 4000.0 - 0.14) < 0.03, "兩階段各約 14%%（%s）" % str(c))
+	# 第 3 階段：把毛搶回去
+	p.fed = p.MUT_FED[3]
+	check(catch_and_pluck() == 10 and p.held.mut == 3 and p.bit, "第 3 階段把兩把毛搶回去，要拔 10 下")
+	check(p.mut_seen == 3 and "手" in p.note_label.text, "第 3 階段的說明")
+	# 第 4 階段：自己也在拔，之後每隻說一句話
+	p.fed = p.MUT_FED[4]
+	check(catch_and_pluck() == 4 and p.held.mut == 4, "第 4 階段幫你拔，只要 4 下")
+	check(p.mut_seen == 4 and p.mut_due() == 0 and "外婆的臉" in p.note_label.text, "第 4 階段的說明")
+	p.basket = 0
+	p.chickens[0].mut = 4
+	catch_and_pluck()
+	check(p.note_label.text.begins_with("外婆：「"), "之後每一隻都說一句話（%s）" % p.note_label.text)
+	p.pluck_lv = p.PLUCK_CLICKS.size() - 1
+	for m in [3, 4]:
+		p.chickens[0].mut = m
+		var k := catch_and_pluck()
+		check(k >= 1 and k <= 3 and p.held_naked, "手勁滿級時第 %d 階段也拔得完（%d 下）" % [m, k])
+	p.pluck_lv = 0
+	c = share(6000)
+	check(absf(c[3] / 6000.0 - 0.08) < 0.02 and absf(c[4] / 6000.0 - 0.03) < 0.015, "第 3、4 階段約 8%%、3%%（%s）" % str(c))
 	p.spawn_special("gold", 0)
 	check(p.chickens.back().mut == 0, "特殊雞不變異")
 	p._remove_real(p.chickens.back())
@@ -80,6 +100,14 @@ func run() -> void:
 	to.y = 0
 	check(ch.node.position.distance_to(Vector3(1, 0, -5)) < 0.01, "變異的雞不逃")
 	check((-ch.node.global_basis.z).dot(to.normalized()) > 0.95, "變異的雞面向你")
+	# 長手的慢慢走到你旁邊
+	ch.mut = 3
+	ch.node.position.z = -8.0
+	p.debug_pose(Vector3(1.0, 0, -4.0), 0.0, -0.4)
+	for i in 100:
+		p._update_chickens(0.1)
+	var gap: float = Vector2(ch.node.position.x - p.player.position.x, ch.node.position.z - p.player.position.z).length()
+	check(gap > 1.3 and gap < 1.7, "長手的走到你旁邊停下來（%.2f 公尺）" % gap)
 	p.watch_t = 5.0
 	for i in 30:
 		p._update_chickens(0.1)
@@ -109,7 +137,7 @@ func run() -> void:
 	root.add_child(p)
 	await frames(3)
 	p.apply_save(d)
-	check(p.mut_seen == 2 and p.mut_due() == 0, "讀檔後不會重複第一次的演出")
+	check(p.mut_seen == 4 and p.mut_due() == 0, "讀檔後不會重複第一次的演出")
 	# 舊存檔（已經餵很多）：先遇到第 1 階段，再遇到第 2 階段
 	p.mut_seen = 0
 	check(p.mut_due() == 1, "舊存檔從第 1 階段開始遇到")
