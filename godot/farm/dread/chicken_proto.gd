@@ -154,6 +154,9 @@ var line_mult := 1.0
 var helper_mult := 1.0
 var calm := false
 var basket := 0
+var basket_muts := [0, 0]             # 背簍裡第 1、2 階段的變異雞各幾隻
+var hunger: Node                      # 她餓不餓（hunger.gd）
+var endings: Node                     # 三個結局（endings.gd）
 var held: ChickenModel = null
 var held_naked := false               # 手上那隻已經拔光了（算在背簍裡，拿在手上給你看）
 var pluck_progress := 0
@@ -206,6 +209,11 @@ func _ready() -> void:
 		pool.append(ZONE_POOL[k])
 		unlocked.append(k == 0)
 		gates.append(null)
+	hunger = Hunger.new()
+	endings = Endings.new()
+	for n in [hunger, endings]:
+		n.g = self
+		add_child(n)
 	_make_materials()
 	_restyle_materials()
 	_make_chicken_materials()
@@ -282,7 +290,7 @@ func save_data() -> Dictionary:
 		"basket": basket, "event_i": event_i, "boon_i": boon_i, "sell_i": sell_i, "stock": stock.duplicate(), "boon_owed": boon_owed.duplicate(),
 		"pieces": pcs, "pos": [player.position.x, player.position.y, player.position.z], "yaw": yaw,
 		"finished": finished, "tension": tension, "play_time": play_time,
-		"mut_seen": mut_seen, "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
+		"mut_seen": mut_seen, "basket_muts": basket_muts.duplicate(), "her": hunger.save(), "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
 		"basket_specials": basket_specials.duplicate(), "held_special": held_special if held != null and not held_naked else "",
 	}
 
@@ -320,6 +328,9 @@ func apply_save(d: Dictionary) -> void:
 	helper_mult = float(d.get("helper_mult", 1.0))
 	calm = bool(d.get("calm", false))
 	basket = int(d.get("basket", 0))
+	var bm: Array = d.get("basket_muts", [0, 0])
+	basket_muts = [int(bm[0]), int(bm[1])]
+	hunger.restore(d.get("her", {}))
 	event_i = int(d.get("event_i", 0))
 	mut_seen = clampi(int(d.get("mut_seen", 0)), 0, MUT_LINES.size() - 1)
 	if ver < 2:
@@ -618,6 +629,8 @@ func _make_chicken_materials() -> void:
 
 # 雞的外形、骨架和動作都在 chicken_model.gd（面向 -Z，腳底在 y = 0）
 const ChickenModel := preload("res://farm/dread/chicken_model.gd")
+const Hunger := preload("res://farm/dread/hunger.gd")
+const Endings := preload("res://farm/dread/endings.gd")
 
 
 func _make_chicken(plucked := false, mut := 0, breed := -1) -> ChickenModel:
@@ -1867,7 +1880,7 @@ const W_TO_CHUTE := [Vector3(-1.0, 0, -3.9), Vector3(-1.0, 0, -1.9), Vector3(-5.
 
 
 func worker_speed() -> float:
-	return 2.6 * (1.0 + 0.35 * worker_speed_lv) * helper_mult * (2.0 if frenzy_t > 0.0 else 1.0)
+	return 2.6 * (1.0 + 0.35 * worker_speed_lv) * helper_mult * bite_drag() * (2.0 if frenzy_t > 0.0 else 1.0)
 
 
 # 從第 z 區裡面走回院子的路
@@ -2151,23 +2164,24 @@ func _update_workers(delta: float) -> void:
 
 
 func _worker_drop(w: Dictionary) -> void:
-	var c: Node3D = w["carry"]
+	var c: ChickenModel = w["carry"]
 	w["carry"] = null
+	var m: int = c.mut if c else 0
 	worker_delivered += 1
 	match w["dest"]:
 		"belt":
 			var cell: Vector3i = w["cell"]
 			if pieces.has(cell) and pieces[cell]["dest"] != "":
-				_pay(1, pieces[cell]["dest"] == "chute", _piece_pos(cell) + Vector3(0, 1.4, 0))
+				_pay(1, pieces[cell]["dest"] == "chute", _piece_pos(cell) + Vector3(0, 1.4, 0), m)
 				_send_on_belt(pieces[cell], 0.0)
 			else:
-				_pay(1, w["feed"], w["node"].position + Vector3(0, 2.0, 0))
+				_pay(1, w["feed"], w["node"].position + Vector3(0, 2.0, 0), m)
 			w["where"] = str(w["zone"])
 		"chute":
-			_pay(1, true, CHUTE_POS + Vector3(0, 1.8, 0))
+			_pay(1, true, CHUTE_POS + Vector3(0, 1.8, 0), m)
 			w["where"] = "chute"
 		_:
-			_pay(1, false, MACHINE_POS + Vector3(0, 2.2, 0))
+			_pay(1, false, MACHINE_POS + Vector3(0, 2.2, 0), m)
 			w["where"] = "machine"
 	if c:
 		c.queue_free()
@@ -2359,6 +2373,8 @@ func _layout_hud() -> void:
 		banner_sub.position = banner.position + Vector2(0, 86)
 		banner.pivot_offset = banner.size * 0.5
 		banner_sub.pivot_offset = banner_sub.size * 0.5
+		if not ending:      # 大字出現時獎勵板先淡掉，不要疊在一起
+			reward_panel.modulate.a = 1.0 - 0.92 * banner.modulate.a
 	var vs := get_viewport().get_visible_rect().size
 	count_label.position = Vector2(vs.x * 0.5 - 250, 14)
 	count_caption.position = Vector2(vs.x * 0.5 - 400, 100)
@@ -3210,7 +3226,11 @@ func pluck() -> void:
 			basket_specials.append(held_special)
 			held_special = ""
 		held_naked = true
+		basket_counts()
 		basket += held_n
+		for m in [held.mut] + held_extra_muts:
+			if m > 0:
+				basket_muts[m - 1] += 1
 		var ex: Node3D = held.get_node_or_null("Extras")
 		if ex:
 			for c in ex.get_children():
@@ -3246,7 +3266,8 @@ func _drop_held(dest: Vector3) -> bool:
 
 const MUT_FED := [0, 50, 300]             # 餵到這個數量，開始出現第 1、2 階段
 const MUT_CAUGHT := 1000                  # 沒怎麼餵的玩家：抓到這個數量也會出現第 1 階段
-const MUT_CHANCE := [[0.0, 0.0], [0.18, 0.0], [0.14, 0.14]]      # 每個進度下，第 1、2 階段各佔幾成
+# 餵到多少隻以後，新生的雞裡第 1、2 階段各佔幾成。數字跟 tools/feed_sim.py 一樣
+const MUT_SHARE := [[50, 0.18, 0.0], [300, 0.14, 0.14], [3000, 0.18, 0.22], [10000, 0.20, 0.32], [30000, 0.20, 0.45]]
 const MUT_CHANCE_UNFED := 0.06
 const MUT_STARE_RANGE := 5.0
 const MUT_LINES := [
@@ -3271,15 +3292,83 @@ func mut_stage() -> int:
 	return 1 if fed >= MUT_FED[1] or TOTAL - remaining >= MUT_CAUGHT else 0
 
 
+func mut_share() -> Vector2:
+	if fed < MUT_FED[1]:
+		return Vector2(MUT_CHANCE_UNFED if mut_stage() > 0 else 0.0, 0.0)
+	var v := Vector2.ZERO
+	for row in MUT_SHARE:
+		if fed >= row[0]:
+			v = Vector2(row[1], row[2])
+	return v
+
+
 func roll_mut() -> int:
-	var st := mut_stage()
-	if st == 0:
+	var c := mut_share()
+	if c == Vector2.ZERO:
 		return 0
 	var r := rng.randf()
-	if fed < MUT_FED[1]:
-		return 1 if r < MUT_CHANCE_UNFED else 0
-	var c: Array = MUT_CHANCE[st]
-	return 1 if r < c[0] else (2 if r < c[0] + c[1] else 0)
+	return 1 if r < c.x else (2 if r < c.x + c.y else 0)
+
+
+# ───────────────────────── 餵洞的代價
+# 正常的雞賣給加工機最好；變異的加工機嫌棄，通道反而付得多。
+# 餵得越多，獎勵越多，但變異的也越多：賣不到好價錢，還會咬幫手、卡產線。
+# 完全不餵，她會自己上來拿（hunger.gd）。平衡用 tools/feed_sim.py 確認。
+
+const SELL_PAY := [1.0, 0.6, 0.25]        # 加工機付幾成：正常、第 1 階段、第 2 階段
+const FEED_PAY := [0.7, 0.9, 1.1]         # 通道付幾成
+const BITE_DRAG := 0.5                    # 長牙的雞佔幾成，幫手和產線就慢下來它的一半
+
+
+func pay_rate(into_chute: bool, m: int) -> float:
+	return (FEED_PAY if into_chute else SELL_PAY)[m]
+
+
+# 幫手和產線送的雞：照現在的比例算平均
+func avg_pay(into_chute: bool) -> float:
+	var c := mut_share()
+	return pay_rate(into_chute, 0) * (1.0 - c.x - c.y) + pay_rate(into_chute, 1) * c.x + pay_rate(into_chute, 2) * c.y
+
+
+func bite_drag() -> float:
+	return 1.0 - BITE_DRAG * mut_share().y
+
+
+# 背簍裡正常、第 1、第 2 階段各幾隻
+func basket_counts() -> Array:
+	# 背簍裡的雞被叼走時，變異的數量跟著少，不會變回正常的
+	basket_muts[1] = mini(basket_muts[1], basket)
+	basket_muts[0] = mini(basket_muts[0], basket - basket_muts[1])
+	return [basket - basket_muts[0] - basket_muts[1], basket_muts[0], basket_muts[1]]
+
+
+# 這次要送的：全部，或分開送（加工機只收正常的、通道只收變異的）
+func _batch(into_chute: bool, sorted: bool) -> Array:
+	var c := basket_counts()
+	if sorted:
+		return [0, c[1], c[2]] if into_chute else [c[0], 0, 0]
+	return c
+
+
+func batch_size(into_chute: bool, sorted := false) -> int:
+	var c := _batch(into_chute, sorted)
+	return c[0] + c[1] + c[2]
+
+
+func batch_value(into_chute: bool, sorted := false) -> float:
+	var c := _batch(into_chute, sorted)
+	return (c[0] * pay_rate(into_chute, 0) + c[1] * pay_rate(into_chute, 1) + c[2] * pay_rate(into_chute, 2)) * price()
+
+
+func can_sort() -> bool:
+	var c := basket_counts()
+	return c[0] > 0 and c[1] + c[2] > 0
+
+
+func _take_batch(into_chute: bool, sorted: bool) -> void:
+	var c := _batch(into_chute, sorted)
+	basket -= c[0] + c[1] + c[2]
+	basket_muts = [basket_muts[0] - c[1], basket_muts[1] - c[2]]
 
 
 # 剛到新階段：下一隻親手抓的一定是，玩家不會因為運氣不好錯過。一次只前進一階段
@@ -3523,49 +3612,68 @@ func _near(p: Vector3, r: float) -> bool:
 	return Vector2(player.position.x - p.x, player.position.z - p.z).length() < r and player.position.y > -0.5
 
 
-func deliver(into_chute: bool) -> void:
-	if basket <= 0:
+# sorted：只送正常的（加工機）或只送變異的（通道），其他的留在背簍
+func deliver(into_chute: bool, sorted := false) -> void:
+	var n := batch_size(into_chute, sorted)
+	if n <= 0:
 		return
-	var n := basket
-	basket = 0
+	var value := batch_value(into_chute, sorted)
+	_take_batch(into_chute, sorted)
 	var dest := CHUTE_POS if into_chute else MACHINE_POS + Vector3(0, 1.8, 0)
-	_cash_specials(into_chute)
-	var extra := n - (1 if _drop_held(dest) else 0)   # 手上那隻自己飛，背簍裡的才另外飛
+	if not (sorted and into_chute):
+		_cash_specials(into_chute)
+	var extra := n - (1 if _hand_goes(into_chute, sorted) and _drop_held(dest) else 0)   # 手上那隻自己飛，背簍裡的才另外飛
 	if into_chute:
 		sfx_at("chute_feed", CHUTE_POS, 0.0, 0.05)
-		_feed(n)
+		_feed(n, value, true)
+		_popup(CHUTE_POS + Vector3(0, 2.2, 0), value, false)
 	else:
 		sold += n
-		earn(n * price())
-		_popup(MACHINE_POS + Vector3(0, 2.2, 0), n * price(), false)
+		earn(value)
+		_popup(MACHINE_POS + Vector3(0, 2.2, 0), value, false)
 		sfx_at("machine_sell", MACHINE_POS + Vector3(0, 1.2, 0), 0.0, 0.05)
 		_check_sell_rewards()
 	_fly_to(dest, extra)
 
 
+# 分開送的時候，手上那隻是不是要送的那一種
+func _hand_goes(into_chute: bool, sorted: bool) -> bool:
+	return not sorted or basket <= 0 or (held_mut() > 0) == into_chute
+
+
 # 放上傳輸帶（任何一格接上的都可以）：跟著傳輸帶走到加工機或通道
-func deliver_belt(c: Vector3i) -> void:
+func deliver_belt(c: Vector3i, sorted := false) -> void:
 	var pc: Dictionary = pieces[c]
-	if basket <= 0 or pc["dest"] == "":
+	var into_chute: bool = pc["dest"] == "chute"
+	var n := batch_size(into_chute, sorted)
+	if n <= 0 or pc["dest"] == "":
 		return
-	var n := basket
-	basket = 0
-	_cash_specials(pc["dest"] == "chute")
-	var lag := 0.45 if _drop_held(_piece_pos(c) + Vector3(0, BELT_H, 0)) else 0.0
-	_pay(n, pc["dest"] == "chute", _piece_pos(c) + Vector3(0, 1.4, 0))
+	var value := batch_value(into_chute, sorted)
+	_take_batch(into_chute, sorted)
+	if not (sorted and into_chute):
+		_cash_specials(into_chute)
+	var lag := 0.45 if _hand_goes(into_chute, sorted) and _drop_held(_piece_pos(c) + Vector3(0, BELT_H, 0)) else 0.0
+	_settle(n, into_chute, _piece_pos(c) + Vector3(0, 1.4, 0), value, true)
 	for k in mini(n, 6):
 		_send_on_belt(pc, lag + k * 0.35)
 
 
-func _pay(n: int, into_chute: bool, popup_at: Vector3) -> void:
+# 幫手和產線送到的。mut 是那一隻的變異階段；-1 照現在的比例算平均。她在上面的時候會被搶走一些
+func _pay(n: int, into_chute: bool, popup_at: Vector3, mut := -1) -> void:
+	n -= hunger.steal(n)
+	if n > 0:
+		_settle(n, into_chute, popup_at, n * price() * (avg_pay(into_chute) if mut < 0 else pay_rate(into_chute, mut)))
+
+
+func _settle(n: int, into_chute: bool, popup_at: Vector3, value: float, by_hand := false) -> void:
 	if into_chute:
 		if _ok_throttle("feed", 0.9):
 			sfx_at("chute_feed", CHUTE_POS, -8.0, 0.08)
-		_feed(n)
+		_feed(n, value, by_hand)
 	else:
 		sold += n
-		earn(n * price())
-		_popup(popup_at, n * price(), false)
+		earn(value)
+		_popup(popup_at, value, false)
 		if _ok_throttle("sell", 0.45):
 			sfx_at("coin", popup_at, -8.0, 0.08)
 		_check_sell_rewards()
@@ -3600,9 +3708,10 @@ func _gate_near() -> int:
 	return 0
 
 
-func _feed(n: int) -> void:
+func _feed(n: int, value: float, by_hand := false) -> void:
 	fed += n
-	earn(n * price() * 0.3)
+	earn(value)
+	hunger.sate(n, by_hand)
 	_check_boons()
 
 
@@ -3673,7 +3782,7 @@ func _num(v: float) -> String:
 
 
 func per_bin_rate() -> float:
-	return LINE_RATES[line_lv] * line_mult * (2.0 if frenzy_t > 0.0 else 1.0)
+	return LINE_RATES[line_lv] * line_mult * bite_drag() * (2.0 if frenzy_t > 0.0 else 1.0)
 
 
 func _run_automation(delta: float) -> void:
@@ -3894,12 +4003,12 @@ func _finish() -> void:
 	remaining = 0
 	for k in pool.size():
 		pool[k] = 0
-	show_text("雞都抓完了。通道還在叫。")
+	show_text("雞都抓完了。" + ("通道沒有聲音。" if endings.kind() == "home" else "通道還在叫。"))
 	var t := create_tween()
 	# 太陽一下子就沉下去了
 	t.tween_property(self, "daylight", 0.35, 0.01 if shots_mode else 6.0).set_trans(Tween.TRANS_SINE)
 	t.tween_interval(0.01 if shots_mode else 1.0)
-	t.tween_callback(_break_chains)
+	t.tween_callback(endings.begin)
 
 
 func _break_chains() -> void:
@@ -4476,7 +4585,7 @@ func _refresh_ledger() -> void:
 		"autograb": [("還沒有" if autograb_lv == 0 else "範圍 %.1f 公尺" % AUTOGRAB_RANGE[autograb_lv]),
 			"範圍 %.1f 公尺" % AUTOGRAB_RANGE[mini(autograb_lv + 1, AUTOGRAB_RANGE.size() - 1)]],
 		"helper": ["%d 人" % helpers, "%d 人" % (helpers + 1)],
-		"worker": ["%.1f 公尺／秒" % worker_speed(), "%.1f 公尺／秒" % (2.6 * (1.0 + 0.35 * (worker_speed_lv + 1)) * helper_mult)],
+		"worker": ["%.1f 公尺／秒" % worker_speed(), "%.1f 公尺／秒" % (2.6 * (1.0 + 0.35 * (worker_speed_lv + 1)) * helper_mult * bite_drag())],
 		"line": ["每個投入口 %s 隻／秒" % _num(LINE_RATES[line_lv] * line_mult), "%s" % _num(LINE_RATES[mini(line_lv + 1, LINE_RATES.size() - 1)] * line_mult)],
 		"machine": ["$%.2f" % price(), "$%.2f" % (price() * 1.5)],
 		"route": ["加工機 %d 人　投餵 %d 人" % [workers.size() - feeders(), feeders()], ""],
@@ -4667,6 +4776,9 @@ func _input(e: InputEvent) -> void:
 			KEY_E:
 				if not building and not ledger.visible:
 					interact()
+			KEY_F:
+				if not building and not ledger.visible:
+					interact(true)
 			KEY_B:
 				if not ledger.visible:
 					set_building(not building)
@@ -4734,22 +4846,36 @@ func use() -> void:
 		_: grab()
 
 
-func interact() -> void:
-	if _near_heart() and not ending:
-		start_ending()
+# sorted：按 F，只送正常的或只送變異的
+func interact(sorted := false) -> void:
+	if sorted and not can_sort():
+		return
+	if (_near_heart() or endings.near_table()) and not ending:
+		if not sorted:
+			start_ending()
 	elif basket > 0 and _belt_near() != null and pieces[_belt_near()]["dest"] != "":
-		deliver_belt(_belt_near())
+		deliver_belt(_belt_near(), sorted)
 	elif _near(MACHINE_POS, 3.0):
-		deliver(false)
+		deliver(false, sorted)
 	elif _near(CHUTE_POS, 2.4):
-		deliver(true)
+		deliver(true, sorted)
+
+
+# 送貨的提示：全部送多少錢；背簍裡有變異的，再寫分開送多少錢
+func _deliver_prompt(verb: String, into_chute: bool) -> String:
+	var s := "[E] %s（%d 隻，+$%s）" % [verb, basket, fmt(batch_value(into_chute))]
+	if can_sort():
+		s += "　[F] 只%s（%d 隻，+$%s）" % ["丟變異的" if into_chute else "賣正常的", batch_size(into_chute, true), fmt(batch_value(into_chute, true))]
+	return s
 
 
 func _prompt() -> String:
 	if ending:
 		return ""
 	if _near_heart():
-		return "[E] 握住她的手"
+		return "" if endings.kind() == "eaten" else "[E] 握住她的手"
+	if endings.near_table():
+		return "[E] 坐下來"
 	if player.position.y < -1.0:
 		return ""
 	if building:
@@ -4758,17 +4884,18 @@ func _prompt() -> String:
 	if basket > 0 and nb != null:
 		if pieces[nb]["dest"] == "":
 			return "這段傳輸帶沒接到加工機或通道（紅色箭頭）：最後一格要對著加工機"
-		return "[E] 放上傳輸帶（%d 隻 → %s）" % [basket, "通道" if pieces[nb]["dest"] == "chute" else "加工機"]
+		var ch: bool = pieces[nb]["dest"] == "chute"
+		return _deliver_prompt("放上傳輸帶送去" + ("通道" if ch else "加工機"), ch)
 	var g := _gate_near()
 	if g > 0:
 		return "鎖著：%s還剩 %s 隻，抓到剩 %s 隻就會打開" % [ZONE_NAMES[g - 1], _commas(pool[g - 1]), _commas(unlock_at(g - 1))]
 	if basket > 0 and _near(MACHINE_POS, 3.0):
-		return "[E] 送進加工機（%d 隻，+$%s）" % [basket, fmt(basket * price())]
+		return _deliver_prompt("送進加工機", false)
 	if basket > 0 and _near(CHUTE_POS, 2.4):
 		var nxt := ""
 		if boon_i < BOONS.size():
 			nxt = "　再 %s 隻：%s" % [_commas(BOONS[boon_i][0] - fed), boon_label(BOONS[boon_i])]
-		return "[E] 丟進通道（%d 隻，+$%s）%s" % [basket, fmt(basket * price() * 0.3), nxt]
+		return _deliver_prompt("丟進通道", true) + ("" if can_sort() else nxt)
 	if finished and depth >= MAX_DEPTH and _near_cellar():
 		return "往下走"
 	if held != null and not held_naked and not bundle_open:
@@ -4840,9 +4967,12 @@ func _process(delta: float) -> void:
 	for k in ZONE_POOL.size():
 		if unlocked[k]:
 			cur = k
-	count_caption.text = ("完成　・　還有 %s 隻　・　%s剩 %s" % [_commas(remaining), ZONE_NAMES[cur], _commas(pool[cur])]) if remaining > 0 else "完成　　通道還在叫"
-	basket_label.text = ("背簍  %d / %d" % [basket, basket_size()]) if (basket > 0 or held != null) else ""
-	depth_label.text = ("通道  已餵 %s" % _commas(fed)) if fed > 0 else ""
+	count_caption.text = ("完成　・　還有 %s 隻　・　%s剩 %s" % [_commas(remaining), ZONE_NAMES[cur], _commas(pool[cur])]) if remaining > 0 else endings.caption()
+	var bc := basket_counts()
+	basket_label.text = ("背簍  %d / %d%s" % [basket, basket_size(), ("（變異 %d）" % (bc[1] + bc[2])) if bc[1] + bc[2] > 0 else ""]) if (basket > 0 or held != null) else ""
+	depth_label.text = ("通道  已餵 %s\n%s" % [_commas(fed), hunger.mood()]) if fed > 0 or hunger.hunger > 0.0 else ""
+	hunger.update(delta)
+	endings.update(delta)
 	var r := auto_rate()
 	if r > 0:
 		rate_label.text += ("　" if rate_label.text != "" else "") + "每秒處理 %s 隻" % fmt(r)
@@ -4872,7 +5002,8 @@ func _process(delta: float) -> void:
 # 白天：藍天、太陽、幾乎沒有霧，煤油燈收起來，看起來就是一座普通的養雞場
 func _apply_tension(now: float) -> void:
 	super._apply_tension(now)
-	var d := daylight
+	# 她上來的時候天色變暗，但白天還是白天（低於 0.5 會整個換成夜晚的色調）
+	var d: float = lerpf(daylight, minf(daylight, 0.58), hunger.dark)
 	var night := 1.0 - d
 	var sm: ProceduralSkyMaterial = env.sky.sky_material
 	# 白天是秋天的午後：太陽低、金黃色，遠處有一點暖暖的霧，光從雞寮的板縫透進去
@@ -4933,11 +5064,9 @@ func _commas(n: int) -> String:
 
 
 func start_ending() -> void:
-	if fed <= 0:
-		ending_text = "她一隻都沒有吃到。\n她還是在等你。\n\n\n試玩版到這裡結束"
-	else:
-		ending_text = "外婆：「謝謝你餵我。」\n你一共餵了她 %s 隻雞。\n\n\n試玩版到這裡結束" % _commas(fed)
-	super.start_ending()
-	note_label.text = "她的手是溫的。管子裡還在往下掉羽毛。"
+	if ending:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	endings.play()
 	if menu != null:
-		menu.on_ending()
+		menu.on_ending(endings.kind())
