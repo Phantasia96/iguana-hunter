@@ -87,9 +87,11 @@ def pill(w, h, top, bottom, name, outline=OUTLINE):
     grad[..., 3] = 255
     g = Image.fromarray(grad.astype(np.uint8))
     img.paste(g, (0, 0), m)
+    # 上面的亮光。要疊上去：直接畫半透明色會把底色換掉，按鈕就破一個洞
+    gloss = Image.new("RGBA", (W, H), (255, 255, 255, 0))
+    ImageDraw.Draw(gloss).rounded_rectangle([H * 0.25, H * 0.12, W - H * 0.25, H * 0.42], radius=int(H * 0.15), fill=(255, 255, 255, 70))
+    img.alpha_composite(gloss)
     d = ImageDraw.Draw(img)
-    # 上面的亮光
-    d.rounded_rectangle([H * 0.25, H * 0.12, W - H * 0.25, H * 0.42], radius=int(H * 0.15), fill=(255, 255, 255, 70))
     d.rounded_rectangle([1, 1, W - 2, H - 2], radius=H // 2 - SS, outline=outline, width=4 * SS)
     img.resize((w, h), Image.LANCZOS).save(os.path.join(OUT, name))
 
@@ -129,7 +131,9 @@ def ribbon(w, h, name):
     d.line([top_pts[0], bot_pts[-1]], fill=OUTLINE, width=4 * SS)
     d.line([top_pts[-1], bot_pts[0]], fill=OUTLINE, width=4 * SS)
     hl = [(x, y + H * 0.08) for (x, y) in top_pts]
-    d.line(hl, fill=(220, 255, 180, 160), width=3 * SS)
+    shine = Image.new("RGBA", (W, H), (220, 255, 180, 0))
+    ImageDraw.Draw(shine).line(hl, fill=(220, 255, 180, 160), width=3 * SS)
+    img.alpha_composite(shine)
     img.resize((w, h), Image.LANCZOS).save(os.path.join(OUT, name))
 
 
