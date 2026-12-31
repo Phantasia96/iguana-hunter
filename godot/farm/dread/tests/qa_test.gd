@@ -90,5 +90,20 @@ func run() -> void:
 	p = await fresh()
 	p.apply_save(d)
 	check(p.pool[0] == 0, "存檔裡的負數會被修正")
+	# 6. 抓走的空位會在看不到的地方補回來
+	p._unlock(1)
+	p._unlock(2)
+	p.player.position = Vector3(-1, 0, 1.5)
+	for i in 300:
+		p._remove_real(p._promote_flock(Vector2i(2, i)))
+	p.restock_t = 0.0
+	p._restock_flock(0.1)
+	check(p.zone_flock_gone[2].count(1) == 0, "別的地方抓走的雞群會補回來")
+	p.player.position = p.zone_flock_pos[2][0] + Vector3(0, 0, 1.0)
+	await process_frame
+	p._remove_real(p._promote_flock(Vector2i(2, 0)))
+	p.restock_t = 0.0
+	p._restock_flock(0.1)
+	check(p.zone_flock_gone[2][0] == 1, "眼前的不會憑空冒出來")
 	print("RESULT ", "PASS" if fails.is_empty() else "FAIL")
 	quit(0 if fails.is_empty() else 1)

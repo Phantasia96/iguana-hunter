@@ -2484,6 +2484,42 @@ func _update_chickens(delta: float) -> void:
 			n.play("walk", 0.18, clampf(v.length() / 0.31, 0.7, 2.4))
 
 
+# 雞群只有兩千隻左右，卻代表一兩萬隻：抓走的空位要補回來，不然那一層明明還剩很多，看起來卻是空的。
+# 只在你沒看到的地方補（背後、別層樓、或 12 公尺外），不會在眼前憑空冒出來。
+var restock_t := 0.0
+
+
+func _restock_flock(delta: float) -> void:
+	restock_t -= delta
+	if restock_t > 0.0:
+		return
+	restock_t = 0.5
+	var eye := cam.global_position
+	var fwd := -cam.global_basis.z
+	for k in range(1, ZONE_POOL.size()):
+		if not unlocked[k]:
+			continue
+		var gone: PackedByteArray = zone_flock_gone[k]
+		if not gone.has(1):
+			continue
+		var same := absf(player.global_position.y - zone_y(k)) < 1.5
+		var mm: MultiMesh = zone_flocks[k]
+		for i in mm.visible_instance_count:
+			if gone[i] == 0:
+				continue
+			var p: Vector3 = zone_flock_pos[k][i]
+			var d := p - eye
+			if same and (d.length() < 5.0 or (d.length() < 12.0 and fwd.angle_to(d) < 1.1)):
+				continue
+			mm.set_instance_transform(i, Transform3D(_flock_basis(k, p), p))
+			zone_flock_gone[k][i] = 0
+
+
+# 補回來的雞面向哪裡
+func _flock_basis(_k: int, _p: Vector3) -> Basis:
+	return Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.88, 1.12))
+
+
 # 只有玩家身邊那一層的雞群用完整網格，其他的用簡化網格（省下大半三角形）
 func _update_flock_detail() -> void:
 	var pp := player.global_position
@@ -5288,6 +5324,7 @@ func _process(delta: float) -> void:
 		rate_label.text += ("　" if rate_label.text != "" else "") + "產線沒雞可拿：要有接上的投入口放在有雞的區域"
 	flock_mat.set_shader_parameter("player_pos", player.global_position)
 	_update_flock_detail()
+	_restock_flock(delta)
 	_update_ghost()
 	_update_build_bar()
 	_update_audio(delta)
