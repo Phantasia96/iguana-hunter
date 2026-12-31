@@ -3265,8 +3265,9 @@ func bite_drag() -> float:
 
 # 背簍裡正常、第 1、第 2 階段各幾隻
 func basket_counts() -> Array:
-	if basket_muts[0] + basket_muts[1] > basket:
-		basket_muts = [0, 0]
+	# 背簍裡的雞被叼走時，變異的數量跟著少，不會變回正常的
+	basket_muts[1] = mini(basket_muts[1], basket)
+	basket_muts[0] = mini(basket_muts[0], basket - basket_muts[1])
 	return [basket - basket_muts[0] - basket_muts[1], basket_muts[0], basket_muts[1]]
 
 
