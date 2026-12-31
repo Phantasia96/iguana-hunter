@@ -90,8 +90,16 @@ func run() -> void:
 	h._grab_one()
 	check(p.remaining == pool0 - 1, "你面前的雞被抓走一隻")
 	p.basket_lv = 3
-	fill(p.basket_size(), 0, 0)
 	p.line_lv = 5
+	var more: int = h.more()
+	fill(1, 0, 0)
+	p.deliver(true)
+	check(h.active() and h.more() == more - 1 and "再丟 %d 隻" % (more - 1) in p.note_label.text, "丟太少趕不走，會說還差幾隻（%s）" % p.note_label.text)
+	fill(h.more(), 0, 0)
+	p.deliver(true)
+	check(not h.active(), "丟滿說好的數量就趕得走（一共 %d 隻，背簍 %d）" % [more, p.basket_size()])
+	h.start_raid()
+	fill(p.basket_size(), 0, 0)
 	p.deliver(true)
 	check(not h.active() and h.hunger <= 0.25, "丟一簍進通道，她就回去")
 	h.hunger = 1.0
@@ -153,5 +161,42 @@ func run() -> void:
 		check(p.ending and k[3] in p.end_label.text and p.endings.NAMES[k[0]] in p.end_label.text and p.fade.color.a > 0.99,
 				"結局文字：%s" % p.end_label.text.replace("\n", "｜"))
 		Engine.time_scale = 1.0
+	# 雞抓完以後，背簍裡剩下的不能再改變結局
+	for k in [["again", 34990, 65000, true], ["home", 35010, 65000, false]]:
+		await fresh()
+		p.fed = k[1]
+		p.sold = k[2]
+		p.boon_i = p.BOONS.size()
+		p.event_i = p.EVENTS.size()
+		p.basket_lv = 5
+		p.pool.assign([0, 0, 0, 0, 0, 0])
+		p._counts_changed()
+		p._check_events()
+		fill(50, 0, 0)
+		p.deliver(k[3])
+		if not k[3]:
+			p.sold += 100
+		check(p.finished and p.endings.kind() == k[0], "抓完再%s，結局還是 %s" % ["餵" if k[3] else "賣", k[0]])
+		var ds: Dictionary = JSON.parse_string(JSON.stringify(p.save_data()))
+		await fresh()
+		p.apply_save(ds)
+		check(p.finished and p.endings.kind() == k[0], "讀檔後結局還是 %s" % k[0])
+	# 帳本開著時不能送貨
+	await fresh()
+	fill(6, 2, 1)
+	p.player.global_position = p.CHUTE_POS + Vector3(1.0, 0.1, 0)
+	p.toggle_ledger()
+	for key in [KEY_F, KEY_E]:
+		var ev := InputEventKey.new()
+		ev.keycode = key
+		ev.pressed = true
+		p._input(ev)
+	check(p.ledger.visible and p.basket == 6, "帳本開著時按 E、F 不送貨")
+	p.toggle_ledger()
+	var ef := InputEventKey.new()
+	ef.keycode = KEY_F
+	ef.pressed = true
+	p._input(ef)
+	check(p.basket == 3, "關掉帳本後 F 可以用")
 	print("RESULT ", "PASS" if fails.is_empty() else "FAIL")
 	quit(0 if fails.is_empty() else 1)

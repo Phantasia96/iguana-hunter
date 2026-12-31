@@ -287,7 +287,7 @@ func save_data() -> Dictionary:
 		"basket": basket, "event_i": event_i, "boon_i": boon_i, "sell_i": sell_i, "stock": stock.duplicate(), "boon_owed": boon_owed.duplicate(),
 		"pieces": pcs, "pos": [player.position.x, player.position.y, player.position.z], "yaw": yaw,
 		"finished": finished, "tension": tension, "play_time": play_time,
-		"mut_seen": mut_seen, "basket_muts": basket_muts.duplicate(), "her": hunger.save(), "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
+		"mut_seen": mut_seen, "basket_muts": basket_muts.duplicate(), "her": hunger.save(), "ending_kind": endings.locked, "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
 	}
 
 
@@ -327,6 +327,8 @@ func apply_save(d: Dictionary) -> void:
 	var bm: Array = d.get("basket_muts", [0, 0])
 	basket_muts = [int(bm[0]), int(bm[1])]
 	hunger.restore(d.get("her", {}))
+	var ek := str(d.get("ending_kind", ""))
+	endings.locked = ek if ek in endings.ORDER else ""
 	event_i = int(d.get("event_i", 0))
 	mut_seen = clampi(int(d.get("mut_seen", 0)), 0, MUT_LINES.size() - 1)
 	if ver < 2:
@@ -3928,6 +3930,7 @@ func sell_bonus(i: int) -> float:
 
 func _finish() -> void:
 	finished = true
+	endings.lock()
 	sfx("stinger", 0.0, 0.0)
 	remaining = 0
 	for k in pool.size():
@@ -4692,10 +4695,10 @@ func _input(e: InputEvent) -> void:
 			KEY_TAB:
 				toggle_ledger()
 			KEY_E:
-				if not building:
+				if not building and not ledger.visible:
 					interact()
 			KEY_F:
-				if not building:
+				if not building and not ledger.visible:
 					interact(true)
 			KEY_B:
 				set_building(not building)
