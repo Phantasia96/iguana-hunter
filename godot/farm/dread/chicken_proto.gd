@@ -29,7 +29,7 @@ const UNLOCK_TEXT := [
 	"院子的雞快抓完了。雞寮前的圍欄門打開了。",
 	"雞寮的大門打開了。裡面比外面看起來還要大。",
 	"通往二樓的木板拆掉了。",
-	"通往三樓的木板拆掉了。樓上很吵。",
+	"通往三樓的木板拆掉了。樓上很安靜，安靜到聽得見你背後的腳步聲。",
 	"四樓的木板拆掉了。最上面那層的雞，全都朝著同一個方向。",
 ]
 const LANE_X := [-9.0, -7.4, -5.8]       # 雞寮裡三道樓梯（往二、三、四樓），都在左邊靠前
@@ -2351,8 +2351,11 @@ func _spawn_chicken(k: int, can_mutate := true) -> void:
 
 func _update_chickens(delta: float) -> void:
 	watch_t = maxf(0.0, watch_t - delta)
+	_watch_wake(delta)
 	for ch in chickens:
 		var n := ch.node
+		if _watch_step(ch, delta):
+			continue
 		if watch_t > 0.0:
 			# 全部停下來，轉頭看著你
 			var lp := player.global_position - n.global_position
@@ -2403,6 +2406,145 @@ func _update_chickens(delta: float) -> void:
 			n.play("walk", 0.18, clampf(v.length() / 0.31, 0.7, 2.4))
 
 
+
+# ───────────────────────── 樓層規則：三樓「別看牠們」
+# 三樓的雞只在你沒看著牠們的時候動。被看著就僵住（可以抓，不會逃）；
+# 一轉過身，牠們就朝你爬過來，連遠處那一大片「擺設」也會一隻一隻活過來。
+# 雞群裡的雞在三樓是裝死的石頭，徒手、撈網、吸雞機都抓不起來，要等牠們動起來。
+# 等太久會被碰到：沒看著的雞爬到你腳邊，會從背簍叼走一隻光溜溜的雞拖回去。
+# 玩法因此變成：背對雞群站著等 → 聽到背後的腳步聲 → 轉身，一網打盡 → 別等太久。
+const WATCH_ZONE := 4
+const WATCH_SEEN_ANG := 0.92        # 準心周圍多大角度算「看著」（約 53 度，接近畫面邊緣）
+const WATCH_CREEP := 2.0            # 沒被看著時，朝你爬過來的速度（公尺／秒）
+const WATCH_WAKE_R := 11.0          # 背後多遠以內的擺設會活過來
+const WATCH_WAKE_DT := 0.22         # 每隔多久活過來一隻
+const WATCH_AWAKE_MAX := 70         # 三樓同時最多幾隻在動
+const WATCH_STEAL_WAIT := 2.5      # 在你背後蹲多久就會叼
+const WATCH_STEAL_CD := 1.6
+var watch_wake_t := 0.0
+var watch_steal_cd := 0.0
+var watch_steals := 0
+var watch_told := false
+var watch_step_t := 0.0
+
+
+func on_watch_floor() -> bool:
+	return unlocked.size() > WATCH_ZONE and unlocked[WATCH_ZONE] and absf(player.global_position.y - zone_y(WATCH_ZONE)) < 1.0 \
+		and zone_rect(WATCH_ZONE).grow(1.0).has_point(Vector2(player.global_position.x, player.global_position.z))
+
+
+# 這個位置在不在你的視線裡（不管有沒有被擋住：三樓空蕩蕩的）
+func is_seen(p: Vector3) -> bool:
+	var d := p + Vector3(0, 0.3, 0) - cam.global_position
+	if d.length() < 0.35:
+		return true
+	return (-cam.global_basis.z).angle_to(d.normalized()) < WATCH_SEEN_ANG
+
+
+# 三樓的一隻雞這一格怎麼動。回傳 true 表示已經處理完（不要再跑一般的走路）
+func _watch_step(ch: Chicken, delta: float) -> bool:
+	if ch.zone != WATCH_ZONE or ch.special != "" or not on_watch_floor():
+		return false
+	var n := ch.node
+	ch.scared = false
+	if is_seen(n.global_position):
+		n.anim.speed_scale = 0.0     # 定格：動作停在被看到的那一刻
+		return true
+	# 往你正背後聚過來（每隻各自偏一點），轉身時剛好一整堆在你面前
+	var back := cam.global_basis.z
+	back.y = 0.0
+	back = back.normalized()
+	var side := Vector3(back.z, 0, -back.x)
+	var off := float(ch.get_instance_id() % 17) / 16.0 - 0.5
+	var spot := player.global_position + back * (1.1 + absf(off) * 1.2) + side * off * 2.0
+	var to := spot - n.global_position
+	to.y = 0.0
+	var L := to.length()
+	var look := player.global_position - n.global_position
+	n.rotation.y = atan2(-look.x, -look.z)
+	if L < 0.25:
+		# 到了你背後：蹲著等。蹲太久就伸嘴叼
+		n.play("idle", 0.2)
+		ch.peck += delta
+		if ch.peck > WATCH_STEAL_WAIT:
+			ch.peck = 0.0
+			_watch_steal(ch)
+		return true
+	var v := to / L * minf(WATCH_CREEP, L / maxf(delta, 0.001))
+	n.position += v * delta
+	n.position.y = zone_y(WATCH_ZONE)
+	n.play("run", 0.1, 1.6)
+	return true
+
+
+# 沒看著的雞碰到你：叼走背簍裡一隻光溜溜的雞，拖回雞群裡
+func _watch_steal(ch: Chicken) -> void:
+	if watch_steal_cd > 0.0:
+		return
+	watch_steal_cd = WATCH_STEAL_CD
+	sfx("squawk", 4.0, 0.15)
+	_shake(1.2)
+	if basket > 0 and not (held != null and held_naked and basket <= 1):
+		basket -= 1
+		pool[WATCH_ZONE] += 1
+		watch_steals += 1
+		_counts_changed()
+		show_text("背後有東西叼走了背簍裡的一隻雞。" if watch_steals <= 1 else "又被叼走一隻。別背對牠們太久。")
+	else:
+		show_text("有東西碰了你的腳踝。")
+	# 牠往後退一點，免得一直叼
+	var away := ch.node.global_position - player.global_position
+	away.y = 0.0
+	ch.node.position += away.normalized() * 1.2
+
+
+# 背後的擺設活過來：把你背後、離你不遠的雞群換成真的雞
+func _watch_wake(delta: float) -> void:
+	watch_steal_cd = maxf(0.0, watch_steal_cd - delta)
+	if not on_watch_floor():
+		return
+	if not watch_told and not loading:
+		watch_told = true
+		show_banner("三樓的雞只在你沒看牠們的時候動", "轉過身，聽背後的腳步聲，再轉回來抓。別背對太久")
+	watch_wake_t -= delta
+	var awake := 0
+	var creeping := 0
+	for ch in chickens:
+		if ch.zone == WATCH_ZONE:
+			awake += 1
+			if not is_seen(ch.node.global_position):
+				creeping += 1
+	# 背後的腳步聲：有幾隻在爬就多密
+	if creeping > 0:
+		watch_step_t -= delta * minf(1.0 + creeping * 0.25, 5.0)
+		if watch_step_t <= 0.0:
+			watch_step_t = 0.35
+			var behind := player.global_position + cam.global_basis.z * rng.randf_range(1.5, 4.0) + cam.global_basis.x * rng.randf_range(-2, 2)
+			sfx_at("buk_%d" % (rng.randi() % 3) if rng.randf() < 0.3 else "step_wood_%d" % (rng.randi() % 4), behind, -10.0, 0.15)
+	if watch_wake_t > 0.0 or awake >= WATCH_AWAKE_MAX:
+		return
+	watch_wake_t = WATCH_WAKE_DT
+	var k := WATCH_ZONE
+	var mm: MultiMesh = zone_flocks[k]
+	var fpos: PackedVector3Array = zone_flock_pos[k]
+	var gone: PackedByteArray = zone_flock_gone[k]
+	var pp := player.global_position
+	var best := -1
+	var best_d := WATCH_WAKE_R
+	for t in 24:
+		if mm.visible_instance_count <= 0:
+			return
+		var i := rng.randi() % mm.visible_instance_count
+		if gone[i] == 1:
+			continue
+		var d := fpos[i].distance_to(pp)
+		if d < best_d and not is_seen(fpos[i]):
+			best_d = d
+			best = i
+	if best >= 0:
+		_promote_flock(Vector2i(k, best))
+
+
 func _aimed_chicken() -> Chicken:
 	var from := cam.global_position
 	var fwd := -cam.global_basis.z
@@ -2422,7 +2564,7 @@ func _aimed_chicken() -> Chicken:
 
 # 準心對到的雞群裡的雞（回傳 Vector2i(區, 第幾隻)，沒有就是 (-1, -1)）。
 # 走得到、看得到的每一隻都能抓：抓的時候把那一隻從雞群裡拿掉，換成一隻真的雞。
-func _aimed_flock() -> Vector2i:
+func _aimed_flock(statues := false) -> Vector2i:
 	var from := cam.global_position
 	var fwd := -cam.global_basis.z
 	var reach := 3.4 if calm else 2.6
@@ -2431,6 +2573,8 @@ func _aimed_flock() -> Vector2i:
 	for k in range(1, ZONE_POOL.size()):
 		if not unlocked[k] or absf(player.position.y - zone_y(k)) > 1.2:
 			continue
+		if k == WATCH_ZONE and not statues:
+			continue     # 三樓的雞群在裝死，抓不起來
 		if not zone_rect(k).grow(reach + 0.5).has_point(Vector2(from.x, from.z)):
 			continue
 		var mm: MultiMesh = zone_flocks[k]
@@ -2614,7 +2758,7 @@ func _chickens_in(center: Vector3, fwd: Vector3, reach: float, max_ang: float, n
 	if out.size() < n:
 		var fc := []
 		for k in range(1, ZONE_POOL.size()):
-			if not unlocked[k] or absf(center.y - zone_y(k)) > 1.6:
+			if not unlocked[k] or absf(center.y - zone_y(k)) > 1.6 or k == WATCH_ZONE:
 				continue
 			if not zone_rect(k).grow(reach + 0.5).has_point(Vector2(center.x, center.z)):
 				continue
@@ -4692,6 +4836,8 @@ func _prompt() -> String:
 		var sp_name: String = (SPECIALS[held_special]["name"] + "　") if held_special != "" else ""
 		var batch: String = ("　（這一批 %d 隻一起拔）" % held_n) if held_n > 1 else ""
 		return "%s[左鍵] 拔毛  %d / %d%s" % [sp_name, pluck_progress, clicks_needed(), batch]
+	if remaining > 0 and on_watch_floor() and _aimed_chicken() == null and _aimed_flock(true).x == WATCH_ZONE:
+		return "牠在裝死，抓不起來。轉過身，等牠動起來"
 	if tool != 0 and remaining > 0 and _tool_prompt() != "":
 		return _tool_prompt()
 	if reveal_t > 0.6:
