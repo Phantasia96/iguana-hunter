@@ -138,6 +138,8 @@ var zone_flocks: Array = []           # 每一區自己的雞群 MultiMesh
 var zone_flock_pos: Array = []        # 每一區雞群每一隻的位置（找準心對到哪一隻用）
 var zone_flock_gone: Array = []       # 被抓走的那幾隻（PackedByteArray，1 = 不見了）
 var flock_mat: ShaderMaterial
+var flock_full: ArrayMesh             # 雞群的完整網格
+var flock_lite: ArrayMesh             # 遠處、別層樓、低畫質用的簡化網格
 var fed := 0
 var sold := 0
 var pluck_lv := 0
@@ -239,6 +241,7 @@ func _ready() -> void:
 		var shots := Node.new()
 		shots.set_script(load("res://farm/dread/chicken_shots.gd"))
 		add_child(shots)
+	_apply_tension(0.0)     # 主選單一開始就暫停，不先套用白天，背景會是一片漆黑的晚上
 	_setup_menu.call_deferred()
 
 
@@ -270,7 +273,7 @@ func save_data() -> Dictionary:
 		pcs.append([c.x, c.y, c.z, pieces[c]["kind"], pieces[c]["dir"]])
 	var pl := pool.duplicate()
 	if held != null and not held_naked:
-		pl[0] += held_n   # 還沒拔完的那一批放回院子
+		pl[held_zone] += held_n   # 還沒拔完的那一批放回原本那一區
 	return {
 		"v": SAVE_VERSION, "money": money, "pool": pl, "unlocked": unlocked.duplicate(), "fed": fed, "sold": sold,
 		"pluck_lv": pluck_lv, "basket_lv": basket_lv, "autograb_lv": autograb_lv, "helpers": helpers, "worker_speed_lv": worker_speed_lv,
@@ -280,6 +283,7 @@ func save_data() -> Dictionary:
 		"pieces": pcs, "pos": [player.position.x, player.position.y, player.position.z], "yaw": yaw,
 		"finished": finished, "tension": tension, "play_time": play_time,
 		"mut_seen": mut_seen, "net_lv": net_lv, "vac_lv": vac_lv, "claw_lv": claw_lv, "claw_owned": claw_owned, "claw_uses": claw_uses, "tool": tool,
+		"basket_specials": basket_specials.duplicate(), "held_special": held_special if held != null and not held_naked else "",
 	}
 
 
@@ -295,7 +299,7 @@ func apply_save(d: Dictionary) -> void:
 			pool[k] = int(round(float(pl[k]) / OLD_ZONE_POOL[k] * ZONE_POOL[k]))
 			migrated = true
 		else:
-			pool[k] = int(pl[k])
+			pool[k] = maxi(0, int(pl[k]))
 	fed = int(d.get("fed", 0))
 	sold = int(d.get("sold", 0))
 	pluck_lv = int(d.get("pluck_lv", 0))
@@ -371,6 +375,17 @@ func apply_save(d: Dictionary) -> void:
 	_counts_changed()
 	if bool(d.get("finished", false)) and not finished:
 		_finish()
+	basket_specials.clear()
+	for sp in d.get("basket_specials", []):
+		if SPECIALS.has(sp) and basket_specials.size() < basket:
+			basket_specials.append(sp)
+	# 存檔時手上那隻特殊雞還沒拔完：放回牠那一區，讀檔後再抓一次
+	var hs := str(d.get("held_special", ""))
+	if SPECIALS.has(hs) and not finished:
+		for k in range(ZONE_POOL.size() - 1, 0, -1):
+			if unlocked[k] and pool[k] > 1:
+				spawn_special(hs, k)
+				break
 	_refresh_ledger()
 	loading = false
 
@@ -378,9 +393,12 @@ func apply_save(d: Dictionary) -> void:
 func set_quality(low: bool) -> void:
 	low_quality = low
 	env.volumetric_fog_enabled = not low
-	env.ssao_enabled = env.ssao_enabled and not low
+	env.ssao_enabled = not low
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 40.0 if low else 100.0
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if low else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	RenderingServer.directional_shadow_atlas_set_size(4096 if low else 8192, true)
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_4X
 	get_viewport().scaling_3d_scale = 0.75 if low else 1.0
 	for l in work_lights:
 		l.shadow_enabled = not low
@@ -1039,6 +1057,8 @@ func _build_flock() -> void:
 	var flock := ChickenModel.make_flock(self)
 	var mesh: ArrayMesh = flock[0]
 	flock_mat = flock[1]
+	flock_full = mesh
+	flock_lite = ChickenModel.lite_mesh(mesh)
 	# 每一區一個雞群：雞寮每一層靠正面的地方最多（從外面看得到），前面的圍欄區一團一團的。
 	# 數量跟著那一區剩下的雞變少。
 	zone_flocks.append(null)
@@ -2158,6 +2178,23 @@ func vs_w() -> float:
 	return get_viewport().get_visible_rect().size.x
 
 
+# 直接疊在畫面上的字：亮色、深色描邊；提示和劇情再墊一塊深色底，雞和草地上都看得清楚
+func _readable(l: Label, size: int, col: Color, backed := false) -> void:
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color(0.12, 0.07, 0.03))
+	if backed:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.1, 0.06, 0.03, 0.72)
+		sb.set_corner_radius_all(10)
+		sb.content_margin_left = 16
+		sb.content_margin_right = 16
+		sb.content_margin_top = 5
+		sb.content_margin_bottom = 7
+		l.add_theme_stylebox_override("normal", sb)
+
+
 func _build_chicken_hud() -> void:
 	var font_bold := load("res://fonts/NotoSansTC_900Black.ttf")
 	count_label = _label(54, Color(0.9, 0.86, 0.76))
@@ -2172,6 +2209,14 @@ func _build_chicken_hud() -> void:
 	basket_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	basket_label.size = Vector2(400, 30)
 	help_label.text = "WASD 移動・Shift 跑・左鍵 抓（按住連續拔毛）・E 送出・B 蓋傳輸帶・Tab 升級"
+	var cream := Color(1.0, 0.96, 0.86)
+	_readable(prompt_label, 22, cream, true)
+	_readable(note_label, 24, cream, true)
+	_readable(help_label, 17, cream, true)
+	_readable(count_caption, 18, cream)
+	_readable(basket_label, 24, cream)
+	_readable(rate_label, 19, cream)
+	_readable(depth_label, 20, Color(1.0, 0.62, 0.52))
 	# 完成度的進度條
 	prog_bg = Panel.new()
 	var pb := StyleBoxFlat.new()
@@ -2308,7 +2353,9 @@ func show_banner(title: String, sub := "") -> void:
 func _layout_hud() -> void:
 	super._layout_hud()
 	if banner:
-		banner.position = Vector2(vs_w() * 0.5 - 600, get_viewport().get_visible_rect().size.y * 0.26)
+		banner.position = Vector2(vs_w() * 0.5 - 600, maxf(280.0, get_viewport().get_visible_rect().size.y * 0.26))
+		banner.visible = not ledger.visible
+		banner_sub.visible = not ledger.visible
 		banner_sub.position = banner.position + Vector2(0, 86)
 		banner.pivot_offset = banner.size * 0.5
 		banner_sub.pivot_offset = banner_sub.size * 0.5
@@ -2317,20 +2364,30 @@ func _layout_hud() -> void:
 	count_caption.position = Vector2(vs.x * 0.5 - 400, 100)
 	prog_bg.position = Vector2(vs.x * 0.5 - 180, 84)
 	reward_panel.position = Vector2(24, 116)
-	help_label.position.x = vs.x - help_label.size.x - 24
+	help_label.size = help_label.get_minimum_size()
+	help_label.position = Vector2(vs.x - help_label.size.x - 24, vs.y - help_label.size.y - 12)
+	help_label.visible = not building and not ledger.visible
+	# 提示：底色剛好包住字，永遠置中
+	prompt_label.size = prompt_label.get_minimum_size()
+	prompt_label.position = Vector2((vs.x - prompt_label.size.x) * 0.5, vs.y * 0.5 + 60)
+	if building:
+		prompt_label.position.y = minf(prompt_label.position.y, build_bar.position.y + build_tip.position.y - prompt_label.size.y - 6)
+	prompt_label.visible = prompt_label.text != "" and not ledger.visible
 	for c in [count_label, count_caption, prog_bg, reward_panel]:
 		c.visible = not ledger.visible
-	# 建造時下面有零件卡，背簍和字幕往上挪
-	var lift := 200.0 if building else 0.0
-	basket_label.position = Vector2(vs.x * 0.5 - 200, vs.y - 70 - lift)
+	basket_label.position = Vector2(vs.x * 0.5 - 200, vs.y - 96)
+	basket_label.visible = not building and not ledger.visible
 	if toolbar:
 		var tw := toolbar.get_combined_minimum_size().x
 		toolbar.size = Vector2(tw, 0)
-		toolbar.position = Vector2(vs.x - tw - 24, vs.y - 150)
+		toolbar.position = Vector2(vs.x - tw - 24, vs.y - 158)
 		toolbar.visible = tools_owned() > 1 and not ledger.visible and not building
 		heat_bar.position = Vector2(vs.x * 0.5 - 80, vs.y * 0.5 + 40)
 		heat_bar.size = Vector2(160, 10)
-	note_label.position.y = vs.y - 100 - lift
+	# 字幕：在背簍和工具列上面；建造時下面有零件卡，挪到提示上面
+	note_label.size = note_label.get_minimum_size()
+	note_label.position = Vector2(24, (prompt_label.position.y - 8 if building else vs.y - 172) - note_label.size.y)
+	note_label.visible = not ledger.visible
 
 
 # ───────────────────────── 雞
@@ -2401,6 +2458,17 @@ func _update_chickens(delta: float) -> void:
 			n.play("run", 0.12, clampf(v.length() / 0.83, 0.8, 2.0))
 		else:
 			n.play("walk", 0.18, clampf(v.length() / 0.31, 0.7, 2.4))
+
+
+# 只有玩家身邊那一層的雞群用完整網格，其他的用簡化網格（省下大半三角形）
+func _update_flock_detail() -> void:
+	var pp := player.global_position
+	for k in range(1, zone_flocks.size()):
+		var near := not low_quality and absf(pp.y - zone_y(k)) < 1.5 and zone_rect(k).grow(6.0).has_point(Vector2(pp.x, pp.z))
+		var want := flock_full if near else flock_lite
+		var mm: MultiMesh = zone_flocks[k]
+		if mm.mesh != want:
+			mm.mesh = want
 
 
 func _aimed_chicken() -> Chicken:
@@ -2546,6 +2614,7 @@ var claw_lv := 0
 var claw_owned := false
 var claw_uses := 0
 var held_n := 1           # 手上這一批有幾隻
+var held_zone := 0        # 手上這一批是從哪一區抓的
 var bundle_k := 0.0       # 這一批一起拔要多點的比例
 var bundle_open := false  # 吸雞機還在往這一批裡吸（還不能拔）
 var tool_cd := 0.0
@@ -2690,6 +2759,7 @@ func _take_bundle(got: Array, k: float) -> void:
 		_remove_real(ch)
 		pool[ch.zone] -= 1
 	held_special = ""
+	held_zone = got[0].zone
 	held_n = got.size()
 	bundle_k = k
 	# 這一批裡變異最深的拿在最前面，拔光時才看得到
@@ -3005,7 +3075,7 @@ func _refresh_toolbar() -> void:
 			continue
 		var slot := PanelContainer.new()
 		slot.add_theme_stylebox_override("panel", _ui_box("card_sel" if t == tool else "card", 20, 10))
-		slot.custom_minimum_size = Vector2(84, 84)
+		slot.custom_minimum_size = Vector2(116, 90)
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var vb := VBoxContainer.new()
 		vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -3018,7 +3088,7 @@ func _refresh_toolbar() -> void:
 		ic.custom_minimum_size = Vector2(42, 42)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(ic)
-		var l := _ui_label(14, UI_BROWN, true)
+		var l := _ui_label(16, UI_BROWN, true)
 		l.text = "%d %s" % [t + 1, TOOL_NAMES[t]]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(l)
@@ -3093,6 +3163,7 @@ func grab(target: Chicken = null) -> bool:
 		t0.tween_callback(old.queue_free)
 	held_special = ch.special
 	var breed := ch.node.breed
+	held_zone = ch.zone
 	held_n = 1
 	bundle_k = 0.0
 	_remove_real(ch)
@@ -4116,6 +4187,8 @@ func _update_audio(delta: float) -> void:
 
 
 func toggle_ledger() -> void:
+	if building:
+		set_building(false)
 	super.toggle_ledger()
 	sfx("ledger_open", -4.0)
 
@@ -4137,6 +4210,7 @@ var ledger_money: Label
 var build_bar: Control
 var build_cards := []
 var build_desc: Label
+var build_tip: PanelContainer
 var _bar_state := ""
 
 
@@ -4513,6 +4587,7 @@ func _build_build_bar() -> void:
 	build_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	build_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.add_child(build_desc)
+	build_tip = tip
 	for k in 5:
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", _ui_box("card", 34, 10))
@@ -4548,6 +4623,12 @@ func _build_build_bar() -> void:
 	build_bar.visible = false
 
 
+# 說明有幾行就多高，往上長，不會被下面的零件卡蓋住
+func _place_build_tip() -> void:
+	build_tip.size.y = 0.0
+	build_tip.position.y = 62.0 - build_tip.size.y
+
+
 func _update_build_bar() -> void:
 	if build_bar == null:
 		return
@@ -4558,6 +4639,7 @@ func _update_build_bar() -> void:
 		return
 	_bar_state = st
 	build_bar.visible = building
+	_place_build_tip.call_deferred()
 	build_desc.text = PIECE_HELP[build_kind] + "\n只有投入口會自動收雞，傳輸帶和升降機只負責送（你和幫手也可以把雞放上去）。最後一格要對著加工機或通道，箭頭變綠才算接上。"
 	for k in build_cards.size():
 		var card: PanelContainer = build_cards[k][0]
@@ -4583,10 +4665,11 @@ func _input(e: InputEvent) -> void:
 			KEY_TAB:
 				toggle_ledger()
 			KEY_E:
-				if not building:
+				if not building and not ledger.visible:
 					interact()
 			KEY_B:
-				set_building(not building)
+				if not ledger.visible:
+					set_building(not building)
 			KEY_R:
 				if building:
 					build_dir = (build_dir + 1) % 4
@@ -4766,6 +4849,7 @@ func _process(delta: float) -> void:
 	elif line_lv > 0 and remaining > 0 and stare_t <= 0.0:
 		rate_label.text += ("　" if rate_label.text != "" else "") + "產線沒雞可拿：要有接上的投入口放在有雞的區域"
 	flock_mat.set_shader_parameter("player_pos", player.global_position)
+	_update_flock_detail()
 	_update_ghost()
 	_update_build_bar()
 	_update_audio(delta)

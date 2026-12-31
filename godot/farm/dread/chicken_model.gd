@@ -260,3 +260,32 @@ static func make_flock(parent: Node) -> Array:
 	parent.remove_child(root)
 	root.free()
 	return [mesh, mat]
+
+
+# 簡化的雞群網格：靠在一起、顏色一樣的頂點併成一個，縮成一條線的三角形丟掉。
+# 頂點編號不變，所以動作貼圖照樣能用。
+static func lite_mesh(full: ArrayMesh, cell := 0.12) -> ArrayMesh:
+	var arr := full.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var rep := {}
+	var to := PackedInt32Array()
+	to.resize(verts.size())
+	for i in verts.size():
+		var key := [(verts[i] / cell).round(), Vector4(cols[i].r, cols[i].g, cols[i].b, cols[i].a).snappedf(0.125)]
+		if not rep.has(key):
+			rep[key] = i
+		to[i] = rep[key]
+	var out := PackedInt32Array()
+	for t in range(0, idx.size(), 3):
+		var a := verts[to[idx[t]]]
+		var b := verts[to[idx[t + 1]]]
+		var c := verts[to[idx[t + 2]]]
+		if (b - a).cross(c - a).length_squared() > 1e-12:
+			out.append_array([to[idx[t]], to[idx[t + 1]], to[idx[t + 2]]])
+	arr[Mesh.ARRAY_INDEX] = out
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mesh.custom_aabb = full.custom_aabb
+	return mesh

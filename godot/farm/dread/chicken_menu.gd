@@ -313,7 +313,7 @@ func _build() -> void:
 
 	toast = _label("", 18, Color(1, 0.96, 0.85), true, 6)
 	toast.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	toast.position = Vector2(-320, -80)
+	toast.position = Vector2(-324, -200)
 	toast.size = Vector2(300, 30)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	toast.modulate.a = 0.0
@@ -402,9 +402,10 @@ func _apply_settings() -> void:
 	game.hand_bob = bool(settings["bob"])
 	if game.low_quality != bool(settings["low"]):
 		game.set_quality(bool(settings["low"]))
-	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED
-	if DisplayServer.window_get_mode() != want and DisplayServer.get_name() != "headless":
-		DisplayServer.window_set_mode(want)
+	# 只在全螢幕開關真的變了才動視窗：最大化的視窗不會因為調音量就縮回去
+	var is_full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	if is_full != bool(settings["fullscreen"]) and DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 func _sync_settings_ui() -> void:
