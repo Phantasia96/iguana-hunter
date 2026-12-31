@@ -3786,9 +3786,11 @@ func _claw_fx(p: Vector3, pts := [], to_hand := false) -> void:
 	var bundle := held if to_hand else null
 	if bundle:
 		bundle.visible = false
+		var bid := bundle.get_instance_id()
 		get_tree().create_timer(1.05).timeout.connect(func() -> void:
-			if is_instance_valid(bundle):
-				bundle.visible = true
+			var bb := instance_from_id(bid) as Node3D
+			if bb != null:
+				bb.visible = true
 				_feather_burst(player.global_position + (-cam.global_basis.z) * 0.6 + Vector3(0, 0.1, 0), 8, Color(0.25, 0.18, 0.12))
 				sfx("belt_place", -6.0, 0.1))
 
@@ -4565,9 +4567,11 @@ func _reveal_mut() -> void:
 	if m == 2:
 		var h := held
 		h.belly_eye(false)
+		var hid := h.get_instance_id()      # 記編號：等待時雞可能已經被收走
 		get_tree().create_timer(0.9 if first else 0.25).timeout.connect(func() -> void:
-			if is_instance_valid(h):
-				h.belly_eye(true)
+			var hh := instance_from_id(hid) as ChickenModel
+			if hh != null:
+				hh.belly_eye(true)
 				if first:
 					sfx("stinger", -4.0, 0.0))
 	if not first:
